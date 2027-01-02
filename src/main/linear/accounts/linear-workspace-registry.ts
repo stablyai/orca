@@ -169,8 +169,14 @@ export async function getLegacyWorkspace(): Promise<LinearWorkspace | null> {
 }
 
 export async function getWorkspaceState(): Promise<LinearWorkspaceFile> {
-  const file = await getWorkspaceFile()
   const legacyWorkspace = await getLegacyWorkspace()
+  // The list never holds the older account, so it stays usable while the list cannot be read.
+  const file = await getWorkspaceFile().catch((error: unknown) => {
+    if (!legacyWorkspace) {
+      throw error
+    }
+    return emptyWorkspaceFile()
+  })
   const presence = await Promise.all(
     file.workspaces.map((workspace) => hasStoredToken(workspace.id))
   )
@@ -284,11 +290,14 @@ async function upsertWorkspaceInOrder(
   })
 }
 
-export async function resolveWorkspaceId(workspaceId?: string | null): Promise<string | null> {
+export async function resolveWorkspaceId(
+  workspaceId?: string | null,
+  known?: LinearWorkspaceFile
+): Promise<string | null> {
   if (workspaceId && workspaceId !== 'all') {
     return workspaceId
   }
-  const state = await getWorkspaceState()
+  const state = known ?? (await getWorkspaceState())
   if (
     state.selectedWorkspaceId &&
     state.selectedWorkspaceId !== 'all' &&

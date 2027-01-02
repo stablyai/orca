@@ -47,10 +47,14 @@ export async function getClients(
 ): Promise<LinearClientForWorkspace[]> {
   const state = await getWorkspaceState()
   const isAllSelection = workspaceId === 'all'
-  const selectedId = isAllSelection ? null : await resolveWorkspaceId(workspaceId)
+  const selectedId = isAllSelection ? null : await resolveWorkspaceId(workspaceId, state)
   const selectedWorkspaces = isAllSelection
     ? state.workspaces
     : state.workspaces.filter((workspace) => workspace.id === selectedId)
+  if (selectedId && selectedWorkspaces.length === 0) {
+    // An unreadable list fails here instead of passing for a workspace that is not connected.
+    await getWorkspaceFile()
+  }
 
   const clients: LinearClientForWorkspace[] = []
   for (const workspace of selectedWorkspaces) {
@@ -237,13 +241,14 @@ export async function testConnection(
     const org = await me.organization
     const workspace = workspaceFromLinearData(me, org)
     const apiKey = 'apiKey' in credential ? credential.apiKey : undefined
-    if (!(await saveTestedConnection(resolvedWorkspaceId, workspace, apiKey))) {
+    const savedWorkspace = await saveTestedConnection(resolvedWorkspaceId, workspace, apiKey)
+    if (!savedWorkspace) {
       return taskProviderFailure(
         'linear.changedWhileTested',
         'This Linear connection changed while it was being tested.'
       )
     }
-    return { ok: true, viewer: workspace, workspace }
+    return { ok: true, viewer: savedWorkspace, workspace: savedWorkspace }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Test failed'
     return { ok: false, error: message }

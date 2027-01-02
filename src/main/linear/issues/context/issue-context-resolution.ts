@@ -12,6 +12,7 @@ import {
   isAuthError,
   type LinearClientForWorkspace
 } from '../../accounts/linear-account-client'
+import { getWorkspaceFile } from '../../accounts/linear-workspace-registry'
 import { ISSUE_QUERY, SEARCH_QUERY, mapIssue, pickSearchIssue } from './issue-context-graphql'
 import type { RawIssueResponse } from './issue-context-graphql'
 import { LinearAgentAccessError, linearError, toLinearAccessError } from './linear-access-errors'
@@ -88,6 +89,10 @@ export async function resolveIssue(
 ): Promise<ResolvedIssue> {
   const workspace = resolveWorkspaceSelector(selectors, await getConnectedWorkspaces())
   const selection = workspace?.id ?? selectors.workspaceId ?? 'all'
+  if (access === 'write' && selection === 'all' && !isLinearUuid(identifier)) {
+    // Short keys repeat across workspaces: without the full list, the match could be the wrong one.
+    await getWorkspaceFile()
+  }
   const { entries, failures: entryFailures } =
     selection === 'all'
       ? await getFanoutClientEntries(signal)

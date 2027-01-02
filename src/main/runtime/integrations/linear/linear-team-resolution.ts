@@ -1,6 +1,8 @@
 import { linearError } from '../../../linear/issues/context/linear-access-errors'
 import { requireConnectedWorkspaces } from '../../../linear/issues/context/linear-connected-workspaces'
 import { getStatus as getLinearStatus } from '../../../linear/accounts/linear-account-client'
+import { getWorkspaceFile } from '../../../linear/accounts/linear-workspace-registry'
+import { isLinearUuid } from '#shared/linear/uuid'
 import type { LinearAgentWriteTarget } from './linear-agent-write-target'
 import { listTeamsOrThrow as listLinearTeamsOrThrow } from '../../../linear/teams/linear-team-queries'
 import { mapLinearReadFailure, readLinearWriteLookup } from './linear-read-failure'
@@ -81,6 +83,10 @@ export async function resolveLinearCreateTeam(
 
   const scope = parent?.workspaceId ?? workspaceId
   await validateLinearCreateWorkspaceScope(scope)
+  if (!scope && !isLinearUuid(teamInput)) {
+    // Short keys repeat across workspaces: without the full list, the match could be the wrong one.
+    await getWorkspaceFile()
+  }
   const { teams, refusal } = await readTeamsForMatch(scope ?? 'all', signal)
   if (teams.length === 0) {
     await requireConnectedWorkspaces()

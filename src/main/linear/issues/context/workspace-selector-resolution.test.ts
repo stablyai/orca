@@ -72,6 +72,10 @@ vi.mock('../../accounts/linear-account-client', () => ({
   isAuthError: () => false
 }))
 
+vi.mock('../../accounts/linear-workspace-registry', () => ({
+  getWorkspaceFile: async () => ({ workspaces: WORKSPACES })
+}))
+
 describe('searchIssues', () => {
   it('rejects an empty search when another workspace failed', async () => {
     acmeRequest.mockRejectedValueOnce(new LinearError('Service unavailable', { status: 503 }))

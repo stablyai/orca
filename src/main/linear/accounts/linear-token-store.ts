@@ -15,7 +15,6 @@ import { emptyWorkspaceFile } from './linear-workspace-record'
 import {
   getWorkspaceFile,
   inWorkspaceRegistryOrder,
-  getWorkspaceState,
   resetCredentialCaches,
   resetWorkspaceFileCacheToEmpty,
   resolveWorkspaceId,
@@ -71,9 +70,10 @@ export type LinearCredential = { onAuthResult: (accepted: boolean) => Promise<vo
 async function isApiKeyRefused(workspaceId: string): Promise<boolean> {
   return (
     (await workspaceTokenFileCache.error(workspaceId)) === LINEAR_AUTHENTICATION_ERROR ||
-    (await getWorkspaceFile()).workspaces.some(
-      (workspace) => workspace.id === workspaceId && workspace.apiKeyRefused === true
-    )
+    (workspaceId !== LEGACY_WORKSPACE_ID &&
+      (await getWorkspaceFile()).workspaces.some(
+        (workspace) => workspace.id === workspaceId && workspace.apiKeyRefused === true
+      ))
   )
 }
 
@@ -199,9 +199,18 @@ export async function clearToken(workspaceId?: string): Promise<void> {
 }
 
 async function clearStoredToken(workspaceId?: string): Promise<void> {
+  if (workspaceId === LEGACY_WORKSPACE_ID) {
+    await clearTokenFile(workspaceId)
+    await clearLegacyViewerOnDisk()
+    resetLegacyViewerCache()
+    return
+  }
+
+  // Read first: a disconnect that fails here has removed nothing.
+  const file = await getWorkspaceFile()
   if (!workspaceId) {
-    const state = await getWorkspaceState()
-    for (const workspace of state.workspaces) {
+    await clearTokenFile(LEGACY_WORKSPACE_ID)
+    for (const workspace of file.workspaces) {
       await clearTokenFile(workspace.id)
     }
     resetCredentialCaches()
@@ -212,15 +221,6 @@ async function clearStoredToken(workspaceId?: string): Promise<void> {
     return
   }
 
-  if (workspaceId === LEGACY_WORKSPACE_ID) {
-    await clearTokenFile(workspaceId)
-    await clearLegacyViewerOnDisk()
-    resetLegacyViewerCache()
-    return
-  }
-
-  // Read first: a disconnect that fails here has removed nothing.
-  const file = await getWorkspaceFile()
   await clearTokenFile(workspaceId)
   const workspaces = file.workspaces.filter((workspace) => workspace.id !== workspaceId)
   const activeWorkspaceId =
@@ -235,28 +235,37 @@ async function clearStoredToken(workspaceId?: string): Promise<void> {
   })
 }
 
-/** Saves what a passed test of `savedAs` learned, and files its key under its workspace; false when the
- *  person disconnected or replaced it while Linear was asked. `apiKey`: none for a login. */
+/** Saves what a passed test of `savedAs` learned, and files its key under its workspace. Returns the
+ *  workspace it is now saved as; null when the person disconnected or replaced it while Linear was asked.
+ *  `apiKey`: none for a login. */
 export async function saveTestedConnection(
   savedAs: string,
   workspace: LinearWorkspace,
   apiKey: string | undefined
-): Promise<boolean> {
+): Promise<LinearWorkspace | null> {
   return inWorkspaceRegistryOrder(async (upsert) => {
     if (apiKey === undefined) {
       if ((await usesApiKey(savedAs)) || !(await workspaceLoginFileCache.has(savedAs))) {
-        return false
+        return null
       }
       await upsert(workspace, { select: true })
-      return true
+      return workspace
     }
     if ((await loadToken({ force: true, workspaceId: savedAs })) !== apiKey) {
-      return false
+      return null
+    }
+    if (savedAs === LEGACY_WORKSPACE_ID) {
+      try {
+        await getWorkspaceFile()
+      } catch {
+        // Moving the key needs the list; a later test moves it.
+        return { ...workspace, id: LEGACY_WORKSPACE_ID, isLegacy: true }
+      }
     }
     // A test never replaces another key the workspace has by now: both stay.
     const kept = await loadToken({ force: true, workspaceId: workspace.id })
     if (kept && kept !== apiKey) {
-      return true
+      return workspace
     }
     await saveWorkspaceToken(workspace.id, apiKey)
     await upsert(workspace, { select: true, keyAccepted: true })
@@ -265,6 +274,6 @@ export async function saveTestedConnection(
       await clearLegacyViewerOnDisk()
       forgetLegacyViewer()
     }
-    return true
+    return workspace
   })
 }

@@ -64,8 +64,11 @@ const { RuntimeLinearConnectionCommands } =
   await import('../../runtime/integrations/linear/runtime-linear-connection-commands')
 const { RuntimeLinearIssueCommands } =
   await import('../../runtime/integrations/linear/runtime-linear-issue-commands')
-const { resolveLinearTeamInput } =
+const { resolveLinearCreateTeam, resolveLinearTeamInput } =
   await import('../../runtime/integrations/linear/linear-team-resolution')
+const { addIssueComment } = await import('../issues/linear-issue-comments')
+const { listIssues } = await import('../issues/linear-issue-listing')
+const { resolveIssue } = await import('../issues/context/issue-context-resolution')
 const { LINEAR_METHODS } = await import('../../runtime/rpc/methods/integrations/linear/linear')
 
 const WORKSPACE = 'org-1'
@@ -105,6 +108,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   listWrites.fail = false
+  listReads.failures = 0
   await clearToken()
   setMainHttpClient(null)
   rmSync(home.dir, { recursive: true, force: true })
@@ -273,8 +277,14 @@ describe('a saved Linear API key', () => {
           nodes: [{ id: `${organization.id}-issue`, updatedAt: '2026-01-01T00:00:00.000Z' }],
           pageInfo: { hasNextPage: false }
         }
+        const comment = { id: 'c1', url: 'https://linear.app/made-up/c1' }
         return json(200, {
-          data: { viewer: { id: 'u1', displayName: 'Ada', organization, assignedIssues }, teams }
+          data: {
+            viewer: { id: 'u1', displayName: 'Ada', organization, assignedIssues },
+            teams,
+            comment,
+            commentCreate: { success: true, lastSyncId: 1, comment }
+          }
         })
       },
       proxySession: () => null
@@ -452,6 +462,50 @@ describe('a saved Linear API key', () => {
 
     expect(await connect('other-key')).toMatchObject({ ok: true })
     expect((await getStatus()).workspaces).toMatchObject([{ id: WORKSPACE }, { id: 'org-2' }])
+  })
+
+  describe('beside the older key, while the workspace list cannot be read', () => {
+    let list: string
+
+    beforeEach(async () => {
+      await saveWorkspaceToken(LEGACY_WORKSPACE_ID, 'other-key')
+      list = readFileSync(getWorkspaceFilePath(), 'utf-8')
+      resetWorkspaceFileCacheToEmpty()
+      listReads.failures = Infinity
+    })
+
+    const expectNothingChanged = async (): Promise<void> => {
+      expect(await loadToken({ force: true, workspaceId: LEGACY_WORKSPACE_ID })).toBe('other-key')
+      expect(await loadToken({ force: true, workspaceId: WORKSPACE })).toBe('key-1')
+      expect(readFileSync(getWorkspaceFilePath(), 'utf-8')).toBe(list)
+    }
+
+    it('leaves the older account working and the list as it was', async () => {
+      for (const selection of [LEGACY_WORKSPACE_ID, undefined, 'all']) {
+        expect((await listIssues('assigned', 20, selection)).items).toMatchObject([
+          { id: 'org-2-issue', workspaceId: LEGACY_WORKSPACE_ID }
+        ])
+      }
+      expect(await addIssueComment('issue-1', 'hi', LEGACY_WORKSPACE_ID)).toMatchObject({
+        ok: true
+      })
+      expect(await getStatus()).toMatchObject({
+        connected: true,
+        workspaces: [{ id: LEGACY_WORKSPACE_ID }]
+      })
+      expect(await testConnection(LEGACY_WORKSPACE_ID)).toMatchObject({
+        ok: true,
+        workspace: { id: LEGACY_WORKSPACE_ID, isLegacy: true }
+      })
+      await expectNothingChanged()
+    })
+
+    it('stops disconnect all and writes that could reach the wrong workspace', async () => {
+      await expect(clearToken()).rejects.toThrow('EBUSY')
+      await expect(resolveLinearCreateTeam('ENG', undefined, null)).rejects.toThrow('EBUSY')
+      await expect(resolveIssue('ENG-1', {}, undefined, 'write')).rejects.toThrow('EBUSY')
+      await expectNothingChanged()
+    })
   })
 
   it('is left out of the status only for a paired client that cannot show a refusal', async () => {
