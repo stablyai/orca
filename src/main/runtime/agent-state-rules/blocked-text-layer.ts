@@ -2,6 +2,7 @@ import { escapeRegex } from '#shared/text/regex-escaping'
 import {
   CHINESE_TRUST_CHOICE_RE,
   CHINESE_TRUST_EXIT_RE,
+  CHINESE_TRUST_EXIT_SENTINEL,
   CHINESE_TRUST_QUESTION_RE,
   findActiveChineseTrustExit
 } from '../terminal/wait/qoder-terminal-readiness'
@@ -27,7 +28,7 @@ const BUILT_IN_SENTINEL_RE =
 export const terminalWaitBlockedSentinelRe = compiledFromActiveAgentStateRules(() => {
   const anchors = blockedAnchorLiterals().map(escapeRegex)
   return new RegExp(
-    [BUILT_IN_SENTINEL_RE.source, CHINESE_TRUST_EXIT_RE.source, ...anchors].join('|'),
+    [BUILT_IN_SENTINEL_RE.source, CHINESE_TRUST_EXIT_SENTINEL, ...anchors].join('|'),
     'im'
   )
 })

@@ -155,7 +155,7 @@ describe('isQoderComposerReady', () => {
     ]
     const text = rows.join('\n')
     expect(computeTerminalTailWaitState(rows, '', '').signal).toBeNull()
-    expect(findTerminalWaitBlockedSignal(text)?.reason).toBe('agent-trust-workspace')
+    expect(findTerminalWaitBlockedSignal(text)).toBeNull()
     expect(isQoderComposerReady(rows)).toBe(false)
     expect(
       isKnownReadyPromptBody(
@@ -178,9 +178,12 @@ describe('isQoderComposerReady', () => {
 
 describe("Qoder's Chinese folder-trust detection", () => {
   const menuRows = CHINESE_TRUST_MENU.split('\n')
+  const hintedMenu = `${CHINESE_TRUST_MENU}   (Esc)`.split('\n')
   const wrapped = CHINESE_TRUST_MENU.replace('你信任此文件夹', '你信任此\n文件夹').split('\n')
 
   it.each([
+    ['hinted menu above a live box', [...hintedMenu, ...CHINESE_COMPOSER_BOX], true],
+    ['hint in prose', [...menuRows.slice(0, -1), '2. 不信任并退出 (Esc) 仅供参考'], false],
     ['prose quote alone', [CHINESE_TRUST_QUOTE], false],
     [
       'prose quote above Chinese composer box',
@@ -207,6 +210,11 @@ describe("Qoder's Chinese folder-trust detection", () => {
 
   const beforeExit = [CHINESE_PLACEHOLDER, ...wrapped.slice(0, -1)]
   it.each([
+    ['hinted menu below Chinese box', [...CHINESE_COMPOSER_BOX, ...hintedMenu]],
+    [
+      'hinted menu below English box',
+      [RULE, '> Type your message or @path/to/file', RULE, ...hintedMenu]
+    ],
     ['live menu', menuRows],
     ['wrapped question and lone rule', [...wrapped, RULE]],
     ['wrapped question and unknown footer', [...wrapped, '请使用方向键']],
