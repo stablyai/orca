@@ -944,7 +944,7 @@
         "fixChecks": "修复失败的检查",
         "fixCommitFailure": "修复提交失败",
         "fixPushFailure": "修复推送失败",
-        "pullRequest": "拉取请求详情",
+        "pullRequest": "PR 详情",
         "resolveComments": "解决审查评论",
         "resolveConflicts": "解决冲突"
       }
@@ -2080,7 +2080,7 @@
         "title": "添加 MCP 服务器"
       },
       "catalogLine": {
-        "github": "议题、拉取请求和代码搜索",
+        "github": "议题、PR 和代码搜索",
         "linear": "读取和更新议题与项目"
       },
       "move": {
@@ -2765,7 +2765,7 @@
       "createGithub": "从 {{kindLabel}} {{repo}}#{{number}} 创建工作树",
       "createGitlab": "从 {{kindLabel}} {{project}}{{identifier}} 创建工作树",
       "createJira": "从 Jira 议题 {{issueKey}} 创建工作树",
-      "githubPr": "GitHub 拉取请求",
+      "githubPr": "GitHub PR",
       "gitlabMr": "GitLab 合并请求"
     },
     "tasksHeader": "任务",
@@ -3004,7 +3004,7 @@
                   "4367540861": "更新远程运行时以关联 Linear 议题",
                   "github": {
                     "pr": {
-                      "suppression": "更新远程运行时以取消关联 GitHub 拉取请求"
+                      "suppression": "更新远程运行时以取消关联 GitHub PR"
                     }
                   },
                   "dismissRenameError": "更新远程运行时以清除自动命名错误"
@@ -3263,7 +3263,7 @@
               "3de6371df3": "无法构建智能体启动命令",
               "67e103dd60": "工作区已创建但无法激活",
               "19c7683acf": "所选智能体不可用。请检查工作区的智能体设置，然后重试",
-              "8bc45efdbc": "无法读取拉取请求。请确认你可以打开它，然后重试",
+              "8bc45efdbc": "无法读取 PR。请确认你可以打开它，然后重试",
               "agent": {
                 "ceeeb509b5": "智能体启动时间太长，工作区已准备就绪 - 当智能体空闲时粘贴 {{value0}}"
               }
@@ -4188,7 +4188,7 @@
         "726db41722": "打开工作区",
         "84855fedd0": "打开议题所附的工作区",
         "b7bf31b8de": "无法将查看的状态与 GitHub 同步",
-        "c0253318d6": "无法同步此拉取请求的查看状态",
+        "c0253318d6": "无法同步此 PR 的查看状态",
         "5fea151559": "复制 GitHub 链接失败",
         "2e77dc2053": "GitHub 链接已复制",
         "2ef631437e": "无法打开此议题所附的工作区",
@@ -4210,7 +4210,7 @@
         "00ccdf9b5a": "状态",
         "2aa9acdf34": "在 GitHub 上编辑标签",
         "e52bed9264": "尚未报告任何 CI 检查",
-        "90020cc1f3": "此拉取请求尚未报告检查",
+        "90020cc1f3": "此 PR 尚未报告检查",
         "ecffebc251": "未找到检查",
         "checkOpenInBrowser": "在浏览器中打开",
         "744197c84d": "此检查没有可用的内联输出",
@@ -4241,10 +4241,10 @@
         "4b390bd50d": "自动合并已禁用",
         "a35ea5a0f6": "自动合并已启用",
         "aba792c8b3": "合并 PR 失败",
-        "dbe5e2448e": "拉取请求已合并",
+        "dbe5e2448e": "PR 已合并",
         "a27ee5ca1a": "这将更新 GitHub 上的 PR",
-        "bd3b4492a0": "拉取请求已重新打开",
-        "9f88657c4e": "拉取请求已关闭",
+        "bd3b4492a0": "PR 已重新打开",
+        "9f88657c4e": "PR 已关闭",
         "b6f1b7adbd": "这将在 GitHub 上重新打开 PR",
         "de45fedf7b": "这将关闭 GitHub 上的 PR",
         "5a94f3d0e9": "还没有评论",
@@ -4289,7 +4289,7 @@
         "73487fb975": "移除评审人失败",
         "2e69540652": "已移除评审人",
         "69515bff81": "已移除评审人",
-        "b4af16bf43": "没有可用于此拉取请求的仓库上下文",
+        "b4af16bf43": "没有可用于此 PR 的仓库上下文",
         "c42d942b75": "请求评审人失败",
         "c016e4bac3": "已请求评审",
         "ea985e657f": "已请求评审",
@@ -4356,9 +4356,9 @@
         "d9fa90b625": "加载差异失败",
         "4aecf121e7": "关闭",
         "8812225174": "重新打开",
-        "09d67a0f9b": "关闭拉取请求失败",
-        "88809e79db": "重新打开拉取请求失败",
-        "00f55cc17b": "无法访问此拉取请求的仓库",
+        "09d67a0f9b": "关闭 PR 失败",
+        "88809e79db": "重新打开 PR 失败",
+        "00f55cc17b": "无法访问此 PR 的仓库",
         "reactionCount_other": "{{count}} 个“{{reaction}}”反应",
         "filesViewed_other": "已查看 {{viewed}} / {{count}} 个文件",
         "updatedRelativeTime": "更新于 {{time}}",
@@ -4681,7 +4681,7 @@
         "createWorkspace": "创建工作区"
       },
       "PullRequestConfirmation": {
-        "addedToMergeQueue": "拉取请求已添加到合并队列",
+        "addedToMergeQueue": "PR 已添加到合并队列",
         "closeTitle": "关闭 PR #{{number}}？",
         "mergeLabel": "创建合并提交",
         "mergeTitle": "创建合并提交以合并 PR #{{number}}？",
@@ -4705,7 +4705,7 @@
         "347034903a": "复制 GitHub 链接",
         "e0b15c793f": "复制 GitHub 链接失败",
         "992e799227": "GitHub 链接已复制",
-        "61bfc81ada": "无法打开附加到此拉取请求的工作区",
+        "61bfc81ada": "无法打开附加到此 PR 的工作区",
         "161d91ef02": "发送评论",
         "d2030fc8cd": "添加评论...",
         "1208347ac0": "添加评论失败",
@@ -4715,7 +4715,7 @@
         "b936cc51a4": "已关闭",
         "7b8f6bf6d8": "开放",
         "a18d01cda3": "尚未报告任何 CI 检查",
-        "3912daf310": "此拉取请求尚未报告检查",
+        "3912daf310": "此 PR 尚未报告检查",
         "45877f5089": "未找到检查",
         "85e62c5266": "已启动 AI 智能体处理失败的检查",
         "ddfd42f460": "启动智能体前请查看提示词",
@@ -4747,10 +4747,10 @@
         "0f5821b035": "自动合并已禁用",
         "5edbe7eefa": "自动合并已启用",
         "aae645d36d": "合并 PR 失败",
-        "c57873d721": "拉取请求已合并",
+        "c57873d721": "PR 已合并",
         "a63b3c159c": "这将更新 GitHub 上的 PR",
-        "710e47aa06": "拉取请求已重新打开",
-        "7aa3b5f706": "拉取请求已关闭",
+        "710e47aa06": "PR 已重新打开",
+        "7aa3b5f706": "PR 已关闭",
         "3d77438c92": "这将在 GitHub 上重新打开 PR",
         "5a65651096": "这将关闭 GitHub 上的 PR",
         "d2d589556c": "还没有评论",
@@ -4786,7 +4786,7 @@
         "c798fa0ec7": "移除评审人失败",
         "1e6d089420": "已移除评审人",
         "2c1d93da43": "已移除评审人",
-        "1ae11c905c": "没有可用于此拉取请求的仓库上下文",
+        "1ae11c905c": "没有可用于此 PR 的仓库上下文",
         "102d3d177f": "已请求评审",
         "03282ff3b9": "已请求评审",
         "8f369a6b6b": "最多可请求 15 名评审人",
@@ -4839,7 +4839,7 @@
         "readyForReview": "标记为可评审",
         "mergeOptions": "合并选项",
         "moreActions": "更多操作",
-        "markedReady": "拉取请求已标记为可评审",
+        "markedReady": "PR 已标记为可评审",
         "filesTab": "文件",
         "hideWhitespace": "隐藏空白",
         "diffUnified": "统一",
@@ -4860,16 +4860,16 @@
         "reviewRequestChanges": "请求修改",
         "reviewRequestChangesNote": "合并前必须处理的意见。",
         "reviewSubmit": "提交评审",
-        "reviewApproved": "已批准该拉取请求",
+        "reviewApproved": "已批准该 PR",
         "reviewChangesRequested": "已请求修改",
         "reviewCommented": "评审已提交",
         "reviewFailed": "提交评审失败",
         "approveCommentPlaceholder": "留下评论（可选）",
-        "approveSubmit": "批准拉取请求",
+        "approveSubmit": "批准 PR",
         "approvedState": "已批准",
-        "approvedByYou": "你已批准该拉取请求",
-        "approveOwnUnavailable": "GitHub 不允许批准自己的拉取请求",
-        "reviewOwnVerdictUnavailable": "不能用于自己的拉取请求。"
+        "approvedByYou": "你已批准该 PR",
+        "approveOwnUnavailable": "GitHub 不允许批准自己的 PR",
+        "reviewOwnVerdictUnavailable": "不能用于自己的 PR。"
       },
       "QuickOpen": {
         "1dbd3f59ff": "移动",
@@ -5041,7 +5041,7 @@
         "3ca9b424a3": "创建项目失败",
         "3f9604efc7": "已打开议题 #{{value0}}",
         "585dba2989": "无法打开此议题所附的工作区",
-        "534a9c6017": "无法打开附加到此拉取请求的工作区",
+        "534a9c6017": "无法打开附加到此 PR 的工作区",
         "fe380f306c": "无法保存默认任务视图",
         "af2a8371de": "无法加载 Jira 议题类型",
         "6775c05483": "无法更新 Linear 状态",
@@ -5063,7 +5063,7 @@
         "a5bf86defe": "自动合并已禁用",
         "fed317634c": "自动合并已启用",
         "88f478cdef": "合并 PR 失败",
-        "a161925adc": "拉取请求已合并",
+        "a161925adc": "PR 已合并",
         "0506a78337": "这将更新 GitHub 上的 PR",
         "995dd6af9b": "打开 PR 检查",
         "8a22eb3f7b": "没有匹配的评审人",
@@ -5072,7 +5072,7 @@
         "0eacf48491": "加载中…",
         "0b9b04f4b5": "输入或选择用户",
         "62c7bd789f": "最多请求 15 名评审人",
-        "5d4fd69a6a": "最近活跃于此拉取请求",
+        "5d4fd69a6a": "最近活跃于此 PR",
         "ed1daeb49a": "移除评审人失败",
         "837bb901ec": "已移除评审人",
         "f9191d1714": "已移除评审人",
@@ -5192,15 +5192,15 @@
         "jiraColumnOriginalEstimate": "预估",
         "jiraColumnRemainingEstimate": "剩余",
         "jiraBoardEmptyColumn": "没有议题",
-        "backToPullRequests": "拉取请求",
+        "backToPullRequests": "PR",
         "backToGitHubList": "GitHub 列表",
         "noGitHubRepositoryContext": "此议题没有可用的 GitHub 仓库上下文",
         "filingInTarget": "将在 {{target}} 中创建",
         "filingInThisRepository": "将在此仓库中创建",
         "shortcutToSubmit": "按 {{shortcut}} 提交",
         "projectsFailedToLoad_other": "{{count}} 个项目中有 {{failed}} 个加载失败",
-        "draftPullRequestNumber": "草稿拉取请求 #{{number}}",
-        "pullRequestNumber": "拉取请求 #{{number}}",
+        "draftPullRequestNumber": "草稿 PR #{{number}}",
+        "pullRequestNumber": "PR #{{number}}",
         "issueNumber": "议题 #{{number}}",
         "loadGitHubWorkFailed": "加载 GitHub 工作项失败",
         "gitlabViewIssues": "议题",
@@ -5349,8 +5349,8 @@
         "34c8fbb46e": "SSH 远程",
         "63c2be1914": "SSH 已断开连接",
         "95be6587d3": "创建工作树“{{value0}}”",
-        "worktreesHeader": "工作空间",
-        "recentWorktreesHeader": "最近的工作空间",
+        "worktreesHeader": "工作区",
+        "recentWorktreesHeader": "最近的工作区",
         "settingsBadge": "设置",
         "actionBadge": "操作",
         "paletteHostBadge": "主机：{{value0}}",
@@ -5372,13 +5372,13 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub 正在检查此拉取请求是否可以合并。刷新以再次检查。",
+              "a80132573b": "GitHub 正在检查此 PR 是否可以合并。刷新以再次检查。",
               "f958920f3a": "检查中",
               "9bd983ce8f": "GitHub 表示此 PR 可以合并，但检查仍在运行",
               "4e2507176b": "检查待处理",
               "1432ecff30": "GitHub 说这个 PR 可以合并，但有些检查失败",
               "87fa36ac83": "检查失败",
-              "1766eb46ba": "GitHub 报告此拉取请求已被阻塞",
+              "1766eb46ba": "GitHub 报告此 PR 已被阻塞",
               "bf5e4c6c92": "已阻塞",
               "c614e2660a": "合并前更新分支",
               "039c072f94": "落后",
@@ -5387,24 +5387,24 @@
               "09896aad26": "此 PR 的合并状态不可用",
               "bd4f27b50e": "合并",
               "35ec24bc43": "该基础分支使用 GitHub 合并队列",
-              "b289646bcd": "GitHub 报告请求对此拉取请求进行更改",
+              "b289646bcd": "GitHub 报告请求对此 PR 进行更改",
               "c606463dc2": "要求更改",
-              "a20db875ed": "GitHub 需要评审批准才能合并此拉取请求",
+              "a20db875ed": "GitHub 需要评审批准才能合并此 PR",
               "1f8eb81c0e": "需要批准",
               "f03028e055": "这个 PR 仍然是一个草稿",
               "ec8e2cebaa": "草稿",
-              "820fd21663": "此拉取请求已关闭",
+              "820fd21663": "此 PR 已关闭",
               "4f976d3450": "已关闭",
-              "62eb8d39da": "此拉取请求已合并",
+              "62eb8d39da": "此 PR 已合并",
               "83ecdbb4a6": "已合并",
-              "331ebe1170": "将此拉取请求添加到 GitHub 合并队列",
+              "331ebe1170": "将此 PR 添加到 GitHub 合并队列",
               "b169f943e1": "准备好后合并",
-              "62703b1dc4": "为此拉取请求启用了 GitHub 自动合并",
+              "62703b1dc4": "为此 PR 启用了 GitHub 自动合并",
               "48d75ae118": "禁用自动合并",
               "a5b66afb58": "检查已通过",
               "fbd4f57f0a": "检查已通过，合并资格将在合并前再次验证",
               "4ab19a62ef": "启用自动合并",
-              "8f6cb3772f": "满足要求后自动合并此拉取请求",
+              "8f6cb3772f": "满足要求后自动合并此 PR",
               "def355ff38": "可以合并",
               "e42c5bae67": "GitHub 显示此 PR 可以合并且检查已通过",
               "cbf0113af6": "GitHub 显示此 PR 可以合并",
@@ -5997,8 +5997,8 @@
             "copyTerminalId": "复制终端 ID",
             "2cf85a6a55": "复制窗格 ID",
             "06c2b0f043": "均衡窗格大小",
-            "98bccf4fa2": "向下拆分终端",
-            "20e565d865": "向右拆分终端",
+            "98bccf4fa2": "向下拆分窗格",
+            "20e565d865": "向右拆分窗格",
             "8a7ddb8b8a": "派生智能体会话...",
             "0a82b0608c": "添加快捷命令...",
             "9528a65ef8": "没有快捷命令",
@@ -6408,8 +6408,8 @@
             "20baa43c05": "无",
             "60f958ec75": "固定标签",
             "417722e9c2": "取消固定标签",
-            "splitTerminalRight": "向右拆分终端",
-            "splitTerminalDown": "向下拆分终端"
+            "splitTerminalRight": "向右拆分窗格",
+            "splitTerminalDown": "向下拆分窗格"
           },
           "TabBar": {
             "b1a132357f": "新标签页",
@@ -7263,7 +7263,7 @@
           "4f8368c272": "仅 Orca 工作树",
           "cfe2282ffa": "未知",
           "7765a4c3e1": "不适用",
-          "2d41fd45c6": "• 上次扫描错误：{{value0}}",
+          "2d41fd45c6": " • 上次扫描错误：{{value0}}",
           "rangeLast7Days": "过去 7 天",
           "rangeLast30Days": "过去 30 天",
           "rangeLast90Days": "过去 90 天",
@@ -7312,7 +7312,7 @@
           "4fe8820098": "所有本地 Codex 使用情况",
           "201766b754": "仅 Orca 工作树",
           "bf6cf2d4dd": "未知",
-          "8a6655f7a2": "• 上次扫描错误：{{value0}}",
+          "8a6655f7a2": " • 上次扫描错误：{{value0}}",
           "rangeLast7Days": "过去 7 天",
           "rangeLast30Days": "过去 30 天",
           "rangeLast90Days": "过去 90 天",
@@ -7353,7 +7353,7 @@
           "144a6050e9": "所有本地 OpenCode 使用情况",
           "e04c58327c": "仅 Orca 工作树",
           "362231082f": "未知",
-          "6cc7782458": "• 上次扫描错误：{{value0}}",
+          "6cc7782458": " • 上次扫描错误：{{value0}}",
           "rangeLast7Days": "过去 7 天",
           "rangeLast30Days": "过去 30 天",
           "rangeLast90Days": "过去 90 天",
@@ -9003,7 +9003,7 @@
           "7ab10e4974": "使用主机路径从远程主机添加项目",
           "skippedBatchFolders": "已跳过部分文件夹",
           "skippedBatchFoldersDescription": "请单独添加已跳过的文件夹，以便逐个查看或确认",
-          "stoppedByHostChange": "由于您选择了其他主机，未添加“{{folder}}”。"
+          "stoppedByHostChange": "由于你选择了其他主机，未添加“{{folder}}”。"
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} 失败",
@@ -10059,12 +10059,12 @@
           "6ba48f07a4": "默认草稿",
           "15b60d54b2": "例如 ollama run llama3.1 {prompt}",
           "3f1b26cc91": "将输入内容作为参数传入；省略则使用 stdin。",
-          "4f722a5f53": "自定义提交消息、拉取请求和分支命名命令使用",
+          "4f722a5f53": "自定义提交消息、PR 和分支命名命令使用",
           "47e45cbd5a": "自定义命令",
           "1ef29f8c29": "文本生成预设使用自定义命令时，Orca 运行的命令行",
           "2339a89104": "显示使用各操作模板运行所选智能体的按钮。",
           "d5b45a3628": "显示源代码控制 AI 操作",
-          "7bcad2b200": "为源代码控制的提交、拉取请求、分支命名和修复操作添加操作方案",
+          "7bcad2b200": "为源代码控制的提交、PR、分支命名和修复操作添加操作方案",
           "fdee745b87": "合并请求",
           "19e10a12bb": "托管评审",
           "b8b6fd55b4": "{prompt}",
@@ -10385,10 +10385,10 @@
           "prAutoRefreshReduced": "降低频率",
           "prAutoRefreshOff": "手动",
           "prAutoRefreshAbout": "关于 PR 更新",
-          "prAutoRefreshHintAutomatic": "让拉取请求和检查保持最新",
+          "prAutoRefreshHintAutomatic": "让 PR 和检查保持最新",
           "prAutoRefreshHintLessOften": "降低检查 GitHub 的频率，适合在遇到 GitHub 速率限制时使用",
           "prAutoRefreshTitle": "PR 更新",
-          "prAutoRefreshDescription": "Orca 检查 GitHub 上拉取请求和 CI 变化的频率",
+          "prAutoRefreshDescription": "Orca 检查 GitHub 上 PR 和 CI 变化的频率",
           "prAutoRefreshHintOff": "在你推送或点击“刷新”时更新",
           "prAutoRefreshUnsupportedHost": "请更新 {{host}} 上的 Orca 以更改此设置",
           "prAutoRefreshUnknownHost": "所选服务器"
@@ -10405,7 +10405,7 @@
         "IntegrationsPane": {
           "3ba07f933b": "浏览任务，并创建包含关联议题详情的工作区。",
           "70e885705b": "任务提供商",
-          "1683acbac4": "连接代码托管平台以使用拉取请求、合并请求、检查和评审。",
+          "1683acbac4": "连接代码托管平台以使用 PR、合并请求、检查和评审。",
           "298c65ecac": "评审提供商"
         },
         "KagiSessionLinkForm": {
@@ -13550,7 +13550,7 @@
                   "unsupportedSavedAgent": "{{value0}} 无法运行此文本生成预设，请在下方选择一个支持的智能体",
                   "resolveComments": "从选中的未解决 PR 或 MR 评论启动智能体",
                   "fixPushFailure": "当 pre-push 钩子或 git push 失败时启动智能体",
-                  "commitMessageSharedModel": "“拉取请求详情”“分支名称”和“聊天名称”设为“与默认值相同”时继承此模型。"
+                  "commitMessageSharedModel": "“PR 详情”“分支名称”和“聊天名称”设为“与默认值相同”时继承此模型。"
                 }
               }
             }
@@ -13574,7 +13574,7 @@
           "invalidBinding": "该 GitHub 账户绑定无效",
           "unavailable": "该 GitHub 账户在此运行时不可用",
           "saveFailed": "无法保存 GitHub 账户绑定",
-          "description": "为此项目的 GitHub 议题和拉取请求调用使用特定的 gh 登录",
+          "description": "为此项目的 GitHub 议题和 PR 调用使用特定的 gh 登录",
           "longDescription": "每次 gh 调用使用所选密钥环登录的临时令牌。项目视图保留常用登录。",
           "selectLabel": "账户",
           "ambient": "默认（当前活动的 gh 登录）",
@@ -13668,7 +13668,7 @@
                   "7755c28af5": "安装 GitHub CLI",
                   "6f30fc4216": "此运行时暂不支持 GitHub CLI 状态",
                   "6b2cfb52b4": "gh",
-                  "b4d900e7f1": "处理拉取请求、议题和检查时使用",
+                  "b4d900e7f1": "处理 PR、议题和检查时使用",
                   "account_scope_prefix": "账户范围",
                   "statusConnected": "已连接",
                   "statusUnavailable": "不可用",
@@ -13718,9 +13718,9 @@
                   "1a9475dace": "了解更多",
                   "19fb419c12": "Gitea 凭据已配置但无法通过身份验证，请检查 token、API 基础 URL 和仓库权限，如果环境变量已更改，请重启 Orca",
                   "0613928cb3": "此运行时暂不支持 Gitea 状态",
-                  "05863d2599": "通过 Gitea REST API 获取拉取请求和提交状态",
-                  "52f75876be": "已检测仓库的拉取请求和提交状态",
-                  "0b5242f8a2": "{{value0}} · 拉取请求和提交状态",
+                  "05863d2599": "通过 Gitea REST API 获取 PR 和提交状态",
+                  "52f75876be": "已检测仓库的 PR 和提交状态",
+                  "0b5242f8a2": "{{value0}} · PR 和提交状态",
                   "40f678df73": "Azure DevOps 凭据已配置但无法通过身份验证，请检查 token、API 基础 URL 和仓库权限，如果环境变量已更改，请重启 Orca",
                   "7bd345e3f6": "（适用于自行托管 Azure DevOps Server 或 Orca 无法从 Git 远程地址推导出 API 基础 URL 的情况）",
                   "186a6689df": "ORCA_AZURE_DEVOPS_API_BASE_URL",
@@ -13730,12 +13730,12 @@
                   "48842720d2": "ORCA_AZURE_DEVOPS_TOKEN",
                   "7bbc9c64f0": "设置",
                   "f3f47dc7de": "此运行时暂不支持 Azure DevOps 状态",
-                  "0eb50d5593": "通过 Azure DevOps REST API 令牌获取拉取请求和构建状态",
-                  "54636c65d4": "已检测 Azure Repos 的拉取请求和构建状态",
-                  "ea204f5e03": "{{value0}} · 拉取请求和构建状态",
+                  "0eb50d5593": "通过 Azure DevOps REST API 令牌获取 PR 和构建状态",
+                  "54636c65d4": "已检测 Azure Repos 的 PR 和构建状态",
+                  "ea204f5e03": "{{value0}} · PR 和构建状态",
                   "6154b02093": "Bitbucket 凭据已配置但无法通过身份验证，请检查 Token 和仓库权限，如果环境变量已更改，请重启 Orca",
                   "24ac1c69dc": "此运行时暂不支持 Bitbucket 状态",
-                  "0fa5629dad": "拉取请求和构建状态",
+                  "0fa5629dad": "PR 和构建状态",
                   "statusConnected": "已连接",
                   "statusUnavailable": "不可用",
                   "statusNotConfigured": "未配置",
@@ -14528,7 +14528,7 @@
           "connectedHint": "工作区和密钥存储在当前运行环境中，你可以随时添加更多访问权限",
           "recheck": "重新检查连接",
           "skillTitle": "安装 Linear 智能体技能",
-          "skillDescription": "允许智能体通过 /orca-linear 读取和更新工单，并关联拉取请求或合并请求。",
+          "skillDescription": "允许智能体通过 /orca-linear 读取和更新工单，并关联 PR 或合并请求。",
           "skillBlocked": "请先连接 Linear，然后为智能体安装技能",
           "skillPanelTitle": "Linear 技能",
           "showDescription": "在任务来源选择器和侧边栏快捷入口中显示 Linear"
@@ -14808,8 +14808,8 @@
               "baseUrlPlaceholder": "https://api.bitbucket.org/2.0",
               "scopeUser": "显示你的账户名称",
               "scopeRepository": "读取构建状态",
-              "scopeReadPullRequest": "读取拉取请求",
-              "scopeWritePullRequest": "创建拉取请求",
+              "scopeReadPullRequest": "读取 PR",
+              "scopeWritePullRequest": "创建 PR",
               "scopesWriteNote": "如仅需只读访问，请省略写入范围。写入不包含读取；请分别选择每个范围",
               "cancel": "取消",
               "connect": "连接"
@@ -14817,14 +14817,14 @@
           },
           "integration": {
             "card": {
-              "description": "Bitbucket Cloud 的拉取请求和构建状态",
+              "description": "Bitbucket Cloud 的 PR 和构建状态",
               "edit": "编辑凭据",
               "connect": "连接",
               "accountUnknown": "Bitbucket Cloud",
               "authModeToken": "访问令牌",
               "authModeBasic": "电子邮件和 API 令牌",
               "disconnect": "断开 Bitbucket 连接",
-              "storedAuthFailed": "保存的 Bitbucket 凭据无法进行身份验证，编辑它，或检查令牌是否仍然具有拉取请求访问权限",
+              "storedAuthFailed": "保存的 Bitbucket 凭据无法进行身份验证，编辑它，或检查令牌是否仍然具有 PR 访问权限",
               "disconnectFailed": "无法删除保存的 Bitbucket 凭据",
               "statusLoadFailed": "无法检查是否保存了 Bitbucket 凭据",
               "replaceCredentials": "管理凭据",
@@ -16205,8 +16205,8 @@
             "closedToast": "{{value0}} 已关闭",
             "9a41a687b7": "将 #{{pr}} 及下方 PR 入队 · 共 {{count}} 个",
             "38a1bccb14": "将 #{{pr}} 及下方 PR 入队 · 共 {{count}} 个",
-            "3de88351c5": "GitHub 会将此拉取请求及其下面的每个拉取请求添加到合并队列中",
-            "a32fe6dba6": "GitHub 将合并此拉取请求以及堆栈中其下方的每个拉取请求",
+            "3de88351c5": "GitHub 会将此 PR 及其下面的每个 PR 添加到合并队列中",
+            "a32fe6dba6": "GitHub 将合并此 PR 以及堆栈中其下方的每个 PR",
             "73e0e1819d": "排队堆栈...",
             "e555a41d32": "合并堆栈...",
             "markingReady": "正在标记为可供评审…",
@@ -17535,9 +17535,9 @@
                   "queueConfirm_other": "将 {{count}} 个 PR 加入队列",
                   "mergeDescription_other": "{{included}}GitHub 将使用 {{method}} 以原子方式合并 {{count}} 个 PR。如果其中任何一个无法合并，则所有 PR 都不会合并",
                   "mergeConfirm_other": "合并 {{count}} 个 PR",
-                  "queueDescription_one": "{{included}}GitHub 会将 {{count}} 个拉取请求一起加入合并队列。队列会自行选择合并方式，并可能分批合并。",
+                  "queueDescription_one": "{{included}}GitHub 会将 {{count}} 个 PR 一起加入合并队列。队列会自行选择合并方式，并可能分批合并。",
                   "queueConfirm_one": "将 {{count}} 个 PR 加入队列",
-                  "mergeDescription_one": "{{included}}GitHub 将使用 {{method}} 原子合并 {{count}} 个拉取请求。如果无法合并，则不会合并任何内容。",
+                  "mergeDescription_one": "{{included}}GitHub 将使用 {{method}} 原子合并 {{count}} 个 PR。如果无法合并，则不会合并任何内容。",
                   "mergeConfirm_one": "合并 {{count}} 个 PR"
                 },
                 "merge": {
@@ -18235,6 +18235,14 @@
           "pairedDescription": "重新配对之前，它无法连接。",
           "removed": "手机已移除",
           "notRemoved": "无法移除手机"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca 无法连接 Relay 服务。请检查网络连接或 DNS，或使用局域网",
+          "timeout": "Relay 服务未及时响应。请检查网络连接，或使用局域网",
+          "proxy": "Orca 无法应用你的代理设置，因此未连接 Relay。请检查代理设置，或使用局域网",
+          "serverError": "Relay 服务返回错误（HTTP {{status}}）。请稍后重试，或使用局域网",
+          "connectionClosed": "Orca 与 Relay 服务的连接已关闭。请稍后重试，或使用局域网",
+          "unknown": "Orca Relay 当前未连接。请稍后重试，或使用局域网"
         }
       },
       "gitlab": {
@@ -18473,8 +18481,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "思考中…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "向下拆分终端",
-            "e370fa8c2b": "向右拆分终端",
+            "ca2cfbf188": "向下拆分窗格",
+            "e370fa8c2b": "向右拆分窗格",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "编辑",
             "0d93c298a7": "抛出 src/auth",
@@ -22580,7 +22588,6 @@
         "codeLanguagePick": "代码块语言",
         "retryUpload": "重试上传",
         "uploadFailed": "上传失败",
-        "uploadingLabel": "正在上传",
         "waitingForUpload": "正在等待上传完成…",
         "pasteSaving": "正在保存粘贴的文本…",
         "preparingDrop": "正在准备拖放的文件…",
@@ -23825,10 +23832,10 @@
       },
       "openedPullRequests": {
         "one": "已创建 {{name}}",
-        "hide": "不显示已创建的拉取请求",
-        "hidden": "Orca 将不再显示已创建的拉取请求",
-        "many_one": "已创建 {{count}} 个拉取请求",
-        "many_other": "已创建 {{count}} 个拉取请求"
+        "hide": "不显示已创建的 PR",
+        "hidden": "Orca 将不再显示已创建的 PR",
+        "many_one": "已创建 {{count}} 个 PR",
+        "many_other": "已创建 {{count}} 个 PR"
       },
       "splitRight": "向右拆分",
       "splitDown": "向下拆分",
@@ -24327,7 +24334,8 @@
         "rewindStays": "已发布到 Slack 的消息会保留在 Slack 中",
         "switch": "将此聊天发布到 Slack",
         "tooltipOff": "你的消息只留在 Orca 中",
-        "tooltipOn": "你的消息和 {{bot}} 的回复也会发布到此 Slack 话题"
+        "tooltipOn": "你的消息和 {{bot}} 的回复也会发布到此 Slack 话题",
+        "changeFailed": "无法更改 Slack 发布设置。请重试。"
       },
       "typedBy": {
         "anotherComputer": "另一台电脑",
@@ -24658,6 +24666,18 @@
         "text": "此项目已移到 {{distro}} 主机，因此新聊天会在那里开始",
         "open": "在那里新建聊天"
       },
+      "move": {
+        "continuesOn": "在 {{computer}} 上继续",
+        "connect": "连接",
+        "tryAgain": "重试",
+        "continueInCopy": "在副本中继续",
+        "keepHere": "留在这里",
+        "notThere": "聊天不在 {{computer}} 上。",
+        "cannotReach": "无法连接到 {{computer}}。聊天可能已经在那里。",
+        "movingTo": "正在移动到 {{computer}}…",
+        "unpaired": "此聊天位于 {{computer}}，但它已不再配对。",
+        "deleted": "此聊天已在 {{computer}} 上删除。"
+      },
       "terminalInstall": {
         "installing": "正在安装 {{agent}}",
         "terminal": "在终端中安装。",
@@ -24769,7 +24789,7 @@
           "botWorkActiveBlocker": "bot 工作进行中",
           "botWorkspaceSharedBlocker": "bot 需要使用",
           "botStorageUnverifiedBlocker": "bot 状态未验证",
-          "openPrBlocker": "未关闭的拉取请求",
+          "openPrBlocker": "未关闭的 PR",
           "wslStoppedBlocker": "WSL 发行版不可用"
         },
         "confirm": {
@@ -25032,10 +25052,10 @@
       },
       "integrations": {
         "capabilities": {
-          "startWorkspaceFromIssue": "从任意 GitHub 议题或拉取请求创建工作区，并自动填充标题和上下文",
-          "browseIssues": "无需离开 Orca，即可在任务视图中浏览 GitHub 议题和拉取请求",
+          "startWorkspaceFromIssue": "从任意 GitHub 议题或 PR 创建工作区，并自动填充标题和上下文",
+          "browseIssues": "无需离开 Orca，即可在任务视图中浏览 GitHub 议题和 PR",
           "reviewStatus": "在每个工作树中查看议题状态、评审状态和 CI 检查",
-          "managePullRequests": "无需离开 Orca，即可阅读、评论和合并拉取请求"
+          "managePullRequests": "无需离开 Orca，即可阅读、评论和合并 PR"
         }
       },
       "yoloPermissions": {
@@ -25222,8 +25242,8 @@
         "idleStopSearchTimeout": "超时",
         "idleStopSearchKeepAlive": "保持活动",
         "idleStopNever": "从不",
-        "openedPullRequestsTitle": "已创建的拉取请求",
-        "openedPullRequestsCopy": "列出每轮创建的拉取请求，包括标题和行数。",
+        "openedPullRequestsTitle": "已创建的 PR",
+        "openedPullRequestsCopy": "列出每轮创建的 PR，包括标题和行数。",
         "openedPullRequestsSearchCard": "拉取请求卡片",
         "hiddenMcpApp": "{{server}} 应用已隐藏",
         "mcpAppsCopy": "自动打开部分工具返回的交互式应用。关闭后，可在工具调用所在行选择“显示应用”来打开。",
@@ -25251,7 +25271,7 @@
         "composerSpellcheckSearchAutocorrect": "自动更正",
         "openedPullRequestsSearchPr": "PR",
         "ciResultLinesTitle": "CI 结果",
-        "ciResultLinesCopy": "显示智能体创建或推送过的拉取请求的 CI 结果。",
+        "ciResultLinesCopy": "显示智能体创建或推送过的 PR 的 CI 结果。",
         "ciResultLinesSearchChecks": "检查",
         "ciResultLinesSearchPr": "PR",
         "promptSuggestionsTitle": "建议的提示词",
@@ -25298,7 +25318,7 @@
         "backgroundCompactionSearchBackground": "后台",
         "backgroundCompactionSearchContext": "上下文",
         "bareGitHubReferencesTitle": "在聊天中将 #123 链接到 GitHub",
-        "bareGitHubReferencesCopy": "打开项目的议题和拉取请求。owner/repo#123 和完整 URL 始终会保留链接",
+        "bareGitHubReferencesCopy": "打开项目的议题和 PR。owner/repo#123 和完整 URL 始终会保留链接",
         "bareGitHubReferencesSearchNumber": "议题编号",
         "bareGitHubReferencesSearchAutolink": "自动链接",
         "bareGitHubReferencesSearchPreview": "预览"
@@ -25572,7 +25592,7 @@
           "archive": "归档",
           "delete": "删除",
           "merged": "删除已合并的工作区",
-          "mergedDescription": "所有更改均已包含在已合并的拉取请求中，或已通过 Squash 或 Rebase 纳入基准分支。",
+          "mergedDescription": "所有更改均已包含在已合并的 PR 中，或已通过 Squash 或 Rebase 纳入基准分支。",
           "unchanged": "删除无改动的工作区",
           "unchangedDescription": "没有未提交的更改，也没有领先于基准分支的提交。包括未通过 PR 进行快进合并的情况。",
           "inactiveCleanUp": "清理不活跃的工作区",
@@ -25670,7 +25690,7 @@
           "botWorkActive": "bot 工作仍在进行",
           "botWorkspaceShared": "bot 仍需使用",
           "botStorageUnverified": "无法验证 bot 状态",
-          "openPr": "拉取请求仍未关闭"
+          "openPr": "PR 仍未关闭"
         },
         "trigger": {
           "startup": "启动时",
@@ -25791,7 +25811,7 @@
           "dialog": {
             "createToken": "创建令牌",
             "environmentManagedLine": "已由 ORCA_BITBUCKET_* 环境变量设置。取消设置后才能在此保存",
-            "accessTokenNeeds": "需要拉取请求的读取权限",
+            "accessTokenNeeds": "需要 PR 的读取权限",
             "atlassianEmail": "Atlassian 邮箱",
             "requiredScopes": "所需范围",
             "apiBaseUrl": "API 基础 URL",
@@ -26514,7 +26534,7 @@
   },
   "browser": {
     "prompts": {
-      "answerFailed": "您的回答未能送达。请重试，或取消后重新开始。"
+      "answerFailed": "你的回答未能送达。请重试，或取消后重新开始。"
     },
     "passwords": {
       "savePrompt": {
@@ -27737,6 +27757,16 @@
         "insert": "插入",
         "codeBlock": "代码块",
         "math": "数学公式"
+      },
+      "page": {
+        "titlePlaceholder": "未命名页面",
+        "starterTodo": "待办清单",
+        "starterTracker": "项目跟踪",
+        "starterWeekly": "每周更新",
+        "starterFeedback": "反馈跟踪",
+        "moreTemplates": "更多模板",
+        "templateReadError": "无法读取模板。",
+        "templatesDescription": "选择要插入的 Markdown 模板。"
       }
     },
     "fileLoad": {
@@ -28014,12 +28044,12 @@
   },
   "checksPanel": {
     "unlinked": {
-      "title": "拉取请求已取消关联",
+      "title": "PR 已取消关联",
       "description": "此工作区已隐藏 PR #{{number}}，请重新关联，以恢复检查和评审详情",
       "relink": "关联 PR #{{number}}"
     },
     "commentsUnavailable": "无法加载评论",
-    "linkedReviewUnavailable": "无法加载关联的拉取请求",
+    "linkedReviewUnavailable": "无法加载关联的 PR",
     "loadingReviewDetails": "正在加载评审详情…",
     "diverged": {
       "title": "分支已分叉",
@@ -29472,6 +29502,7 @@
       "taskUnavailable": "Orca 无法检查每个仓库。请将缺失的检出恢复到原始路径后重试。"
     },
     "archiveTrust": {
+      "changedKept": "归档脚本未运行：orca.yaml 在你批准后发生了更改。工作区已保留。再次删除即可查看新脚本。",
       "deletedApproveTitle": "批准 {{repo}} 的归档脚本？",
       "deletedApproveBody": "工作区已删除，归档脚本未运行。批准后，日后移除工作区时即可运行该脚本。仅在信任 <repo/> 仓库时批准。",
       "inspectionFailed": "无法加载 orca.yaml 以供审批。",
@@ -30375,8 +30406,8 @@
       "terminalToggleNativeChat": "在聊天界面和终端之间切换",
       "terminalClosePane": "关闭当前窗格",
       "terminalCopySessionId": "复制会话 ID",
-      "terminalSplitRight": "向右拆分终端",
-      "terminalSplitDown": "向下拆分终端",
+      "terminalSplitRight": "向右拆分窗格",
+      "terminalSplitDown": "向下拆分窗格",
       "terminalSwitchInputSource": "切换输入法/语言（原生）",
       "newAgentTab": "新建 {{agent}} 标签页",
       "eca3c9fdd7": "选择标签页 1–9",
@@ -31244,7 +31275,7 @@
       "pausedWhy": "Orca 不再从 Windows 打开 WSL 项目，且移到 WSL 主机目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
       "drivePausedWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，且在驱动器路径打开目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
       "wayBack": "若要暂时从 Windows 打开 WSL 项目，请在设置中关闭 WSL 主机，然后重启 Orca。",
-      "wayBackDisconnects": "这也会断开您的 WSL 主机及其项目的连接。每次重启后，请自行连接主机以使用其项目。",
+      "wayBackDisconnects": "这也会断开你的 WSL 主机及其项目的连接。每次重启后，请自行连接主机以使用其项目。",
       "restart": "重启 Orca",
       "openSettings": "打开 WSL 主机设置",
       "driveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，而此项目没有 Orca 可以打开的 Windows 驱动器路径。你可以将其从 Orca 中移除。你的文件会保留在原处。",
@@ -31375,6 +31406,7 @@
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
       "mailSenderNotConfirmed": "有新邮件符合此规则，但 Orca 无法根据 Gmail 的检查结果确认发件人，因此已跳过。",
       "chatMoveInProgress": "此聊天正在转移中。未发送消息。",
+      "gitIndexLocked": "Git 的 index.lock 文件正在阻塞此工作区，因此 Orca 跳过了本次运行。请等待 Git 完成。如果此处没有正在运行的 Git 命令，请删除该文件后重试。要查找该文件，请在此工作区中运行：git rev-parse --git-path index.lock",
       "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
@@ -31587,9 +31619,9 @@
         "rerunRejected": "无法重新运行检查 — {{detail}}",
         "rerunFailed": "重新运行检查失败：{{detail}}",
         "reviewBodyRequired": "提交此评审前请先写评论。",
-        "reviewHeadChanged": "请刷新拉取请求并审查最新提交，然后再提交评审。",
-        "reviewOwnPullRequest": "GitHub 不允许对自己的拉取请求批准或请求修改。",
-        "reviewPendingElsewhere": "你在 GitHub 上对该拉取请求有一个进行中的评审，请先在 GitHub 上提交或丢弃它。"
+        "reviewHeadChanged": "请刷新 PR 并审查最新提交，然后再提交评审。",
+        "reviewOwnPullRequest": "GitHub 不允许对自己的 PR 批准或请求修改。",
+        "reviewPendingElsewhere": "你在 GitHub 上对该 PR 有一个进行中的评审，请先在 GitHub 上提交或丢弃它。"
       },
       "gitlab": {
         "projectUnresolved": "无法确定此仓库的 GitLab 项目",
@@ -32143,7 +32175,7 @@
       "every4hWindow": "{{from}}至{{to}}，每 4 小时",
       "every2hWindow": "{{from}}至{{to}}，每 2 小时",
       "twiceDailyAt": "每天两次，{{first}}和{{second}}",
-      "morningsAt": "每天早上{{time}}",
+      "morningsAt": "每天{{time}}",
       "weekdays": "工作日，{{schedule}}",
       "tidyEveryDayAfter": "每天 {{time}} 之后",
       "tidyEveryWeekAfter": "每 7 天 {{time}} 之后"
@@ -33498,12 +33530,6 @@
       "needsYouHeading_one": "1 件事需要你",
       "moreAsks_one": "+{{count}} 个请求",
       "itemsNeedYou_one": "它为你标记了 {{count}} 个事项"
-    },
-    "lookAroundEvery": {
-      "every4h": "每 4 小时一次，上午 8 点至晚上 8 点",
-      "every2h": "每 2 小时一次，上午 8 点至晚上 8 点",
-      "twiceDaily": "每天两次，上午 8 点和下午 1 点",
-      "mornings": "每天上午 8 点"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}}（{{folder}}）",
@@ -35309,12 +35335,14 @@
         "slackRefusedReason": "Slack 拒绝设置该应用：{{reason}}",
         "unknownBot": "Orca Cloud 尚未识别此 bot。请过一分钟后重试",
         "wrongWorkspace": "此 bot 的 Slack 应用位于另一个工作区。请先将其从 Slack 中移除",
+        "workspaceLimit": "此 bot 已加入 {{count}} 个 Slack 工作区，达到上限。请先将它从其中一个工作区移除，然后重试",
         "notInstalled": "请先将此 bot 添加到 Slack",
         "signedOut": "登录 Orca Cloud 以连接 Slack",
         "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
         "handOffExpired": "该移交已过期或已被使用。请重试",
         "tripExpired": "Slack 登录未完成，可能已有新的登录请求替代了本次请求。请重新开始。",
         "wrongAccount": "此次登录由另一个 Orca 账户发起。请从当前账户重新使用 Slack 登录。",
+        "appLimit": "此 Slack 工作区已达到应用数量上限。请在 Slack 中移除应用以腾出空间，或升级 Slack 套餐，然后重试。",
         "orcaLimit": "Orca 目前无法在此 Slack 工作区添加更多机器人。你仍可以仅连接这一个。"
       },
       "howToAsk": "在频道中提及 <code>@{{name}}</code>，或给它发私信",
@@ -37232,8 +37260,8 @@
     }
   },
   "pullRequestTab": {
-    "openAction": "打开拉取请求",
-    "title": "拉取请求"
+    "openAction": "打开 PR",
+    "title": "PR"
   },
   "relayedWsl": {
     "errors": {
@@ -37476,8 +37504,10 @@
     "finishedUnread": "智能体已完成 · 未读",
     "delete": "删除对话",
     "deleteTitle": "删除对话“{{title}}”？",
-    "deleteClosed": "从侧边栏移除。已保存的会话和文件会保留。",
-    "deleteOpen": "关闭窗格并停止正在运行的智能体。已保存的会话和文件会保留。",
+    "deleteClosed": "从你所有设备的列表中移除。已保存的会话和文件会保留。",
+    "deleteClosedHere": "从侧边栏移除。已保存的会话和文件会保留。",
+    "deleteOpen": "关闭窗格、停止正在运行的智能体，并从你的所有设备移除对话。已保存的会话和文件会保留。",
+    "deleteOpenHere": "关闭窗格并停止正在运行的智能体。已保存的会话和文件会保留。",
     "changed": "对话已更改，请重试。",
     "stopUnconfirmed": "无法确认智能体是否已停止。请再次选择“删除对话”。",
     "closeError": "无法关闭对话。",
@@ -37792,7 +37822,7 @@
     "projectFolder": "项目文件夹",
     "newWorkspaceOptions": "新工作区选项",
     "githubIssues": "GitHub 议题",
-    "pullRequests": "拉取请求",
+    "pullRequests": "PR",
     "gitlab": "GitLab 议题和 MR",
     "linearIssues": "Linear 议题",
     "jiraIssues": "Jira 议题",
@@ -37802,13 +37832,13 @@
     "attachFiles": "添加附件",
     "linkHeading": "关联",
     "searchGithubIssues": "搜索 GitHub 议题",
-    "searchPullRequests": "搜索拉取请求",
+    "searchPullRequests": "搜索 PR",
     "sourceHint": "输入以搜索，或粘贴链接。",
     "emptyPasteLink": "粘贴链接即可使用其他项目中的项。",
     "noOpenIssues": "没有未关闭的议题",
     "noIssues": "暂无议题",
-    "noOpenPullRequests": "没有未关闭的拉取请求",
-    "noPullRequests": "暂无拉取请求",
+    "noOpenPullRequests": "没有未关闭的 PR",
+    "noPullRequests": "暂无 PR",
     "noGitlab": "没有议题或合并请求",
     "noGitlabHelp": "请尝试其他筛选条件，或粘贴链接。",
     "noLinearIssues": "没有 Linear 议题",
@@ -37821,7 +37851,7 @@
     "noMatchesHelp": "请尝试减少关键词，或粘贴链接。",
     "showClosedIssues": "显示已关闭的议题",
     "showClosedPullRequests": "显示已合并和已关闭",
-    "noTypedSources": "暂无议题或拉取请求",
+    "noTypedSources": "暂无议题或 PR",
     "hostNeedsProject": "需要项目",
     "hostChanged": "此主机已更改。请重新选择主机后再发送",
     "chooseDraftHost": "请先为此草稿选择主机，再发送",

@@ -22,7 +22,7 @@ type BrowserTabOpen = {
   drawHere: () => void
 }
 
-/** False when main is not asked (a paired server owns the workspace's layout): draw as today. */
+/** False when no main is asked (a paired server owns the layout and does not take this command): the caller draws the tab itself. */
 export function openBrowserTabThroughLayoutOwner(get: AppStoreGet, open: BrowserTabOpen): boolean {
   const { worktreeId, browserTab, page, options } = open
   const state = get()

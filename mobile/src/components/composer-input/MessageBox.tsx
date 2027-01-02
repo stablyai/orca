@@ -9,6 +9,7 @@ import {
 } from 'react-native'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useTextInputContentHeight } from '../../platform/text-input/text-input-content-height'
+import { useCaretAfterOpeningText } from '../../platform/text-input/text-input-caret'
 import { fitTextInputHeight } from '../../platform/text-input/text-input-fit-height'
 import { ComposerSendButton } from './ComposerSendButton'
 import {
@@ -79,6 +80,7 @@ export function MessageBox({
   const colors = useMobileColors()
   const ownRef = useRef<TextInputInstance>(null)
   const ref = inputRef ?? ownRef
+  useCaretAfterOpeningText(ref, inputProps.autoFocus)
   const [fieldHeight, setFieldHeight] = useState(0)
   const contentHeight = useTextInputContentHeight(ref, value)
   const hasActions = leading !== undefined || trailing !== undefined || onSend !== undefined

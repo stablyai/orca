@@ -1277,6 +1277,16 @@
         "insert": "Insert",
         "codeBlock": "Code block",
         "math": "Math"
+      },
+      "page": {
+        "titlePlaceholder": "Untitled page",
+        "starterTodo": "To-do list",
+        "starterTracker": "Project tracker",
+        "starterWeekly": "Weekly update",
+        "starterFeedback": "Feedback tracker",
+        "moreTemplates": "More templates",
+        "templateReadError": "Couldn't read template.",
+        "templatesDescription": "Choose a Markdown template to insert."
       }
     },
     "markdownPreview": {
@@ -19571,6 +19581,14 @@
           "pairedDescription": "It can’t connect until you pair it again.",
           "removed": "Phone removed",
           "notRemoved": "Couldn’t remove the phone"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca couldn’t connect to Relay. Check your network connection or DNS, or use LAN.",
+          "timeout": "The Relay service didn’t respond in time. Check your network connection, or use LAN.",
+          "proxy": "Orca couldn’t apply your proxy settings, so it didn’t connect to Relay. Check your proxy settings, or use LAN.",
+          "serverError": "The Relay service returned an error (HTTP {{status}}). Try again later, or use LAN.",
+          "connectionClosed": "Orca’s connection to the Relay service closed. Try again later, or use LAN.",
+          "unknown": "Orca Relay isn’t connected right now. Try again later, or use LAN."
         }
       },
       "gitlab": {
@@ -24143,7 +24161,6 @@
         "uploadWslOffline": "Can't attach {{name}}: Orca no longer opens its project in {{distro}} from Windows. Copy the file to a Windows folder first.",
         "uploadOldHost": "{{host}} can't receive files. Update Orca on it.",
         "uploadMoreNotAttached": "{{count}} more files weren't attached",
-        "uploadingLabel": "Uploading",
         "waitingForUpload": "Waiting for upload to finish…",
         "pasteSaving": "Saving pasted text…",
         "preparingDrop": "Preparing dropped files…",
@@ -26110,6 +26127,18 @@
       "movedProjectChat": {
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
+      },
+      "move": {
+        "continuesOn": "Continues on {{computer}}",
+        "connect": "Connect",
+        "tryAgain": "Try again",
+        "continueInCopy": "Continue in a copy",
+        "keepHere": "Keep it here",
+        "notThere": "The chat isn’t on {{computer}}.",
+        "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",
+        "movingTo": "Moving to {{computer}}…",
+        "unpaired": "This chat is on {{computer}}, which is no longer paired.",
+        "deleted": "This chat was deleted on {{computer}}."
       },
       "loadingLatestMessages": "Loading latest messages…",
       "terminalInstall": {
@@ -29473,6 +29502,7 @@
       "alwaysTrustScope": "Always trust runs future <code>orca.yaml</code> changes in <repo/> without asking."
     },
     "archiveTrust": {
+      "changedKept": "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script.",
       "deletedApproveTitle": "Approve archive script from {{repo}}?",
       "deletedApproveBody": "The workspace was deleted without running it. Approve to run it when future workspaces are removed. Only approve if you trust <repo/>.",
       "inspectionFailed": "Couldn't load orca.yaml for approval.",
@@ -31523,6 +31553,7 @@
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
       "chatMoveInProgress": "This chat is being moved. No message was sent.",
+      "gitIndexLocked": "Git's index.lock file is blocking this workspace, so Orca skipped this run. Wait for Git to finish. If no Git command is running here, delete the file and try again. To find it, run this in the workspace: git rev-parse --git-path index.lock",
       "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
@@ -32415,12 +32446,14 @@
         "slackRefusedReason": "Slack refused to set up the app: {{reason}}",
         "unknownBot": "Orca Cloud has not seen this bot yet. Try again in a minute.",
         "wrongWorkspace": "This bot’s Slack app is in another workspace. Remove it from Slack first.",
+        "workspaceLimit": "This bot is already in {{count}} Slack workspaces, the most it can be in. Remove it from one, then try again.",
         "notInstalled": "Add this bot to Slack first.",
         "signedOut": "Sign in to Orca Cloud to connect Slack.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
         "handOffExpired": "That hand-off expired or was already used. Try again.",
         "tripExpired": "Slack didn’t finish. A newer sign-in may have replaced it. Start again.",
         "wrongAccount": "This sign-in was started from another Orca account. Sign in with Slack again from this one.",
+        "appLimit": "This Slack workspace has reached its limit of apps. Make room by removing apps in Slack or upgrade the Slack plan, then try again.",
         "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
       },
       "howToAsk": "Mention <code>@{{name}}</code> in a channel, or send it a direct message.",
@@ -35558,12 +35591,6 @@
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
       "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs."
     },
-    "lookAroundEvery": {
-      "every4h": "Every 4 hours, 8 AM to 8 PM",
-      "every2h": "Every 2 hours, 8 AM to 8 PM",
-      "twiceDaily": "Twice a day, 8 AM and 1 PM",
-      "mornings": "Each morning at 8 AM"
-    },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
       "prReviewChecklist": "pr-review-checklist",
@@ -37485,8 +37512,10 @@
     "finishedUnread": "Agent finished · Unread",
     "delete": "Delete thread",
     "deleteTitle": "Delete thread “{{title}}”?",
-    "deleteClosed": "Removes it from the sidebar. Saved sessions and files stay.",
-    "deleteOpen": "Closes the pane and stops any running agent. Saved sessions and files stay.",
+    "deleteClosed": "Removes it from the list on all your devices. Saved sessions and files stay.",
+    "deleteClosedHere": "Removes it from the sidebar. Saved sessions and files stay.",
+    "deleteOpen": "Closes the pane, stops any running agent and removes the thread from all your devices. Saved sessions and files stay.",
+    "deleteOpenHere": "Closes the pane and stops any running agent. Saved sessions and files stay.",
     "changed": "The thread changed. Try again.",
     "stopUnconfirmed": "Could not confirm the agent stopped. Retry Delete thread.",
     "closeError": "Could not close the thread.",

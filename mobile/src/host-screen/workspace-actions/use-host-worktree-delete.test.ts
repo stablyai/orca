@@ -16,6 +16,7 @@ import { markRowDelete, rowDeletes, withoutDeletedRows } from '../../worktree/ca
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostScreenState } from '../use-host-screen-state'
 import { useHostWorktreeDelete } from './use-host-worktree-delete'
+import { deleteLossAllowsForce, type WorkspaceDeleteLoss } from './workspace-delete-loss'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
@@ -98,7 +99,7 @@ const settle = (step: () => void) =>
   })
 const reply = (index: number, result: unknown) =>
   settle(() => fake.requests[index].resolve(rpcSuccess(String(index), result)))
-const pressDelete = () => settle(() => void deletes.handleDeleteWorktree(row))
+const pressDelete = () => settle(() => void deletes.handleDeleteWorktree(row, true))
 
 function expectNothingDeleted(): void {
   expect(sent()).not.toContain('worktree.rm')
@@ -233,15 +234,45 @@ it('runs a script from a list elsewhere only once that script is approved', asyn
   ])
   await reply(3, { ui: { trustedOrcaHooks: {} } })
   expect(sent()).toHaveLength(5)
-  expect(fake.requests[4].args[1]).toMatchObject({ runHooks: true })
+  expect(fake.requests[4].args[1]).toMatchObject({ runHooks: true, approvedArchiveHash: 'hash-1' })
 })
 
-it("keeps a project-wide approval on the computer's own page", async () => {
+it.each([
+  ['a project-wide approval', { all: { approvedAt: 1 } }, undefined],
+  ['an approved version', { archive: { contentHash: 'hash-1', approvedAt: 1 } }, 'hash-1']
+])("keeps %s on the computer's own page", async (_case, saved, approvedArchiveHash) => {
   await pressDelete()
   await reply(0, SCRIPT)
-  await reply(1, { ui: { trustedOrcaHooks: { 'repo-1': { all: { approvedAt: 1 } } } } })
+  await reply(1, { ui: { trustedOrcaHooks: { 'repo-1': saved } } })
   expect(sent()).toEqual(['repo.hooks', 'ui.get', 'worktree.rm'])
-  expect(fake.requests[2].args[1]).toMatchObject({ runHooks: true })
+  expect(fake.requests[2].args[1]).toEqual({
+    worktree: 'id:repo-1::/w/feature',
+    force: true,
+    runHooks: true,
+    approvedArchiveHash
+  })
+})
+
+// Security: the computer compares this hash with the script it is about to run.
+it.each([
+  ['the approved version', false, 'hash-1'],
+  ['no version once every later one is trusted', true, undefined]
+])('names %s in the delete', async (_case, alwaysTrust, approvedArchiveHash) => {
+  await pressDelete()
+  await reply(0, SCRIPT)
+  await reply(1, { ui: { trustedOrcaHooks: {} } })
+  await settle(() => void deletes.approveArchiveTrust(alwaysTrust))
+  await reply(2, SCRIPT)
+  if (alwaysTrust) {
+    await reply(3, { ui: { trustedOrcaHooks: {} } })
+  }
+  expect(sent().at(-1)).toBe('worktree.rm')
+  expect(fake.requests.at(-1)?.args[1]).toEqual({
+    worktree: 'id:repo-1::/w/feature',
+    force: true,
+    runHooks: true,
+    approvedArchiveHash
+  })
 })
 
 // Security: only the script the user read may run, or be trusted from then on.
@@ -312,3 +343,25 @@ it("still runs the approved script when Don't run is pressed right after", async
   expect(sent()).toEqual(['repo.hooks', 'ui.get', 'repo.hooks', 'worktree.rm'])
   expect(fake.requests[3].args[1]).toMatchObject({ runHooks: true })
 })
+
+it.each<[string, WorkspaceDeleteLoss, boolean]>([
+  ['no changes', { kind: 'known', changeCount: 0, ignoredFiles: null }, false],
+  ['still checking', { kind: 'checking' }, false],
+  ['changes that will be lost', { kind: 'known', changeCount: 2, ignoredFiles: null }, true],
+  ['changes that could not be checked', { kind: 'unchecked' }, true]
+])(
+  'lets the computer check for changes unless the confirm answered: %s',
+  async (_said, loss, discards) => {
+    await settle(() => void deletes.handleDeleteWorktree(row, deleteLossAllowsForce(loss, row)))
+    await reply(0, SCRIPT)
+    await reply(1, { ui: { trustedOrcaHooks: {} } })
+    await settle(() => deletes.skipArchiveHook())
+    expect(sent().at(-1)).toBe('worktree.rm')
+    expect(fake.requests.at(-1)?.args[1]).toEqual({
+      worktree: `id:${row.worktreeId}`,
+      force: true,
+      ...(discards ? {} : { keepUncommittedChanges: true }),
+      runHooks: false
+    })
+  }
+)

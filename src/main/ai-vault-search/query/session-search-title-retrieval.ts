@@ -62,7 +62,10 @@ function titlePrefilter(term: string): { sql: string; value: string } {
 
 /** The term as a quoted prefix phrase; a NUL would end the query string early. */
 function titleIndexPhrase(term: string): string {
-  return `"${term.replaceAll('"', '""').replaceAll('\0', ' ')}"*`
+  const phrase = `"${term.replaceAll('"', '""').replaceAll('\0', ' ')}"*`
+  const spaced = phrase.replace(/[ーｰ]/gu, ' $& ')
+  // An index not upgraded yet still holds the mark inside the word.
+  return spaced === phrase ? phrase : `(${spaced} OR ${phrase})`
 }
 
 /** Sessions whose title has every query word at a word start, plus those the caller names, in the population message hits come from. */

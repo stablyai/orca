@@ -1,3 +1,5 @@
+import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { EventEmitter } from 'node:events'
 import { BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS } from '#shared/backend/backend-native-chat-ipc-channels'
 import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '#shared/backend/backend-notebook-ipc-channels'
@@ -25,7 +27,12 @@ type SyntheticSenderEntry = {
   serialHead: number
   serialDraining: boolean
 }
-type SenderSendHandler = (senderId: number, channel: string, args: unknown[]) => unknown
+type SenderSendHandler = (
+  senderId: number,
+  channel: string,
+  args: unknown[],
+  dispatch?: BackendRpcDispatch
+) => unknown
 
 const SERIAL_HOST_SEND_CHANNELS = new Set<string>([
   'plugins:panelPush',
@@ -185,6 +192,42 @@ export type BackendCoreIpcHost = {
   dispose(): void
 }
 
+async function invokeProvision(
+  event: CoreIpcInvokeEvent,
+  handler: IpcHandleListener,
+  args: unknown[],
+  signal: AbortSignal,
+  send: SenderSendHandler
+): Promise<unknown> {
+  const sender = event.sender
+  const dispatch: BackendRpcDispatch = {}
+  const outputSender = Object.assign({}, sender, {
+    send(channel: string, ...payload: unknown[]) {
+      if (!sender.isDestroyed()) {
+        void send(sender.id, channel, payload, dispatch)
+      }
+    }
+  })
+  try {
+    return await handler({ ...event, sender: outputSender }, ...args)
+  } finally {
+    // The reply bypasses the FIFO. Wait only for this create's last queued chunk to leave it.
+    if (dispatch.waiting && !sender.isDestroyed()) {
+      const gone = new AbortController()
+      const stop = () => gone.abort()
+      sender.once('destroyed', stop)
+      try {
+        await waitForPromiseWithSignal(
+          dispatch.waiting.promise,
+          AbortSignal.any([signal, gone.signal])
+        ).catch(() => {})
+      } finally {
+        sender.removeListener('destroyed', stop)
+      }
+    }
+  }
+}
+
 /** Captures Row 7a IPC handlers behind an `IpcHandleRegistrar` in the desktop backend. */
 export function createBackendCoreIpcHost(options?: {
   push?: (senderId: number, channel: string, args: unknown[]) => boolean
@@ -286,6 +329,15 @@ export function createBackendCoreIpcHost(options?: {
       try {
         if (params.senderWindow) {
           senderWindows.set(sender, params.senderWindow)
+        }
+        if (params.channel === 'ephemeralVm:provision' && options?.sendToRenderer) {
+          return await invokeProvision(
+            createEvent(sender),
+            handler,
+            params.args,
+            signal,
+            options.sendToRenderer
+          )
         }
         return await handler(createEvent(sender, ports), ...params.args)
       } finally {

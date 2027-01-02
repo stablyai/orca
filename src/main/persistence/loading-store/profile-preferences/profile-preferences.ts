@@ -181,6 +181,11 @@ export class ProfilePreferences {
     return getPersistedUI(state, activeViewPreference.get())
   }
 
+  /** Returns the raw persisted UI record without scanning or normalizing unrelated fields. */
+  getRawUI(): Partial<PersistedState['ui']> {
+    return this.runtime.state.ui ?? {}
+  }
+
   updateUI(updates: Partial<PersistedState['ui']>): void {
     updatePersistedUI(this.getUIUpdateOperations(updates), updates)
   }

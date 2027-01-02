@@ -22,6 +22,15 @@ export const HELPER_MAIL_HAND_BACK_SQL = `SELECT id, type FROM messages
     (read = 0 AND delivery_contract = 'current_delivery'
       AND type IN ('worker_done', 'escalation', 'status')
       AND (type <> 'status' OR ? = 0 OR NOT ${FROM_COORDINATOR_SQL}))
+    OR (type = 'question' AND delivery_contract = 'current_delivery'
+      AND to_handle = 'dispatch:' || redirected_dispatch_id
+      AND (read = 0 OR EXISTS (
+        SELECT 1 FROM message_dispatch_provenance p JOIN dispatch_contexts d ON d.id = p.dispatch_id
+        WHERE p.message_id = messages.id AND d.status IN ('pending', 'dispatched')
+          AND d.capability_revoked_at IS NULL))
+      AND NOT EXISTS (SELECT 1 FROM question_threads q WHERE q.message_id = messages.id)
+      AND NOT EXISTS (SELECT 1 FROM messages r
+        WHERE r.thread_id = coalesce(messages.thread_id, messages.id) AND r.reply_to = messages.id))
     OR EXISTS (
       SELECT 1 FROM question_threads q
       WHERE q.message_id = messages.id AND q.run_id = messages.run_id AND q.status = 'pending'))`
@@ -90,7 +99,7 @@ export function handHelperMailToRun(
 const COMMITTED_HAND_BACK_TYPES_SQL = `SELECT DISTINCT m.type
   FROM json_each(?1) AS transferred CROSS JOIN messages m ON m.id = transferred.value
   WHERE m.to_handle = ?2 AND m.read = 0 AND m.delivery_contract = 'current_delivery'
-    AND (m.type <> 'question' OR EXISTS (
+    AND (m.type <> 'question' OR m.redirected_dispatch_id IS NOT NULL OR EXISTS (
       SELECT 1 FROM question_threads q WHERE q.message_id = m.id AND q.status = 'pending'))`
 
 /** The types of handed-back rows the Run still owes attention to, read after the settlement. */
@@ -110,9 +119,10 @@ export function handBackReplayTargets(db: OrchestrationDb, dispatchId: string) {
        WHERE d.id = ? AND m.read = 0 AND m.delivery_contract = 'current_delivery'
          AND EXISTS (SELECT 1 FROM dispatch_contexts AS h
            WHERE h.creator_dispatch_id = d.id AND +h.run_id = d.run_id)
-         AND (m.type IN ('worker_done', 'escalation', 'status') OR (m.type = 'question'
-           AND m.id IN (SELECT message_id FROM question_threads
-             WHERE run_id = d.run_id AND status = 'pending')))`
+         AND (m.type IN ('worker_done', 'escalation', 'status')
+           OR (m.type = 'question' AND (m.redirected_dispatch_id = d.id OR
+             m.id IN (SELECT message_id FROM question_threads
+               WHERE run_id = d.run_id AND status = 'pending'))))`
     )
     .all(dispatchId)
     .map((row) => ({ to: String(row.mailbox), type: String(row.type) }))

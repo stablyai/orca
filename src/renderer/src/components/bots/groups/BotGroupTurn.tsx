@@ -12,6 +12,7 @@ import { NativeChatWorkingStatus } from '../../native-chat/conversation/turns/Na
 import type { NativeChatTranscriptRowContext } from '../../native-chat/messages/rows/NativeChatTranscriptRow'
 import { NativeChatTranscriptRowStack } from '../../native-chat/viewport/virtualization/NativeChatTranscriptItems'
 import { desktopStructuredTranscript } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
+import { withLatestBotGroupReconnects } from '#shared/bots/groups/bot-group-reconnects'
 import { createBotGroupTurnSlots } from './bot-group-turn-slots'
 import { buildNativeChatTranscriptSlots } from '../../native-chat/conversation/slots/native-chat-transcript-slots'
 import { useNativeChatSubagentView } from '../../native-chat/subagents/use-native-chat-subagent-scope'
@@ -220,10 +221,14 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     [lifecycle, savedStatus, settledLifecycle]
   )
   const projection = useMemo(() => desktopStructuredTranscript.transcript(items), [items])
+  const transcriptRows = useMemo(
+    () => withLatestBotGroupReconnects(projection.messages, items, turn.agent),
+    [projection.messages, items, turn.agent]
+  )
   const project = useMemo(() => createNativeChatMessageListProjection(), [])
   const projected = useMemo(
-    () => project(projection.messages, { items, submissions }),
-    [project, projection.messages, items, submissions]
+    () => project(transcriptRows, { items, submissions }),
+    [project, transcriptRows, items, submissions]
   )
   const messages = useMemo(
     () =>

@@ -296,7 +296,13 @@ export async function activateBackendRuntime(
   await (await import('../runtime/construction/bot-subsystems-slot')).loadBotSubsystems()
   const getAdditionalCodexHomePaths = (): readonly string[] =>
     codexAccountHomes.listSessionHomes().concat(accountLaunch?.listCodexSessionHomes() ?? [])
+  const vmServices = isDesktop
+    ? await (
+        await import('./backend-ephemeral-vm-ipc-registration')
+      ).prepareDesktopWorkspaceVms(profileStore, () => runtimeUserDataPath)
+    : undefined
   const { runtime } = createSharedOrcaRuntime({
+    workspaceSleepPlatform: vmServices?.workspaceSleepPlatform,
     store: profileStore,
     stats,
     agentSessionClaimSigner: loadAgentSessionClaimSigner(runtimeUserDataPath, runtimeUserDataPath),
@@ -325,6 +331,7 @@ export async function activateBackendRuntime(
   })
   activeRuntime = runtime
   if (isDesktop) {
+    await vmServices?.wire(runtime)
     profileShutdown.finishDesktopRuntime = () => finishDesktopRuntime(runtime)
     bindFirstCliLaunch({ store: profileStore, sendToPty: runtime.parts.window.sendAgentHookNotice })
   }
@@ -521,24 +528,18 @@ export async function activateBackendRuntime(
   const { startOrcadUpdateSchedule } =
     await import('../orcad/host-runtime/orcad-update-schedule-host')
   startOrcadUpdateSchedule(runtime, profileStore, () => agentHookServer.getStatusSnapshot())
-  const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
-  const accountServices = accountLaunch?.services ?? null
-  const fenceCloudForRelaunch = (): void => {
-    stopQuitService('connector', connector.fence)
-    stopQuitService('phone relay', relay.stop)
-  }
-  const extra = {
+  host.exposeRuntime?.(runtime, profileStore, {
     orcaAccount,
     stats,
     automations,
     getAdditionalCodexHomePaths,
-    fenceCloudForRelaunch
-  }
-  host.exposeRuntime?.(runtime, profileStore, {
-    ...extra,
+    fenceCloudForRelaunch: () => {
+      stopQuitService('connector', connector.fence)
+      stopQuitService('phone relay', relay.stop)
+    },
     plugins,
-    codexRuntimeHome,
-    accountServices,
+    codexRuntimeHome: accountLaunch?.codexRuntimeHome ?? null,
+    accountServices: accountLaunch?.services ?? null,
     rpc
   })
   return { readiness }

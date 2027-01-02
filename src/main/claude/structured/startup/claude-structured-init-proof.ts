@@ -8,6 +8,7 @@ import {
   type AgentSessionStartReplayKey
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { providerStartupFailureFact } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
+import { claudeCustomHeadersCarryCredential } from '#shared/agent-accounts/claude/claude-custom-headers'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ClaudeInitObservation = {
@@ -155,14 +156,6 @@ export function claudeInitializationAuthError(
         accountKind
       )
     : null
-}
-
-/** Claude sends ANTHROPIC_CUSTOM_HEADERS' Authorization or X-Api-Key line without a login. */
-export function claudeCustomHeadersCarryCredential(headers: unknown): boolean {
-  return (
-    typeof headers === 'string' &&
-    /^[ \t]*(?:authorization|x-api-key)[ \t]*:[ \t]*\S/im.test(headers)
-  )
 }
 
 /** Whether Claude sends a credential header without a login; its settings env outranks the

@@ -1,6 +1,11 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { committingSpawn } from '../../terminal/layout/bind-first-pane.test-fixture'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import {
+  setupTerminals,
+  WORKTREE_ID
+} from '../../terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { projectRuntimeMobileSessionTabs } from './runtime-mobile-session-projection'
 
 function projectAgentStatus(
@@ -99,4 +104,84 @@ it('replaces the shared-host marker together with the session a newer hook row n
     orcaSessionId: undefined
   })
   expect(local).toEqual({ ...status, providerSession: { key: 'session_id', id: 'local' } })
+})
+
+it('publishes the custom CLI on the live terminal only until its command finishes', async () => {
+  const { runtime } = await setupTerminals(0)
+  const selector = `id:${WORKTREE_ID}`
+  const terminal = await runtime.parts.launches.createTerminal(selector, {
+    command: 'orbit-cli',
+    env: { ORCA_CUSTOM_CLI_AGENT_ID: 'orbit' }
+  })
+  const published = async () => (await runtime.parts.tabs.listMobileSessionTabs(selector)).tabs[0]
+  expect(await published()).toMatchObject({
+    status: 'ready',
+    terminal: terminal.handle,
+    customCliAgentId: 'orbit'
+  })
+  runtime.parts.ingestion.onPtyData(terminal.ptyId!, '\x1b]133;C\x07orbit\x1b]133;D;0\x07', 1)
+  await expect.poll(published).not.toHaveProperty('customCliAgentId')
+  const shell = await published()
+  expect(shell).toMatchObject({ status: 'ready', terminal: terminal.handle })
+})
+
+it.each(['fresh', 'cached'])(
+  'keeps a custom CLI through nested marks with a %s foreground name at exit',
+  async (name) => {
+    const { runtime } = await setupTerminals(0)
+    const selector = `id:${WORKTREE_ID}`
+    let foreground = 'orbit-cli'
+    runtime.parts.ptyHost.setPtyController({
+      spawn: committingSpawn(runtime, async () => ({ id: 'nested' })),
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => foreground
+    })
+    await runtime.parts.launches.createTerminal(selector, {
+      command: 'orbit-cli',
+      env: { ORCA_CUSTOM_CLI_AGENT_ID: 'orbit' }
+    })
+    const current = async () => (await runtime.parts.tabs.listMobileSessionTabs(selector)).tabs[0]
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      runtime.parts.ingestion.onPtyData('nested', '\x1b]133;C\x07nested\x1b]133;D;0\x07', 1)
+      await vi.advanceTimersByTimeAsync(1_100)
+      expect(await current()).toMatchObject({ customCliAgentId: 'orbit' })
+      if (name === 'fresh') {
+        foreground = 'zsh'
+      }
+      runtime.parts.ingestion.onPtyData('nested', '\x1b]133;D;0\x07', 2)
+      await vi.advanceTimersByTimeAsync(0)
+      if (name === 'cached') {
+        expect(await current()).toMatchObject({ customCliAgentId: 'orbit' })
+        foreground = 'zsh'
+        await vi.advanceTimersByTimeAsync(1_100)
+      }
+      expect(await current()).not.toHaveProperty('customCliAgentId')
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+)
+
+it('does not resurrect a custom CLI that finished before its spawn reply', async () => {
+  const { runtime } = await setupTerminals(0)
+  const selector = `id:${WORKTREE_ID}`
+  const bind = committingSpawn(runtime, async () => ({ id: 'early' }))
+  runtime.parts.ptyHost.setPtyController({
+    spawn: async (args) => {
+      runtime.parts.ingestion.onPtyData('early', '\x1b]133;C\x07orbit\x1b]133;D;0\x07', 1)
+      return bind(args)
+    },
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null
+  })
+  const terminal = await runtime.parts.launches.createTerminal(selector, {
+    command: 'orbit-cli',
+    env: { ORCA_CUSTOM_CLI_AGENT_ID: 'orbit' }
+  })
+  const [shell] = (await runtime.parts.tabs.listMobileSessionTabs(selector)).tabs
+  expect(shell).toMatchObject({ status: 'ready', terminal: terminal.handle })
+  expect(shell).not.toHaveProperty('customCliAgentId')
 })

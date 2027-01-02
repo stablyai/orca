@@ -23,6 +23,8 @@ export type RemoveWorktreeArgs = {
   /** Explicit Force Delete only — `force` alone is set by the ordinary confirmation (#11960). */
   allowUnverifiedPtyStop?: boolean
   skipArchive?: boolean
+  /** Hash of the shared archive script the user approved; any other content is refused. */
+  approvedArchiveHash?: string
   /** Explicit failed-archive waiver; skipArchive bypasses execution, and force grants neither permission. */
   allowFailedArchiveHook?: boolean
   snapshotPruneBatchId?: string

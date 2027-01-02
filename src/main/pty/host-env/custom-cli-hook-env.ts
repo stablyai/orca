@@ -43,8 +43,8 @@ export function applyCustomCliHookPresetEnv(
   preexistingPiAgentDir: string | undefined
 ): void {
   delete baseEnv.ORCA_CUSTOM_HOOK_PATH
-  const agentId =
-    typeof opts.launchAgent === 'string' ? opts.launchAgent : baseEnv[CUSTOM_CLI_AGENT_ID_ENV]
+  // A resumed custom agent launches as Claude, so the id its settings go by comes first.
+  const agentId = baseEnv[CUSTOM_CLI_AGENT_ID_ENV] ?? opts.launchAgent
   if (!opts.agentStatusHooksEnabled || typeof agentId !== 'string') {
     return
   }

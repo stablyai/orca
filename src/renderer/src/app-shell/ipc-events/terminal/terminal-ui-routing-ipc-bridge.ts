@@ -34,6 +34,7 @@ import { applyRuntimePaneTitle } from './terminal-pane-title-ipc-bridge'
 import { isStructuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '@/runtime/native-chat/local-sessions/local-structured-session-owner'
 import { endSidebarListKeyboardNavigation } from '@/lib/text-input/focus/editable-focus-preservation'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import {
   recordWebSessionFocusIntent,
   resolveWebSessionVisibleTabId
@@ -299,6 +300,9 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
       store.activateTab(tab.id)
       if (tab.contentType === 'agent-session') {
         store.setActiveTabType('agent-session', worktreeId)
+        if (userInitiated) {
+          requestNativeChatComposerFocus(tab.id)
+        }
       } else if (browserTarget) {
         // Why: browser tabs need their own active-page state, not the editor file activation path.
         store.setActiveBrowserTab(browserTarget.workspaceId)

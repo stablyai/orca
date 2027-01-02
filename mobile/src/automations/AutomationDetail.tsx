@@ -13,7 +13,7 @@ import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListRow } from '../components/list/ListGroup'
 import type { AutomationHeaderBar } from './AutomationControls'
 import { automationNextRunShortLabel } from './automation-next-run-label'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
@@ -239,6 +239,7 @@ function AutomationDetailMenu(props: DetailMenuActions & { name: string }) {
     </>
   )
 }
+asNavBarButton(AutomationDetailMenu)
 
 /** Run now, the detail's one action, in the bar at the foot of the screen. */
 export function AutomationRunNowBar(props: { disabled: boolean; onRun: () => Promise<boolean> }) {

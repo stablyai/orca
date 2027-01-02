@@ -1,4 +1,5 @@
 import { readReduceMotion } from '../../platform/accessibility/use-reduced-motion.web'
+import { noteRowsMoving } from '../../platform/repeat-tap.web'
 import type { ListMotion } from './list-moves'
 import { MOTION_ROLES } from './motion-roles'
 import { cubicBezierCss, EASE_OUT_CSS, SHEET_CURVE } from './sheet-motion-values'
@@ -84,6 +85,7 @@ class PageListMotion implements ListMotion {
     }
     const still = readReduceMotion()
     if (!still) {
+      noteRowsMoving(MOVE.duration)
       this.fold(content, gone, before, after, scrolled)
       this.slide(content, slides, kept)
     }

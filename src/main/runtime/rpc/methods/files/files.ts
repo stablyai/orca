@@ -234,7 +234,8 @@ export const FILE_METHODS = [
       runtime.readChatImagePreview(
         params.worktree,
         params.path,
-        remoteFileContentBudget(clientKind, requestId)
+        remoteFileContentBudget(clientKind, requestId),
+        params.range
       )
   }),
   defineMethod({

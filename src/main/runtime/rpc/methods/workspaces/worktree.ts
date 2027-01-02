@@ -261,7 +261,7 @@ export const WORKTREE_METHODS = [
         ...request,
         worktree: selector,
         keepCompanionChanges:
-          request.force && (context.clientKind === 'mobile' || request.keepCompanionChanges)
+          context.clientKind === 'mobile' || (request.force && request.keepCompanionChanges)
       }
       assertCanAnswerCallerFirst(params)
       if (runtime.parts.workspaces.ownsRecipeWorkspaceRemoval(params)) {

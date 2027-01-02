@@ -15,6 +15,7 @@ import type { BrowserExtensionGlobalSettings } from '../browser/extensions/brows
 import type { ClaudeAgentViewSettings } from '../agent-hook-listener/providers/claude/view/claude-agent-view'
 import type { WorktreeCardDisplaySettings } from '../worktree/card-display-settings-types'
 import type { BrowserLinkOpeningSettings } from '../browser/navigation/browser-link-opening-settings'
+import type { DeclaredSettings } from './declared-settings'
 import type { BrowserPasswordsGlobalSettings } from '../browser/passwords/browser-passwords-types'
 import type { BrowserSignInImportGlobalSettings } from '../browser/cookies/browser-sign-in-import-offer'
 import type { BrowserMemorySaverGlobalSettings } from '../browser/guest-lifecycle/browser-memory-saver'
@@ -110,6 +111,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   AutomaticAccountSwitchSettings &
   AgentPermissionGlobalSettings &
   BrowserLinkOpeningSettings &
+  DeclaredSettings &
   BrowserExtensionGlobalSettings &
   PluginAppearanceSettings &
   EditorTypographySettings & {

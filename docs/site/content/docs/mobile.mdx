@@ -58,7 +58,7 @@ On supported paired computers, open **New workspace** and choose **Add project�
 1. Prefer **Orca Relay** for pairing when it is available — sign-in is required for Relay only. The local network address picker is optional on Relay (expand it when you want a LAN fast path); LAN pairing still needs an address.
 1. The pairing exchange establishes a device token for that phone; keep desktop reachable on the path you chose. With updated clients and desktop, the code stops working once the paired device saves its own sign-in; existing paired devices are unaffected.
 
-To pair a phone with a **Remote Orca Server** from desktop Settings, select the server in the Settings host picker, open **Settings → Mobile**, and choose how the phone reaches that server. **Relay** works over cellular or any Wi‑Fi but requires the server to be signed in to Orca; **Local only** requires the phone to share the server's network or Tailscale path. Generate the QR code there, then use **Pair** on the phone. The same screen lists paired phones and lets you revoke one.
+To pair a phone with a **Remote Orca Server** from desktop Settings, select the server in the Settings host picker, open **Settings → Mobile**, and choose how the phone reaches that server. **Relay** works over cellular or any Wi‑Fi but requires the server to be signed in to Orca; **LAN** requires the phone to share the server's network or Tailscale path. Generate the QR code there, then use **Pair** on the phone. The same screen lists paired phones and lets you revoke one.
 
 Closing the desktop app drops a direct/LAN session until you reopen it. Relay-backed pairing follows the desktop Relay connection — reopen desktop if the host goes offline.
 
@@ -149,7 +149,7 @@ The **Updates** section can also offer updates for servers that computer reaches
 
 ## Source control on mobile
 
-From a worktree session, open the session sidebar and tap **Source Control**. Use it for small follow-ups: check the branch state, inspect changed paths, stage or unstage files, and commit once the staged set is ready. Browse branch commits and open their changed files in the diff view. In diffs, jump between files, fold context, and read or add pull-request review comments alongside the code. You can also resolve conflicts and complete a merge. If the branch already has a GitHub pull request, use **Link an existing PR** from the empty PR state to attach it instead of creating a new one.
+From a worktree session, open the session sidebar and tap **Source Control**. Use it for small follow-ups: check the branch state, inspect changed paths, stage or unstage files, and commit once the staged set is ready. Browse branch commits and open their changed files in the diff view. In diffs, jump between files, fold context, and read or add pull-request review comments alongside the code. You can also resolve conflicts and complete a merge. If the branch already has a GitHub pull request, use **Link pull request** from the empty PR state to attach it instead of creating a new one.
 
 The PR panel also supports GitLab merge requests, including self-managed instances. Open a merge request to review its state, comments, pipeline jobs and reviewers, or use the available review and merge actions. See [pull and merge requests](/docs/review/github).
 
@@ -161,7 +161,7 @@ When a phone is controlling desktop browser tabs, choose **Take back all** on th
 
 ## Browser view on mobile
 
-The mobile browser pane has a **Web / Mobile** switch. Use **Web** to see the normal page and **Mobile** to ask the paired desktop browser for a phone-sized responsive viewport.
+The mobile browser pane's **⋯** menu has a **Desktop site** toggle. Turn it on to see the normal page; turn it off to ask the paired desktop browser for a phone-sized responsive viewport.
 
 ## Appearance and language
 
@@ -169,11 +169,10 @@ In mobile **Settings**, choose **Light**, **Dark**, or **System** under Appearan
 
 ## Terminal settings
 
-The mobile terminal has a dedicated **Terminal settings** screen (Settings → Terminal):
+The mobile terminal has a dedicated settings screen, titled **Terminal** (Settings → Terminal):
 
-- **Text size** — a 50%–200% baseline zoom the WebView applies on top of fit-to-width. Pinch-to-zoom in the terminal snaps to the same presets and persists. The setting is per-device and doesn't change the desktop terminal.
+- **Font and size** — a 50%–200% baseline zoom the WebView applies on top of fit-to-width. Pinch-to-zoom in the terminal snaps to the same presets and persists. The setting is per-device and doesn't change the desktop terminal.
 - **Predictive local echo** — choose Off, Auto, or Always and a predicted text style for the phone terminal. Auto predicts typing on high-latency connections; see [Predictive typing](/docs/terminal#predictive-typing-on-remote-terminals).
-- **Autocomplete & autocorrect** — off by default so the OS never rewrites commands, flags, or paths in the command bar. Turn it on for phone-style typing; the live keyboard-capture input still streams raw keystrokes either way.
 
 The keyboard covers the page the way it does on a native screen, and the page reports its height so the composer and active field stay visible while you type.
 

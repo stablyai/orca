@@ -362,7 +362,7 @@ export function MobilePane(): React.JSX.Element {
             <MobilePairingConnectionOptions
               value={connectionMode}
               onChange={changeConnectionMode}
-              relayMintFailed={relayMintFailure != null && connectionMode === 'automatic'}
+              relayMintFailure={connectionMode === 'automatic' ? relayMintFailure : null}
               relayMintRetrying={
                 relayMintFailure != null && connectionMode === 'automatic' && loading
               }

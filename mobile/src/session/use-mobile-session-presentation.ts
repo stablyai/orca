@@ -123,7 +123,7 @@ export function useMobileSessionPresentation(
       ? // The tab count lives in the tab bar, so the header names the branch, or the project when the branch repeats the title.
         (place ?? (showLoadingState ? '' : mobileSessionStatusLabel('connected', t)))
       : statusLine.withRetrySuffix
-        ? t('session.presentation.tapToRetry', '{{status}} — tap to retry', {
+        ? t('session.presentation.tapToRetry', '{{status}} · Retry', {
             status: statusLine.label
           })
         : statusLine.label

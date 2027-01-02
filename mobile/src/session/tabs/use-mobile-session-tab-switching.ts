@@ -34,7 +34,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
   } = scope.tabState
   const { setSplitTerminalHandles, visibleTerminalHandlesRef } = scope.panes
   const { markdownDocs, fileDocs } = scope.documents
-  const { setPendingTab } = scope.creation
+  const { pendingTab, setPendingTab } = scope.creation
   const { orphanedMarkdownTabIdsRef } = scope.tabApplication
   const { terminalUnsubsRef, subscribingHandlesRef, terminalDiagnosticsRef } = scope.streams
   const {
@@ -186,9 +186,8 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
     [activateTab, sessionTabs, setSplitTerminalHandles, subscribeToTerminal, unsubscribeTerminal]
   )
 
-  const switchSessionTab = useCallback(
+  const showSessionTab = useCallback(
     (tab: MobileSessionTab, options?: SwitchSessionTabOptions) => {
-      setPendingTab(null)
       // Any pick, the current tab included, keeps a new tab still opening behind it.
       if (pendingSelectionRef.current?.kind === 'launched') {
         pendingSelectionRef.current = null
@@ -325,6 +324,32 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
       switchTab,
       unsubscribeTerminal
     ]
+  )
+  const switchSessionTab = useCallback(
+    (tab: MobileSessionTab, options?: SwitchSessionTabOptions) => {
+      if (!options?.landing) {
+        setPendingTab(null)
+        showSessionTab(tab, options)
+        return
+      }
+      const coveredTabId = activeSessionTabIdRef.current
+      const switchSeq = tabSwitchSeqRef.current
+      const launch = pendingSelectionRef.current
+      const openingPageId = pendingBrowserFocusPageIdRef.current
+      setPendingTab((shown) =>
+        shown?.fromTabId === coveredTabId ? { ...shown, fromTabId: tab.id } : null
+      )
+      showSessionTab(tab, options)
+      if (pendingTab?.fromTabId === coveredTabId) {
+        tabSwitchSeqRef.current = switchSeq
+      }
+      pendingBrowserFocusPageIdRef.current = openingPageId
+      if (launch?.kind === 'launched') {
+        pendingSelectionRef.current = launch
+        selectedSessionTabIdRef.current = tab.id
+      }
+    },
+    [pendingTab, setPendingTab, showSessionTab]
   )
   switchSessionTabRef.current = switchSessionTab
   return { switchTab, switchSessionTab }

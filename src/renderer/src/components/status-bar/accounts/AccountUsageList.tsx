@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
@@ -137,7 +138,12 @@ const AccountReading = React.memo(function AccountReading({
   const fullWhenSpent = useContext(FullSpentBarContext)
   const fetching = fetchingOverride === undefined ? reading.status === 'fetching' : fetchingOverride
   const limits = usageAfterReset(reading, resetThrough)
-  const sections = getWindowSections(limits, t)
+  const sections = getWindowSections(
+    limits.provider === 'antigravity' && limits.buckets
+      ? { ...limits, buckets: [...selectAntigravitySummaryBuckets(limits.buckets)] }
+      : limits,
+    t
+  )
   const { buckets } = reading
   const pools = React.useMemo(() => createPoolGroupLabelIndex(buckets ?? []), [buckets])
   if (fetching && !hasUsageData(limits)) {

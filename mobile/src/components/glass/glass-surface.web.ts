@@ -20,7 +20,9 @@ function canBlur(): boolean {
     memory >= MIN_DEVICE_MEMORY_GB &&
     (CSS.supports('backdrop-filter', 'blur(1px)') ||
       CSS.supports('-webkit-backdrop-filter', 'blur(1px)')) &&
-    !matchMedia('(prefers-reduced-transparency: reduce)').matches
+    !matchMedia('(prefers-reduced-transparency: reduce)').matches &&
+    // Set by the iOS app, whose WebKit doesn't know that query.
+    Reflect.get(globalThis, '__orcaReduceTransparency') !== true
   )
 }
 

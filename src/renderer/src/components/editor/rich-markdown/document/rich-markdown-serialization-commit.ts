@@ -5,7 +5,7 @@ import { setRichMarkdownCommittedSource } from './rich-markdown-source-blocks'
 import {
   reconcileSerializedMarkdown,
   restoreMarkdownSourceEol
-} from './rich-markdown-source-reconcile'
+} from '#shared/markdown/rich-markdown-source/rich-markdown-source-reconcile'
 
 type RichMarkdownReconcileRefs = {
   /** Source-style baseline, advanced by each serialization commit. */

@@ -1866,6 +1866,29 @@
       "wordsOnly": "這裡只能用文字回答。關閉此列後，即可在聊天中傳送檔案。",
       "noLongerOpen": "這個問題已不需要回答。關閉此列即可返回聊天。",
       "openInItems": "在「項目」中開啟"
+    },
+    "install": {
+      "title": "安裝 {{agent}} 即可開始聊天",
+      "continueTitle": "安裝 {{agent}} 以繼續",
+      "install": "安裝 {{agent}}",
+      "installShort": "安裝",
+      "tryAgain": "再試一次",
+      "failedTitle": "無法安裝 {{agent}}",
+      "installing": "正在安裝 {{agent}}",
+      "checkCommand": "檢查「設定 › 代理程式」中的命令",
+      "orCheckCommand": "或檢查「設定 › 代理程式」中的命令",
+      "website": "開啟 {{agent}} 的網站。",
+      "pairedTerminal": "在執行此聊天的電腦的終端機中安裝。",
+      "terminalShort": "在終端機中安裝",
+      "downloading": "正在下載 {{agent}}",
+      "unpacking": "正在解壓縮 {{agent}}",
+      "checking": "正在檢查下載內容",
+      "progressOf": "{{done}} / {{total}} MB",
+      "failed": "安裝失敗。請再試一次。",
+      "unavailable": "{{agent}} 無法在此主機上使用。",
+      "download": "只需下載一次，共 {{size}} MB。執行此聊天的電腦上，所有 {{agent}} 聊天皆可共用。",
+      "downloadNoSize": "只需下載一次。執行此聊天的電腦上，所有 {{agent}} 聊天皆可共用。",
+      "downloadShort": "下載 {{size}} MB"
     }
   },
   "common": {
@@ -1896,6 +1919,7 @@
       "title": "無法載入",
       "generic": "出了點問題。請重試。",
       "unreachable": "無法連線至你的電腦。請重試。",
+      "stillLoading": "電腦上的 Orca 仍在載入中，請稍後再試。",
       "denied": "你的電腦未授予 Orca 此權限。",
       "exists": "已有同名項目。",
       "missing": "此內容已不在你的電腦上。",
@@ -2129,7 +2153,7 @@
       "serverTooLarge": "{{name}}：工作區過多，無法列出"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "正在檢查主機相容性"
+      "checkingCompatibility": "正在檢查電腦"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "關閉通知"
@@ -2554,6 +2578,7 @@
         "reasonEmpty": "沒有可張貼的內容。",
         "reasonTooLong": "訊息過長，無法張貼到 Slack。",
         "reasonFile": "檔案過大，無法張貼到 Slack。",
+        "changeFailed": "無法變更 Slack 張貼設定。請再試一次。",
         "switch": "將此聊天張貼到 Slack",
         "delete": "從 Slack 刪除",
         "channel": "同時張貼到 {{channel}} 討論串",
@@ -3123,7 +3148,7 @@
       "fileChanged": "檔案已在電腦上變更。儲存前請重新載入預覽",
       "fileNotFound": "找不到檔案",
       "fileTooLarge": "檔案過大，無法在行動版預覽",
-      "filesystemUnreachable": "無法存取電腦的檔案系統",
+      "filesystemUnreachable": "無法存取電腦上的檔案",
       "kilobytes": "{{size}} KB",
       "loadFailed": "無法載入預覽",
       "megabytes": "{{size}} MB",
@@ -3189,6 +3214,7 @@
     },
     "unsavedEditsOffer": {
       "changedSince": "自你 {{time}} 的編輯後，已在電腦上變更",
+      "closedSince": "已不在電腦上開啟。你 {{time}} 的編輯內容只存在這裡",
       "copyMyEdits": "複製我的編輯",
       "discard": "放棄",
       "restore": "還原",
@@ -3332,7 +3358,9 @@
       "searchNeedsYou": "在「需要你」中搜尋"
     },
     "computers": {
-      "pairComputer": "配對電腦"
+      "pairComputer": "配對電腦",
+      "updateLabel": "{{state}}，{{computer}} 上的 Orca",
+      "updateAllNote": "每台電腦在重新啟動時會暫時無法連線。如果重新啟動會停止聊天或終端機，會先詢問你。"
     },
     "hostCard": {
       "activeCount": "{{count}} 個使用中",
@@ -3451,9 +3479,7 @@
       "orca": "Orca",
       "updatingTo": "正在更新至 {{version}}…",
       "hide": "隱藏",
-      "version": "版本",
       "updateOrca": "更新 Orca",
-      "restarting": "正在重新啟動 {{host}} 上的 Orca…",
       "notBack": "{{host}} 尚未恢復連線",
       "mayStillInstall": "可能仍在安裝中。",
       "checkAgain": "重新檢查",
@@ -3461,7 +3487,6 @@
       "restartOrca": "重新啟動 Orca",
       "downloading": "正在下載",
       "percent": "{{percent}}%",
-      "download": "下載",
       "failedGeneric": "更新在完成前已停止。",
       "failedManual": "這台電腦必須手動更新。",
       "failedPolicy": "你的更新政策不允許此更新。",
@@ -3473,7 +3498,6 @@
       "failedTimeout": "電腦已停止回報更新狀態。",
       "failedOffline": "與電腦的連線已中斷。",
       "impactUnknown": "無法檢查電腦上正在執行的內容。由 Orca 自行執行的代理程式和終端機將會停止。",
-      "willRestart": "將重新啟動",
       "moreRestart": "還有 {{number}} 個",
       "sshTerminal": "SSH 終端機",
       "chat": "聊天",
@@ -3509,7 +3533,19 @@
         "serveUpdateIncomplete": "伺服器更新未完成：{{reason}}",
         "updateServerUnreachable": "無法連線至更新伺服器。請稍候幾分鐘再試。",
         "releaseNotReady": "此裝置尚無可用的較新版本。請稍後再檢查。"
-      }
+      },
+      "waitingNote": "沒有工作執行時，Orca 會立即重新啟動。請保持 App 開啟。",
+      "restartingNote": "{{host}} 會暫時無法連線。",
+      "hideNote": "你可以隱藏此視窗並繼續工作。開啟的終端機會繼續執行。",
+      "restartWhenQuiet": "沒有工作執行時重新啟動",
+      "restartNow": "立即重新啟動",
+      "downloaded": "已下載",
+      "downloadingVersion": "正在下載 {{version}}",
+      "waitingStep": "正在等待工作全部結束",
+      "restartingStep": "正在重新啟動 Orca",
+      "restartStops": "立即重新啟動會停止",
+      "waitingToRestart": "等待重新啟動",
+      "readyToRestart": "重新啟動"
     },
     "updateNotice": {
       "toast": "{{host}} 需要較新版本的 Orca",
@@ -3695,7 +3731,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "無法將封存指令碼設為信任。",
       "keptUnconfirmed": "無法透過 Git 確認，因此 Orca 保留了此工作區。",
-      "keptListed": "Git 顯示此路徑仍有簽出目錄，因此 Orca 保留了此工作區。"
+      "keptListed": "Git 顯示此路徑仍有簽出目錄，因此 Orca 保留了此工作區。",
+      "archiveScriptChanged": "封存指令碼未執行：orca.yaml 在你核准後已變更。工作區已保留。再次刪除即可檢閱新指令碼。"
     }
   },
   "navigation": {
@@ -4602,7 +4639,6 @@
       "checks": "檢查項目"
     },
     "markdownReader": {
-      "changedOnDesktop": "已在電腦上變更",
       "copyLoaded": "複製已載入內容",
       "loading": "正在載入文件…",
       "discard": "放棄",
@@ -4756,9 +4792,9 @@
       "cli": "CLI",
       "cliOnly": "僅限 CLI",
       "chatOnly": "僅限聊天",
-      "saveChangesTo": "要儲存對 {{name}} 的變更嗎？",
-      "saveChangesToNotes": "要儲存對 {{count}} 則筆記的變更嗎？",
-      "editsOnPhone": "你的編輯內容只存在這支手機上。",
+      "saveChanges": "要儲存變更嗎？",
+      "editsToNoteOnPhone": "你對 {{name}} 的編輯內容只存在這支手機上。",
+      "editsToNotesOnPhone": "你對 {{count}} 則筆記的編輯內容只存在這支手機上。",
       "saveAll": "全部儲存",
       "dontSave": "不儲存",
       "copyNotes": "複製備註",
@@ -5139,7 +5175,7 @@
     },
     "presentation": {
       "loadingTabs": "正在載入分頁",
-      "tapToRetry": "{{status}} — 點一下以重試"
+      "tapToRetry": "{{status}} · 重試"
     },
     "documentReaders": {
       "markdownFailed": "無法載入 Markdown",
@@ -5232,6 +5268,7 @@
       "failed": "無法在聊天中繼續。{{detail}}",
       "failedAfterClose": "無法在聊天中繼續。{{detail}} 對話在「代理程式歷史記錄」中。",
       "otherJob": "此終端機中正在執行 {{process}}。請先結束它，然後在聊天中繼續。",
+      "unsent": "這裡有一則未傳送的訊息。請先傳送或清除它，然後在聊天中繼續。",
       "terminalChanged": "Orca 檢查時此終端機已變更。請再試一次。",
       "tryAgain": "請再試一次。",
       "unavailable": "此電腦上無法使用 {{agent}} 聊天。",
@@ -6613,6 +6650,8 @@
       "loadGitLabTasksFailed": "載入 GitLab 任務失敗",
       "loadGitHubTasksFailed": "載入 GitHub 任務失敗",
       "loadLinearContextFailed": "載入 Linear 資訊失敗",
+      "linearCredentialLocked": "無法解密已儲存的 Linear 憑證。請允許存取鑰匙圈，或重新連線 Linear。",
+      "loadLinearIssuesFailed": "無法載入 Linear 議題。請再試一次。",
       "loadMoreGitHubTasksFailed": "載入更多 GitHub 任務失敗",
       "loadTasksFailed": "載入任務失敗",
       "updateIssueSourceFailed": "更新議題來源失敗",
@@ -6730,7 +6769,7 @@
       "megabytes": "{{received}} / {{total}} MB"
     },
     "shellStateScreen": {
-      "checkingHost": "正在檢查主機",
+      "checkingHost": "正在檢查電腦",
       "connectToDownload": "連線至此主機以下載最新版應用程式",
       "documentLoadFailed": "無法開啟已下載的應用程式。",
       "downloadFailed": "無法從此主機下載最新版應用程式。",
@@ -7025,7 +7064,8 @@
       "scheduledElsewhere": "它儲存在此處，但排程在遠端執行階段執行。",
       "targetMissing": "其 SSH 主機已不再註冊。",
       "targetReplaced": "其 SSH 主機已被移除並重新新增，因此需要重新接管此自動化。",
-      "workspaceHostAmbiguous": "其工作區跨越多個主機，因此沒有唯一的擁有者。"
+      "workspaceHostAmbiguous": "其工作區跨越多個主機，因此沒有唯一的擁有者。",
+      "workspaceOnPairedServer": "其工作區屬於已配對的伺服器，因此無法在此處執行。"
     },
     "runFailures": {
       "precheckExitLine": "結束代碼 {{exitCode}} · {{line}}",
@@ -7069,6 +7109,7 @@
       "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。",
       "mailSenderNotConfirmed": "有新郵件符合此規則，但 Orca 無法根據 Gmail 的檢查結果確認寄件者，因此已略過。",
       "chatMoveInProgress": "此聊天正在移轉中。未傳送訊息。",
+      "gitIndexLocked": "Git 的 index.lock 檔案正在阻擋此工作區，因此 Orca 略過了這次執行。請等待 Git 完成。如果此處沒有正在執行的 Git 指令，請刪除該檔案後再試。若要尋找該檔案，請在此工作區中執行：git rev-parse --git-path index.lock",
       "sessionBusy": "工作階段忙碌中",
       "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
       "newWorkspaceDidNotStart": "新工作區及其代理程式未在 {{seconds}} 秒內啟動。",
@@ -7454,7 +7495,6 @@
       "unread": "未讀",
       "hideWorkers": "隱藏 {{workers}}",
       "showWorkers": "顯示 {{workers}}",
-      "noComputerTitle": "沒有已連線的電腦",
       "showMore": "再顯示 {{shown}} 筆",
       "remaining": "剩餘 {{left}} 筆",
       "showMoreWorkspaces_one": "再顯示 {{count}} 個工作區",
@@ -7569,8 +7609,8 @@
       "failed": "無法更新討論串。",
       "undo": "復原",
       "back": "已回到清單",
-      "deleteClosed": "這會從清單移除討論串。已儲存的工作階段和工作區檔案會保留。",
-      "deleteOpen": "這會關閉其分頁、停止執行中的代理程式，並從清單移除討論串。已儲存的工作階段和工作區檔案會保留。",
+      "deleteClosed": "這會從你所有裝置的清單移除討論串。已儲存的工作階段和工作區檔案會保留。",
+      "deleteOpen": "這會關閉其分頁、停止執行中的代理程式，並從你所有裝置的清單移除討論串。已儲存的工作階段和工作區檔案會保留。",
       "pickTime": "選擇時間",
       "snoozeTime": "時間",
       "pickLater": "請選擇比現在晚的時間",
@@ -9256,8 +9296,10 @@
         "slackRefusedReason": "Slack 拒絕設定該應用程式：{{reason}}",
         "unknownBot": "Orca Cloud 尚未識別此 bot。請過一分鐘後重試。",
         "wrongWorkspace": "此 bot 的 Slack 應用程式位於另一個工作區。請先將其從 Slack 中移除。",
+        "workspaceLimit": "此 bot 已在 {{count}} 個 Slack 工作區中，達到上限。請先將其從其中一個工作區移除，然後重試。",
         "notInstalled": "請先將此 bot 新增到 Slack。",
         "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
+        "appLimit": "此 Slack 工作區已達到應用程式數量上限。請在 Slack 中移除應用程式以騰出空間，或升級 Slack 方案，然後再試一次。",
         "orcaLimit": "Orca 目前無法在此 Slack 工作區加入更多 bot。你仍可只連接這一個。"
       },
       "setup": {
@@ -10669,7 +10711,6 @@
       "caughtUp": "都已處理完畢",
       "pairComputer": "請先配對電腦，才能在這裡查看其活動。",
       "loading": "正在載入活動…",
-      "noComputerBody": "電腦連線後，活動就會顯示在這裡。",
       "noUnread": "沒有未讀活動",
       "body": "需要你處理的代理程式、已完成的回合和 bot 傳來的請求會顯示在這裡。"
     },
@@ -10716,7 +10757,6 @@
     "emptyTitle": "尚無討論串",
     "pairComputer": "配對電腦後即可在此查看其討論串。",
     "loading": "正在載入討論串…",
-    "noComputerBody": "電腦連線後，討論串會顯示在這裡。",
     "emptyBody": "啟動代理程式後，其討論串會顯示在這裡。",
     "segments": {
       "workspaces": "工作區"
@@ -10729,7 +10769,6 @@
     "emptyTitle": "沒有工作區",
     "pairComputer": "配對電腦後即可在此查看其工作區。",
     "loading": "正在載入工作區…",
-    "noComputerBody": "電腦連線後，工作區會顯示在這裡。",
     "filteredTitle": "沒有符合這些篩選條件的工作區",
     "clearFilters": "清除篩選",
     "emptyBody": "建立工作區後會顯示在這裡。",

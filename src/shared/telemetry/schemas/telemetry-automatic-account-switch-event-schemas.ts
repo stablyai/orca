@@ -375,6 +375,7 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
           'cli_unrunnable',
           'unsupported_cli',
           'config_blocked',
+          'policy_blocked',
           'wsl_setup',
           'callback_busy',
           'link_failed',

@@ -428,29 +428,37 @@ describe('BackendSupervisor runtime role state machine', () => {
     const supervisor = new BackendSupervisor(emptyStore, { role: 'runtime', restartBaseDelayMs: 1 })
     const signal = new AbortController().signal
     const requests: string[] = []
+    const readParams: unknown[] = []
     const ready = (index: number): void => {
       const child = state.children[index]
       const port = child.posted[0].ports[0]
       if (!isBootstrapPort(port)) {
         throw new Error('Missing bootstrap port')
       }
-      port.on('message', ({ data }: { data: { id?: string; method?: string } }) => {
-        if (data.method) {
-          requests.push(data.method)
-          if (index === 2 && data.method === 'read') {
-            port.postMessage({
-              id: data.id,
-              ok: true,
-              result: 'saved',
-              _meta: { runtimeId: 'inc-2' }
-            })
+      port.on(
+        'message',
+        ({ data }: { data: { id?: string; method?: string; params?: unknown } }) => {
+          if (data.method) {
+            requests.push(data.method)
+            if (data.method === 'read') {
+              readParams.push(structuredClone(data.params))
+            }
+            if (index === 2 && data.method === 'read') {
+              port.postMessage({
+                id: data.id,
+                ok: true,
+                result: 'saved',
+                _meta: { runtimeId: 'inc-2' }
+              })
+            }
           }
         }
-      })
+      )
       emitRuntimeReady(child, `inc-${index}`)
     }
     ready(0)
-    const read = supervisor.readRuntimeControl('read', {}, signal)
+    const click = { args: [{ repoPath: '/repo', wakeWslDistro: true }] }
+    const read = supervisor.readRuntimeControl('read', click, signal)
     const change = expect(supervisor.callRuntimeControl('change', {})).rejects.toThrow(
       /disconnected/
     )
@@ -468,6 +476,11 @@ describe('BackendSupervisor runtime role state machine', () => {
     ready(2)
     await expect(read).resolves.toBe('saved')
     expect(requests).toEqual(['read', 'change', 'lost', 'read', 'lost', 'read', 'lost'])
+    // Only the click itself may start a stopped WSL distro.
+    const repeat = { args: [{ repoPath: '/repo', wakeWslDistro: false }] }
+    const asked = { args: [{ repoPath: '/repo', wakeWslDistro: true }] }
+    expect(readParams).toEqual([asked, repeat, repeat])
+    expect(click).toEqual(asked)
 
     state.children[2].emit('exit', 1)
     const failed = supervisor.readRuntimeControl('read', {}, signal).catch((error: unknown) => ({

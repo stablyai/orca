@@ -3,7 +3,9 @@ import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace
 import type { Repo } from '#shared/repository/repo-types'
 import type { ArchiveHookOverride } from '#shared/worktree/removal/archive-hook-removal-gate'
 import { removeFolderSetupRunnerFiles } from '../../workspace-hooks/folder-setup-runner-files'
-import { getEffectiveHooksAsync, runHook } from '../../workspace-hooks/hooks'
+import { assertApprovedArchiveScript } from '../../workspace-hooks/created-worktree-setup-trust'
+import { getEffectiveHooksFromConfig } from '../../workspace-hooks/effective-hook-config'
+import { loadHooksAsync, runHook } from '../../workspace-hooks/hooks'
 import type { ArchiveProjectStore } from '../../workspace-hooks/archive-project-env'
 import type { HookRuntimeTarget } from '../../workspace-hooks/hook-runtime-target'
 import { gateWorktreeRemovalOnArchiveHook } from './worktree-archive-hook-gate'
@@ -21,6 +23,7 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
   displayName: string
   workspacePath?: string
   runArchive: boolean
+  approvedArchiveHash?: string
   allowFailure: boolean
   /** Runs only when an archive script ran and did not refuse the removal. */
   afterArchive?: () => Promise<void>
@@ -35,10 +38,12 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
   if (wslBridgeOfflineDistroOfPath(args.workspacePath || repo.path)) {
     return undefined
   }
-  const hooks = await getEffectiveHooksAsync(repo)
+  const yamlHooks = await loadHooksAsync(repo.path)
+  const hooks = getEffectiveHooksFromConfig(repo, yamlHooks)
   if (!hooks?.scripts.archive) {
     return undefined
   }
+  assertApprovedArchiveScript(repo, yamlHooks, args.approvedArchiveHash)
   const hookCwd = args.workspacePath || repo.path
   const result = await runHook('archive', hookCwd, repo, repo.path, args.runtimeTarget(), {
     identity: {

@@ -17,8 +17,7 @@ import {
 } from '#shared/bots/requests/bot-request-card'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { foldBotRequestMail } from './bot-request-folded-mail'
-import { NativeChatMarkdown } from './markdown/NativeChatMarkdown'
-import { NativeChatCodeBlock } from './markdown/code/NativeChatCodeBlock'
+import { botRequestAnswerDetails } from './bot-request-answer-details'
 import {
   BOT_REQUEST_CARD_COPY,
   botRequestCardView,
@@ -53,21 +52,6 @@ const lastReadings = new BoundedMap<string, BotRequestCardReading>({
   maxBytes: 4_000_000,
   sizeOf: (reading) => (reading.answer?.length ?? 0) * 2
 })
-
-/** Well past the lines a cut answer shows, and cheap to parse as each card mounts. */
-const ANSWER_PREVIEW_MAX_CHARS = 1_000
-
-function answerPreview(answer: string): string | null {
-  if (answer.length <= ANSWER_PREVIEW_MAX_CHARS) {
-    return null
-  }
-  const lineBreak = answer.lastIndexOf('\n', ANSWER_PREVIEW_MAX_CHARS)
-  // An early break before one long paragraph would leave the cut box nearly empty.
-  return answer.slice(
-    0,
-    lineBreak > ANSWER_PREVIEW_MAX_CHARS / 2 ? lineBreak : ANSWER_PREVIEW_MAX_CHARS
-  )
-}
 
 /** Nothing to read for a request Orca refused to send. */
 function useOutcome(
@@ -167,18 +151,7 @@ function KnownBotRequestCard({
   const subject = view.sent ? card.subject : ''
   // Bot chats fold reply mail into this card; project chats already show the reply separately.
   const showAnswer = view.answer !== null && (reading.mailIds?.length ?? 0) > 0
-  const preview = view.sent && view.answer ? answerPreview(view.answer) : null
-  // A preview may end mid-block, so it draws as text still arriving, with no button to copy cut code.
-  const answerMarkdown = (content: string, streaming = false) => (
-    <NativeChatMarkdown
-      rowKey={cardId}
-      content={content}
-      streaming={streaming}
-      variant="document"
-      className="text-sm [&>:first-child]:mt-0 [&>:last-child]:mb-0"
-      renderCodeBlock={streaming ? undefined : NativeChatCodeBlock}
-    />
-  )
+  const answer = view.sent && view.answer ? botRequestAnswerDetails(view.answer, cardId) : null
   return (
     <NativeChatEventRow
       icon={REQUEST_ICON}
@@ -187,12 +160,10 @@ function KnownBotRequestCard({
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
       defaultOpen={showAnswer}
-      detailsPreview={preview === null ? undefined : answerMarkdown(preview, true)}
+      detailsPreview={answer?.detailsPreview}
       details={
         view.sent ? (
-          view.answer ? (
-            answerMarkdown(view.answer)
-          ) : null
+          (answer?.details ?? null)
         ) : (
           <>
             <p>{view.line}</p>

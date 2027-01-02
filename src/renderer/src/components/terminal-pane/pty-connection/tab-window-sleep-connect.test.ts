@@ -1,3 +1,8 @@
+import { bindCaptureTransportOutputCallbacks } from './lifecycle/transport-output-callbacks'
+import { bindStartFreshSpawn } from './spawn/fresh-spawn-start'
+import { installSpawnDeferredSleep } from './spawn/spawn-deferred-sleep'
+import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
+import { attachToMainResumedSleepPane } from './spawn/main-resumed-sleep-pane'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { followWorkspaceSleep } from '@/components/sidebar/workspace-actions/sleep/workspace-sleep-follower'
@@ -101,3 +106,139 @@ it('connects a slept pane that comes back after its tab left this window', async
 
   expect(connectPane('tab-moved').connectStarted).toBe(true)
 })
+
+it('settles a refused wake once with the removed account reason instead of retrying', async () => {
+  const tabId = 'tab-refused'
+  showTab(tabId, 'pty-old')
+  await sleepWorkspace()
+  const session = connectPane(tabId)
+  const failures: string[] = []
+  const detail = "OpenCode account removed\nThis terminal's conversation was deleted with it."
+  vi.stubGlobal('window', {
+    api: {
+      worktrees: {
+        resumeSleptPane: async () => {
+          throw new Error(
+            `Error invoking remote method 'worktrees:resumeSleptPane': Error: ${detail}`
+          )
+        }
+      }
+    }
+  })
+  session.tabGeneration = useAppStore.getState().tabsByWorktree[WT]?.[0]?.generation ?? 0
+  session.transportStreamGeneration = 0
+  session.deps.onPtyErrorRef = { current: (_, message) => failures.push(message) }
+  session.settlePaneAttachAttempt = (status) => failures.push(status)
+  const result = await attachToMainResumedSleepPane(
+    session,
+    { worktreeId: WT, tabId, leafId: LEAF_ID },
+    {
+      agent: 'opencode',
+      command: 'opencode',
+      launchToken: 't',
+      launchConfig: { agentArgs: '', agentEnv: {} },
+      resumeProviderSession: { key: 'session_id', id: 'ses_1' },
+      resumeOrigin: 'saved',
+      useLiveEntry: false,
+      hasSleepingRecord: true,
+      sleepingRecordEntry: null
+    },
+    {}
+  )
+  expect(result).toBeNull()
+  expect(failures).toEqual([expect.stringContaining(detail), 'failed'])
+})
+
+it.each([
+  ["Couldn't read the Devin account", true],
+  ["Devin account removed\nThis terminal's conversation was deleted with it.", true],
+  ['shell unavailable', false]
+] as const)(
+  'retains a swept conversation only for an account refusal (%s)',
+  async (message, retained) => {
+    const retired: string[] = []
+    Object.assign(window.api, {
+      worktrees: {
+        retireStrandedSleepRecords: async ({ paneKeys }: { paneKeys: string[] }) => {
+          retired.push(...paneKeys)
+        }
+      },
+      runtime: { call: async () => ({ ok: true, result: { ok: true, frameSeq: 0, result: {} } }) }
+    })
+    const paneKey = makePaneKey('tab-gone', LEAF_ID)
+    const account = 'aaaaaaaa-0000-4000-8000-000000000001'
+    useAppStore.setState({
+      tabsByWorktree: { [WT]: [] },
+      sleepingAgentSessionsByPaneKey: {
+        [paneKey]: {
+          paneKey,
+          tabId: 'tab-gone',
+          worktreeId: WT,
+          agent: 'devin',
+          providerSession: { key: 'session_id', id: 'sess-1' },
+          prompt: 'p',
+          state: 'working',
+          origin: 'quit',
+          capturedAt: Date.now(),
+          updatedAt: Date.now(),
+          launchConfig: { agentArgs: '', agentEnv: { ORCA_DATA_ACCOUNT_ID: account } }
+        }
+      }
+    })
+    expect(resumeSleepingAgentSessionsForWorktree(WT, { suppressNavigation: true })).toBe(1)
+    const state = useAppStore.getState()
+    const tab = state.tabsByWorktree[WT]![0]!
+    const session = connectPane(tab.id)
+    Object.assign(window.api, { pty: { declarePendingPaneSerializer: async () => null } })
+    Object.assign(session, {
+      paneStartup: state.pendingStartupByTabId[tab.id],
+      pendingSpawnKey: session.cacheKey,
+      tabGeneration: tab.generation ?? 0,
+      transportStreamGeneration: 0,
+      clearPaneMode2031State: () => {},
+      clearHiddenOutputRestoreState: () => {},
+      resetFreshSpawnFollowOutput: () => {},
+      groundInputModesForNewProcess: () => {},
+      prepareFreshShellViewportForSpawn: () => {},
+      shouldDeclareHiddenAtSpawn: () => false,
+      createProcessExitState: () => ({}),
+      noteBoundProcessIncarnation: () => {},
+      clearRegisteredStartupLaunchConfig: () => {},
+      reattachDeferral: { finish: () => {} },
+      settlePaneAttachAttempt: () => {}
+    })
+    session.deps.paneTransportsRef = { current: new Map([[session.pane.id, session.transport]]) }
+    session.pane.terminal.onRender = () => ({ dispose: () => {} })
+    session.transport.ownsRecovery = () => true
+    session.transport.connect = async ({ callbacks }) => {
+      callbacks.onError?.(message)
+    }
+    bindCaptureTransportOutputCallbacks(session)
+    installSpawnDeferredSleep(session)
+    bindStartFreshSpawn(session)
+    await session.startFreshSpawn()
+    expect(session.transportStreamGeneration).toBe(1)
+    const kept = useAppStore.getState().sleepingAgentSessionsByPaneKey[session.cacheKey]
+    if (retained) {
+      expect(kept).toMatchObject({
+        paneKey: session.cacheKey,
+        tabId: tab.id,
+        providerSession: { key: 'session_id', id: 'sess-1' },
+        launchConfig: { agentEnv: { ORCA_DATA_ACCOUNT_ID: account } }
+      })
+      state.consumeTabStartupCommand(tab.id)
+      state.rememberSleepingAgentSession({ ...kept!, paneKey, tabId: 'tab-gone' })
+      for (let sweep = 0; sweep < 2; sweep++) {
+        expect(resumeSleepingAgentSessionsForWorktree(WT, { suppressNavigation: true })).toBe(0)
+      }
+      await Promise.resolve()
+      expect(retired).toContain(paneKey)
+      expect(retired).not.toContain(session.cacheKey)
+      expect(useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]).toBeUndefined()
+      expect(useAppStore.getState().sleepingAgentSessionsByPaneKey[session.cacheKey]).toEqual(kept)
+      expect(useAppStore.getState().tabsByWorktree[WT]).toHaveLength(1)
+    } else {
+      expect(kept).toBeUndefined()
+    }
+  }
+)

@@ -171,7 +171,13 @@ export function structuredSummaryHostProgram(
 
 type StructuredSummaryNaming = Pick<
   AgentSessionStatusSummary,
-  'conversationName' | 'namingError' | 'conversationNameSource' | 'forkedFrom' | 'unused'
+  | 'conversationName'
+  | 'namingError'
+  | 'conversationNameSource'
+  | 'forkedFrom'
+  | 'movedTo'
+  | 'movedFrom'
+  | 'unused'
 >
 
 /** The record's name, its provenance, and the failure to replace it only while that is still the
@@ -191,6 +197,8 @@ export function structuredSummaryConversationNaming(
           ...(record.forkedFrom.plainName ? { plainName: true as const } : {})
         }
       : null,
+    ...(record.chatMove ? { movedTo: record.chatMove } : {}),
+    ...(record.movedFrom ? { movedFrom: record.movedFrom.sessionId } : {}),
     ...(record.conversationNameSource === 'user' ? { conversationNameSource: 'user' as const } : {})
   }
   if (!name) {
@@ -222,6 +230,7 @@ export function renamedStructuredStatusSummary(
     namingError: _error,
     conversationNameSource: _source,
     forkedFrom: _forkedFrom,
+    movedTo: _movedTo,
     unused: _unused,
     sleptAt: _sleptAt,
     model: prevModel,

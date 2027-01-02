@@ -1,6 +1,5 @@
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import {
-  BACKEND_RUNTIME_UNAVAILABLE_CODE,
   BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
   BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
   BACKEND_TERMINAL_INVOKE_CHANNELS,
@@ -16,7 +15,7 @@ import { isFullTrustWindowSender } from '../../window/app-window-registry'
 import { admitResourceView } from './backend-resource-view'
 import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
-import { isBackendUnavailable } from '../../backend-desktop/backend-supervisor-state'
+import { coreIpcError } from '#shared/backend/backend-document-ipc'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 type BackendTerminalForwarder = {
@@ -122,12 +121,7 @@ export function createBackendTerminalForwarder(
       ) {
         throw controller.signal.reason
       }
-      if (isBackendUnavailable(error)) {
-        throw Object.assign(new Error(`${BACKEND_RUNTIME_UNAVAILABLE_CODE}: ${error.message}`), {
-          code: BACKEND_RUNTIME_UNAVAILABLE_CODE
-        })
-      }
-      throw error
+      throw coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
       lifetime.signal.removeEventListener('abort', abortCall)

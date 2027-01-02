@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto'
 import type { EventName, EventProps } from '#shared/telemetry/telemetry-event-classification'
+import {
+  eventDeliveryRules,
+  getEventDeliveryRule,
+  isValidEventDeliveryRule,
+  type EventDeliveryRule
+} from '#shared/telemetry/telemetry-event-delivery-rules'
 import type { TelemetrySettings } from '#shared/telemetry/telemetry-settings-types'
 import { AGENT_KIND_VALUES } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import {
@@ -76,6 +82,9 @@ const chatMessageSentDay = new Map<ChatClient | 'switch', number>()
 const AGENT_KIND_SET: ReadonlySet<string> = new Set(AGENT_KIND_VALUES)
 const agentStartedDay = new Map<string, string>()
 let dedupeAgentStarted = true
+let enforceDeliveryRules = true
+let deliveryRulesOverride: Readonly<Partial<Record<EventName, EventDeliveryRule>>> | null = null
+const singleDeliveryRunCache = new Map<string, { day: number; count: number }>()
 // Caps `agent_hook_ran_long` at one event per install every two UTC days, seeded once from settings.
 let agentHookRanLongDay: number | null | undefined
 // The day each once-a-day count was last sent; settings hold it across restarts.
@@ -235,6 +244,92 @@ function noteAgentStartedQueued(
   }
 }
 
+export function resolveEventDeliveryRule(name: EventName): EventDeliveryRule | undefined {
+  if (!enforceDeliveryRules) {
+    return undefined
+  }
+  const rule = getEventDeliveryRule(name, deliveryRulesOverride ?? eventDeliveryRules)
+  return isValidEventDeliveryRule(rule) ? rule : undefined
+}
+
+export function _setEventDeliveryRulesForTests(
+  rules: Readonly<Partial<Record<EventName, EventDeliveryRule>>> | null
+): void {
+  deliveryRulesOverride = rules
+}
+
+function readSavedSingleCount(
+  saved: TelemetrySettings | undefined,
+  name: string,
+  today: number
+): number {
+  const entry = saved?.eventDeliverySingleCounts?.[name]
+  return entry &&
+    typeof entry === 'object' &&
+    Number.isInteger(entry.day) &&
+    entry.day === today &&
+    Number.isInteger(entry.count) &&
+    entry.count > 0
+    ? entry.count
+    : 0
+}
+
+function singleDeliverySampleRate(
+  name: EventName,
+  maxPerDay: number,
+  now: number,
+  savedTelemetry: () => TelemetrySettings | undefined
+): 0 | 1 {
+  const today = utcDayNumber(now)
+  let entry = singleDeliveryRunCache.get(name)
+  if (!entry || entry.day !== today) {
+    entry = { day: today, count: readSavedSingleCount(savedTelemetry(), name, today) }
+    singleDeliveryRunCache.set(name, entry)
+  }
+  return entry.count < maxPerDay ? 1 : 0
+}
+
+function noteSingleDeliveryQueued(name: EventName, now: number, store: Store): void {
+  const today = utcDayNumber(now)
+  const cached = singleDeliveryRunCache.get(name)
+  let telemetry: TelemetrySettings | undefined
+  try {
+    telemetry = store.getSettings().telemetry
+  } catch (err) {
+    console.warn('[telemetry] failed to read event delivery count settings', err)
+  }
+  const baseCount =
+    cached && cached.day === today ? cached.count : readSavedSingleCount(telemetry, name, today)
+  const nextCount = baseCount + 1
+  singleDeliveryRunCache.set(name, { day: today, count: nextCount })
+  if (!telemetry) {
+    return
+  }
+  const nextCounts: Record<string, { day: number; count: number }> = {
+    [name]: { day: today, count: nextCount }
+  }
+  for (const [k, v] of Object.entries(telemetry.eventDeliverySingleCounts ?? {})) {
+    if (
+      k !== name &&
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolveEventDeliveryRule checks own-property membership in eventDeliveryRules.
+      resolveEventDeliveryRule(k as EventName)?.mode === 'single' &&
+      v &&
+      typeof v === 'object' &&
+      Number.isInteger(v.day) &&
+      v.day === today &&
+      Number.isInteger(v.count) &&
+      v.count > 0
+    ) {
+      nextCounts[k] = { day: v.day, count: v.count }
+    }
+  }
+  try {
+    store.updateSettings({ telemetry: { ...telemetry, eventDeliverySingleCounts: nextCounts } })
+  } catch (err) {
+    console.warn('[telemetry] failed to persist event delivery count', err)
+  }
+}
+
 /** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
 export function telemetryEventSampleRate(
   name: EventName,
@@ -242,6 +337,10 @@ export function telemetryEventSampleRate(
   now: number,
   savedTelemetry: () => TelemetrySettings | undefined
 ): 0.1 | 0.05 | 0.01 | 0.001 | 0 | 1 {
+  const deliveryRule = resolveEventDeliveryRule(name)
+  if (deliveryRule?.mode === 'single') {
+    return singleDeliverySampleRate(name, deliveryRule.maxPerDay, now, savedTelemetry)
+  }
   if (name === 'agent_started') {
     return agentStartedSampleRate(props, now, savedTelemetry)
   }
@@ -325,6 +424,11 @@ export function noteTelemetryEventQueued(
   now: number,
   store: Store
 ): void {
+  const deliveryRule = resolveEventDeliveryRule(name)
+  if (deliveryRule?.mode === 'single') {
+    noteSingleDeliveryQueued(name, now, store)
+    return
+  }
   if (name === 'agent_hook_unattributed') {
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
     return
@@ -415,10 +519,15 @@ export function noteTelemetryEventQueued(
   }
 }
 
-export function resetEventSamplingForSession(options?: { dedupeAgentStarted?: boolean }): void {
+export function resetEventSamplingForSession(options?: {
+  dedupeAgentStarted?: boolean
+  enforceDeliveryRules?: boolean
+}): void {
   chatMessageSentDay.clear()
   agentStartedDay.clear()
+  singleDeliveryRunCache.clear()
   dedupeAgentStarted = options?.dedupeAgentStarted ?? true
+  enforceDeliveryRules = options?.enforceDeliveryRules ?? true
   agentHookRanLongDay = undefined
   dailyCountDays.clear()
   unattributedHookReasonsSeen.clear()

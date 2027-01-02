@@ -98,13 +98,14 @@ export function useTerminalPrimarySelectionActions({
         }
         const transport = paneTransportsRef.current.get(clickedPane.id)
         const ptyId = transport?.getPtyId() ?? null
-        const targetStillMounted = (): boolean =>
+        const targetStillMounted = (mayBeUnconnected?: boolean): boolean =>
           isTerminalPanePasteTargetCurrent({
             manager: managerRef.current,
             paneTransports: paneTransportsRef.current,
             paneId: clickedPane.id,
             leafId: clickedPane.leafId,
             transport,
+            mayBeUnconnected,
             ptyId
           })
         const execution = await pasteTextIntoTerminalPane({

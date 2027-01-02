@@ -140,16 +140,9 @@ export function DocPreviewAddressEdit({
       onReload()
       return
     }
-    const trimmed = typed.trim()
-    const isExplicitRelative = isExplicitRelativeDocPath(trimmed)
-    // Normalize Windows' leading .\ to ./ while keeping interior separators for joinPath.
-    const normalizedDocInput = trimmed.startsWith('.\\') ? `./${trimmed.slice(2)}` : typed
+    const isExplicitRelative = isExplicitRelativeDocPath(typed.trim())
     // Workspace paths retarget the preview or activate the document’s existing tab.
-    const docTarget = resolveTypedWorkspaceDocAddress(
-      useAppStore.getState(),
-      worktreeId,
-      normalizedDocInput
-    )
+    const docTarget = resolveTypedWorkspaceDocAddress(useAppStore.getState(), worktreeId, typed)
     if (docTarget.status === 'workspace-doc') {
       if (isSameWorkspaceDocTarget(docTarget.docLocation, worktreeId, identity.absolutePath)) {
         exitEdit()

@@ -46,7 +46,7 @@ async function pausableChat() {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pausing reads only the bots, the workers and the mail redrive.
   const runtime = {
     parts: {
-      bots: { records: { list: () => [bot] } },
+      bots: { records: { enabled: () => true, list: () => [bot] } },
       orchestration: { getOrchestrationDb: () => db },
       mail: { structuredSessionMail: { redrive: () => {} } }
     }

@@ -23,7 +23,6 @@ import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftImage
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   ComposerPageSections,
   NewWorkspaceComposerCardProps
@@ -48,7 +47,7 @@ import './start-page.css'
 
 function createActionLabel(
   createsWorkspace: boolean,
-  agent: TuiAgent | null,
+  agent: string | null,
   hasTask: boolean,
   t: Translate
 ): string {

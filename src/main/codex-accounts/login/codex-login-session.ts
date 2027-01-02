@@ -11,6 +11,7 @@ import { buildWindowsHostInteractiveLoginSpawn } from '../../providers/shell-lau
 import { withCliRuntimeOnPath } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '#shared/agent-accounts/codex/codex-auth-errors'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { isWindowsOnlyAgentCommand } from '../../codex-cli/windows-only-agent-cli'
 import { resolveCodexCommandAsync } from '../../codex-cli/command'
 import { CODEX_FILE_AUTH_STORE_ARGS } from '../../codex-cli/codex-read-only-app-server-args'
 import { codexLoginSpawnError } from './codex-login-spawn-error'
@@ -92,6 +93,7 @@ async function runCodexLoginProcess(
   const deviceAuth = dependencies.deviceAuth ?? null
   const loginTimeoutMs = deviceAuth ? DEVICE_AUTH_TIMEOUT_MS : LOGIN_TIMEOUT_MS
   let hostCodexCommand: string | null = null
+  let networkKeys = CODEX_NETWORK_KEYS
   let chatBase: Record<string, string> | null = null
   if (wslInfo) {
     await assertWslCodexCliAvailable(wslInfo)
@@ -106,6 +108,27 @@ async function runCodexLoginProcess(
       Promise.all([resolveCodexCommandAsync(), base ?? null]),
       controller.signal
     )
+    if (
+      (hostCodexCommand === 'codex' || isWindowsOnlyAgentCommand(hostCodexCommand)) &&
+      dependencies.resolveBaseEnvironment
+    ) {
+      const { recoverAccountCommand } = await import('../../providers/accounts/account-cli-command')
+      const recovered = await waitForPromiseWithSignal(
+        recoverAccountCommand(
+          'codex',
+          chatBase,
+          dependencies.resolveBaseEnvironment,
+          dependencies.configuredCommand,
+          controller.signal
+        ),
+        controller.signal
+      )
+      if (recovered) {
+        hostCodexCommand = recovered.command
+        chatBase = recovered.env
+        networkKeys = [...CODEX_NETWORK_KEYS, 'PATH']
+      }
+    }
   }
   // Reauthentication requires changed credential bytes; avoid pre-spawn UNC reads for WSL.
   const authJsonPath = join(managedHomePath, 'auth.json')
@@ -116,9 +139,7 @@ async function runCodexLoginProcess(
     throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
   }
 
-  const network = chatBase
-    ? withSignInNetwork({}, chatBase, process.platform, CODEX_NETWORK_KEYS)
-    : {}
+  const network = chatBase ? withSignInNetwork({}, chatBase, process.platform, networkKeys) : {}
   const hostEnv = { ...network, ...dependencies.proxyEnv, CODEX_HOME: managedHomePath }
   const envToDelete = chatBase
     ? CODEX_NETWORK_KEYS.filter((key) => !Object.hasOwn(hostEnv, key))

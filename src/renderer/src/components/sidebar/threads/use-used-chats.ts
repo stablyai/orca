@@ -9,7 +9,9 @@ import {
   type StructuredAgentSessionStatusFeedOwner
 } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import type { SavedThread } from './thread-record'
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
+import type { SavedThread, SidebarThread } from './thread-record'
+import type { ThreadRecords } from './unified/thread-sort'
 
 const sameChats = (chats: ReadonlyMap<string, SavedThread['host']>) => chats
 const sameIds = (ids: ReadonlySet<string>) => ids
@@ -85,4 +87,37 @@ export function useUsedChats(rows: ReadonlyMap<string, SavedThread>): {
   }, [activeFeeds])
   const unused = useMemo(() => readUnusedChats(feeds, revision), [feeds, revision])
   return { used: useUsedOrcaOpenedChats(marked), unused: useShallow(sameIds)(unused) }
+}
+
+/** An untouched default chat stays in the list while its workspace is in front. */
+export function useListedOpenThreads(
+  threads: readonly SidebarThread[],
+  records: ThreadRecords,
+  activeId: string | null
+): readonly SidebarThread[] {
+  const placeholders = useMemo(() => {
+    const rows = new Map<string, SavedThread>()
+    for (const { paneKey, worktree, untitledChat } of threads) {
+      // A thread home has no heading, so without its chat's row nothing would lead back to it.
+      if (!untitledChat || isThreadHomeWorktree(worktree)) {
+        continue
+      }
+      const row = records.get(paneKey)
+      if (row?.unused && !row.pendingClose && row.snoozeChangedAt === undefined) {
+        rows.set(paneKey, row)
+      }
+    }
+    return rows
+  }, [threads, records])
+  const { used, unused } = useUsedChats(placeholders)
+  const visible = useMemo(() => {
+    if (!unused.size) {
+      return threads
+    }
+    return threads.filter(({ paneKey }) => {
+      const row = placeholders.get(paneKey)
+      return !row?.chat || row.workspace === activeId || used.has(row.chat) || !unused.has(row.chat)
+    })
+  }, [threads, placeholders, activeId, used, unused])
+  return useShallow((rows: readonly SidebarThread[]) => rows)(visible)
 }

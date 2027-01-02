@@ -7319,8 +7319,8 @@
             "copyTerminalId": "Terminal-ID kopieren",
             "2cf85a6a55": "Bereichs-ID kopieren",
             "06c2b0f043": "Bereichsgrößen angleichen",
-            "98bccf4fa2": "Terminal nach unten teilen",
-            "20e565d865": "Terminal nach rechts teilen",
+            "98bccf4fa2": "Bereich nach unten teilen",
+            "20e565d865": "Bereich nach rechts teilen",
             "8a7ddb8b8a": "Agentensitzung abzweigen…",
             "0a82b0608c": "Schnellbefehl hinzufügen…",
             "9528a65ef8": "Keine Schnellbefehle",
@@ -7730,8 +7730,8 @@
             "20baa43c05": "Keine",
             "60f958ec75": "Tab anheften",
             "417722e9c2": "Tab lösen",
-            "splitTerminalRight": "Terminal nach rechts teilen",
-            "splitTerminalDown": "Terminal nach unten teilen"
+            "splitTerminalRight": "Bereich nach rechts teilen",
+            "splitTerminalDown": "Bereich nach unten teilen"
           },
           "TabBar": {
             "b1a132357f": "Neuen Tab erstellen",
@@ -19557,6 +19557,14 @@
           "pairedDescription": "Es kann sich erst wieder verbinden, wenn du es erneut koppelst.",
           "removed": "Smartphone entfernt",
           "notRemoved": "Smartphone konnte nicht entfernt werden"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca konnte keine Verbindung zum Relay-Dienst herstellen. Prüfe deine Netzwerkverbindung oder DNS, oder verwende LAN.",
+          "timeout": "Der Relay-Dienst hat nicht rechtzeitig geantwortet. Prüfe deine Netzwerkverbindung oder verwende LAN.",
+          "proxy": "Orca konnte deine Proxy-Einstellungen nicht anwenden und hat sich daher nicht mit Relay verbunden. Prüfe deine Proxy-Einstellungen oder verwende LAN.",
+          "serverError": "Der Relay-Dienst hat einen Fehler zurückgegeben (HTTP {{status}}). Versuche es später erneut oder verwende LAN.",
+          "connectionClosed": "Die Verbindung von Orca zum Relay-Dienst wurde geschlossen. Versuche es später erneut oder verwende LAN.",
+          "unknown": "Orca Relay ist momentan nicht verbunden. Versuche es später erneut oder verwende LAN."
         }
       },
       "gitlab": {
@@ -19795,8 +19803,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "Denkt nach…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "Terminal nach unten teilen",
-            "e370fa8c2b": "Terminal nach rechts teilen",
+            "ca2cfbf188": "Bereich nach unten teilen",
+            "e370fa8c2b": "Bereich nach rechts teilen",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "Edit",
             "0d93c298a7": "throw src/auth",
@@ -24129,7 +24137,6 @@
         "codeLanguagePick": "Sprache des Codeblocks",
         "retryUpload": "Upload erneut versuchen",
         "uploadFailed": "Upload fehlgeschlagen",
-        "uploadingLabel": "Wird hochgeladen",
         "waitingForUpload": "Warten auf den Abschluss des Uploads…",
         "pasteSaving": "Eingefügter Text wird gespeichert…",
         "preparingDrop": "Abgelegte Dateien werden vorbereitet…",
@@ -25162,7 +25169,7 @@
         "unconfirmed": "{{agent}} konnte das Abzweigen nicht bestätigen",
         "unconfirmedDetail": "Der Chat wurde möglicherweise dennoch geöffnet. Prüfe den Sitzungsverlauf, bevor du erneut abzweigst.",
         "sourceRuns": "Worker berichten weiterhin an den ursprünglichen Chat",
-        "sourceRunsDetail": "Worker-Fragen und -Berichte für {{runs}} bleiben dort. Um stattdessen vom Zweig aus zu koordinieren, bitte ihn, {{command}} auszuführen. Der Zweig gibt dann jeden anderen Run frei, den er koordiniert.",
+        "sourceRunsDetail": "Worker-Fragen und -Berichte für {{runs}} bleiben dort. Um stattdessen von der Abzweigung aus zu koordinieren, bitte sie, {{command}} auszuführen. Die Abzweigung gibt dann jeden anderen Run frei, den sie koordiniert.",
         "failed": "{{agent}} konnte diesen Chat nicht abzweigen",
         "hostUnsupported": "Auf diesem Host läuft eine ältere Orca-Version. Aktualisiere Orca auf dem Host und versuche es erneut.",
         "failedDetail": "Dein Chat ist unverändert. Versuche es erneut.",
@@ -25170,9 +25177,9 @@
         "commandWorking": "Abzweigen ist nicht möglich, während {{agent}} antwortet. Führe /fork erneut aus, wenn die Antwort fertig ist.",
         "commandNothing": "Es gibt noch keine Antwort zum Abzweigen.",
         "commandTakesNoText": "/fork ohne weiteren Text senden und dann im neuen Chat schreiben.",
-        "mark": "Zweig ·",
+        "mark": "Abzweigung ·",
         "markedName": "{{mark}} {{name}}",
-        "accessibleName": "Zweig: {{name}}",
+        "accessibleName": "Abzweigung: {{name}}",
         "sourceTooltip": "Abgezweigt von {{name}}",
         "unknownSourceTooltip": "Von einem anderen Chat abgezweigt"
       },
@@ -25507,7 +25514,8 @@
         "rewindStays": "Nachrichten, die bereits in Slack sind, bleiben dort.",
         "switch": "Diesen Chat in Slack posten",
         "tooltipOff": "Deine Nachrichten bleiben in Orca",
-        "tooltipOn": "Deine Nachrichten und die Antworten von {{bot}} werden auch in diesem Slack-Thread gepostet"
+        "tooltipOn": "Deine Nachrichten und die Antworten von {{bot}} werden auch in diesem Slack-Thread gepostet",
+        "changeFailed": "Das Posten in Slack konnte nicht geändert werden. Versuche es erneut."
       },
       "typedBy": {
         "anotherComputer": "anderer Computer",
@@ -26096,6 +26104,18 @@
       "movedProjectChat": {
         "text": "Dieses Projekt wurde auf den {{distro}}-Host verschoben, daher starten neue Chats dort.",
         "open": "Neuer Chat dort"
+      },
+      "move": {
+        "continuesOn": "Wird auf {{computer}} fortgesetzt",
+        "connect": "Verbinden",
+        "tryAgain": "Erneut versuchen",
+        "continueInCopy": "In einer Kopie fortfahren",
+        "keepHere": "Hier behalten",
+        "notThere": "Der Chat ist nicht auf {{computer}}.",
+        "cannotReach": "{{computer}} ist nicht erreichbar. Der Chat ist möglicherweise schon dort.",
+        "movingTo": "Wird nach {{computer}} verschoben…",
+        "unpaired": "Dieser Chat ist auf {{computer}}, das nicht mehr gekoppelt ist.",
+        "deleted": "Dieser Chat wurde auf {{computer}} gelöscht."
       },
       "terminalInstall": {
         "installing": "{{agent}} wird installiert",
@@ -29522,6 +29542,7 @@
       "taskUnavailable": "Orca konnte nicht jedes Repository prüfen. Stelle fehlende Checkouts an ihren ursprünglichen Pfaden wieder her und versuche es erneut."
     },
     "archiveTrust": {
+      "changedKept": "Archivierungsskript nicht ausgeführt: orca.yaml wurde nach deiner Genehmigung geändert. Der Arbeitsbereich wurde behalten. Lösche ihn erneut, um das neue Skript zu prüfen.",
       "deletedApproveTitle": "Archivierungsskript aus {{repo}} genehmigen?",
       "deletedApproveBody": "Der Arbeitsbereich wurde gelöscht, ohne das Skript auszuführen. Genehmige es, damit es ausgeführt wird, wenn künftig Arbeitsbereiche entfernt werden. Genehmige es nur, wenn du <repo/> vertraust.",
       "inspectionFailed": "orca.yaml konnte zur Genehmigung nicht geladen werden.",
@@ -30450,7 +30471,7 @@
       "hostRefusal": "Orca auf dem Host-Computer kann diesen Arbeitsbereich nicht öffnen, solange {{distro}} dort offline ist. Entferne den Arbeitsbereich dort aus Orca.",
       "workspaceTitle": "Offline: in {{distro}}",
       "workspaceWhy": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Entferne den Arbeitsbereich aus Orca (seine Dateien bleiben in WSL) oder öffne ihn in einem WSL-Terminal.",
-      "folderRestartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um diese Ordner-Workspaces wieder von Windows aus zu öffnen, oder entferne sie aus Orca. Deine Dateien bleiben, wo sie sind.",
+      "folderRestartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um diese Ordner-Arbeitsbereiche wieder von Windows aus zu öffnen, oder entferne sie aus Orca. Deine Dateien bleiben, wo sie sind.",
       "restartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um dieses Projekt wieder von Windows aus zu öffnen, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
       "folderWsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}} und verschiebe diese Ordner-Arbeitsbereiche dann auf seinen Host, oder entferne sie aus Orca.",
       "folderPausedWhy": "Orca öffnet WSL-Ordner nicht mehr von Windows aus, und das Verschieben auf WSL-Hosts ist derzeit pausiert. Du kannst diese Ordner-Arbeitsbereiche aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
@@ -30818,8 +30839,8 @@
       "terminalToggleNativeChat": "Zwischen Chat-Oberfläche und Terminal wechseln",
       "terminalClosePane": "Aktiven Bereich schließen",
       "terminalCopySessionId": "Sitzungs-ID kopieren",
-      "terminalSplitRight": "Terminal nach rechts teilen",
-      "terminalSplitDown": "Terminal nach unten teilen",
+      "terminalSplitRight": "Bereich nach rechts teilen",
+      "terminalSplitDown": "Bereich nach unten teilen",
       "terminalSwitchInputSource": "Eingabequelle / Sprache wechseln (nativ)",
       "newAgentTab": "Neuen Tab für {{agent}} öffnen",
       "tabNewBrowserSplitRight": "Neuer Browser-Tab in rechter Teilung",
@@ -31424,6 +31445,7 @@
       "earlierRunQueued": "Eine frühere geplante Ausführung wartete noch auf ihren Start. Deshalb hat Orca die aktuelle Ausführung übersprungen.",
       "mailSenderNotConfirmed": "Eine neue E-Mail passte zu dieser Regel, aber Orca konnte den Absender anhand der Prüfungen von Gmail nicht bestätigen. Sie wurde deshalb übersprungen.",
       "chatMoveInProgress": "Dieser Chat wird gerade verschoben. Es wurde keine Nachricht gesendet.",
+      "gitIndexLocked": "Die Git-Datei index.lock blockiert diesen Arbeitsbereich, daher hat Orca diese Ausführung übersprungen. Warte, bis Git fertig ist. Wenn hier kein Git-Befehl läuft, lösche die Datei und versuche es erneut. Um sie zu finden, führe im Arbeitsbereich Folgendes aus: git rev-parse --git-path index.lock",
       "sessionBusy": "Sitzung beschäftigt",
       "precheckDidNotExit": "Die Vorabprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
@@ -33844,12 +33866,14 @@
         "slackRefusedReason": "Slack hat die Einrichtung der App abgelehnt: {{reason}}",
         "unknownBot": "Orca Cloud kennt diesen Bot noch nicht. Versuche es in einer Minute erneut.",
         "wrongWorkspace": "Die Slack-App dieses Bots befindet sich in einem anderen Workspace. Entferne sie zuerst aus Slack.",
+        "workspaceLimit": "Dieser Bot ist bereits in {{count}} Slack-Workspaces, mehr sind nicht möglich. Entferne ihn aus einem davon und versuche es dann erneut.",
         "notInstalled": "Füge diesen Bot zuerst zu Slack hinzu.",
         "signedOut": "Melde dich bei Orca Cloud an, um Slack zu verbinden.",
         "unreachable": "Orca Cloud war nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
         "handOffExpired": "Diese Übergabe ist abgelaufen oder wurde bereits verwendet. Versuche es erneut.",
         "tripExpired": "Slack wurde nicht abgeschlossen. Möglicherweise hat eine neuere Anmeldung sie ersetzt. Starte erneut.",
         "wrongAccount": "Diese Anmeldung wurde von einem anderen Orca-Konto aus gestartet. Melde dich von diesem Konto aus erneut bei Slack an.",
+        "appLimit": "Dieser Slack-Workspace hat sein App-Limit erreicht. Schaffe Platz, indem du Apps in Slack entfernst, oder upgrade den Slack-Tarif, und versuche es dann erneut.",
         "orcaLimit": "Orca kann diesem Slack-Workspace gerade keine weiteren Bots hinzufügen. Du kannst trotzdem nur diesen verbinden."
       },
       "howToAsk": "Erwähne <code>@{{name}}</code> in einem Kanal oder sende ihm eine Direktnachricht.",
@@ -35219,12 +35243,6 @@
       "itemsReadOnly": "Diese Orca-Version ist älter als die, mit der deine Elemente zuletzt geändert wurden. Aktualisiere Orca, um sie zu bearbeiten.",
       "agentDisabledWithAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Verfügbare Agenten auf diesem Host: {{agents}}.",
       "agentDisabledNoAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Auf diesem Host sind derzeit keine ausführbaren Bot-Agenten verfügbar."
-    },
-    "lookAroundEvery": {
-      "every4h": "Alle 4 Stunden, 8 bis 20 Uhr",
-      "every2h": "Alle 2 Stunden, 8 bis 20 Uhr",
-      "twiceDaily": "Zweimal täglich, um 8 und 13 Uhr",
-      "mornings": "Jeden Morgen um 8 Uhr"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
@@ -37480,8 +37498,10 @@
     "finishedUnread": "Agent fertig · Ungelesen",
     "delete": "Thread löschen",
     "deleteTitle": "Thread „{{title}}“ löschen?",
-    "deleteClosed": "Entfernt den Thread aus der Seitenleiste. Gespeicherte Sitzungen und Dateien bleiben erhalten.",
-    "deleteOpen": "Schließt den Bereich und stoppt laufende Agenten. Gespeicherte Sitzungen und Dateien bleiben erhalten.",
+    "deleteClosed": "Entfernt den Thread auf allen deinen Geräten aus der Liste. Gespeicherte Sitzungen und Dateien bleiben erhalten.",
+    "deleteClosedHere": "Entfernt den Thread aus der Seitenleiste. Gespeicherte Sitzungen und Dateien bleiben erhalten.",
+    "deleteOpen": "Schließt den Bereich, stoppt laufende Agenten und entfernt den Thread von allen deinen Geräten. Gespeicherte Sitzungen und Dateien bleiben erhalten.",
+    "deleteOpenHere": "Schließt den Bereich und stoppt laufende Agenten. Gespeicherte Sitzungen und Dateien bleiben erhalten.",
     "changed": "Der Thread hat sich geändert. Versuche es erneut.",
     "stopUnconfirmed": "Der Stopp des Agenten konnte nicht bestätigt werden. Versuche erneut, den Thread zu löschen.",
     "closeError": "Der Thread konnte nicht geschlossen werden.",

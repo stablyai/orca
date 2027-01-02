@@ -1,4 +1,5 @@
 import {
+  FILENAME_PATTERN,
   ROOTED_PATH_START_PATTERN,
   hasPathSeparator,
   terminalFileLinkRangesOverlap,
@@ -6,6 +7,10 @@ import {
   trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
+import {
+  growFullWidthPathRanges,
+  readOpenFullWidthBrackets
+} from './terminal-full-width-path-candidates'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
 // Spaced readings are guesses the host's existence check settles, so no rule predicts where a path ends.
@@ -17,8 +22,6 @@ const SPACED_PATH_WORD_REGEX = / ((?:[^\s()[\]{}'",;<>|`]|\([^()\s]*\)[\\/])+)/y
 const PATH_WORD_CHAR_PATTERN = /[^\s()[\]{}'",;<>|`]/
 // Common file systems cap a name at 255, so a longer word is no folder and is not worth walking.
 const MAX_PATH_NAME_LENGTH = 255
-const FILENAME_PATTERN =
-  /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+(?:-\d+(?::\d+)?|:\d+(?:-\d+(?::\d+)?)?)?)?[.,;:!?]*$/u
 // One word of a folder name, capturing the separator that ends it; never a flag, a glob, a sibling path or `Folder/..`.
 const SPACED_FOLDER_WORD_PATTERN = /^(?!-.)[^\\/*?]+([\\/][.:]?)?$/
 
@@ -69,15 +72,18 @@ function growSpacedPathRanges(
   rawEndIndex: number
 ): { ranges: DetectedTerminalFileLinkRange[]; wordEndIndex: number } {
   PATH_WORD_CONTINUATION_REGEX.lastIndex = rawEndIndex
-  const continuation = PATH_WORD_CONTINUATION_REGEX.exec(lineText)?.[0] ?? ''
-  const wordEndIndex = rawEndIndex + continuation.length
+  const wordEndIndex = rawEndIndex + (PATH_WORD_CONTINUATION_REGEX.exec(lineText)?.[0].length ?? 0)
+  const fullWidth = growFullWidthPathRanges(lineText, path, rawEndIndex)
+  const fullWidthEndIndex = fullWidth.endIndex
+  const growthIndex = Math.max(wordEndIndex, fullWidthEndIndex)
+  const continuation = lineText.slice(rawEndIndex, growthIndex)
   const ranges: DetectedTerminalFileLinkRange[] = []
   // Why: a trimmed closer (`(src/a.ts) now`) ends the path, a URL is a different link, and
   // a word that continues the path past unsupported punctuation (`/tmp/$draft/a.md`) is never one link.
   if (
     /[^.]/.test(lineText.slice(path.endIndex, rawEndIndex)) ||
     continuation.includes('://') ||
-    hasPathSeparator(continuation)
+    (hasPathSeparator(continuation) && fullWidthEndIndex < wordEndIndex)
   ) {
     return { ranges, wordEndIndex }
   }
@@ -90,7 +96,12 @@ function growSpacedPathRanges(
   if (relative && FILENAME_PATTERN.test(path.text + continuation)) {
     return { ranges, wordEndIndex }
   }
-  SPACED_PATH_WORD_REGEX.lastIndex = wordEndIndex
+  // Why: only growth past a full-width space or a bracketed separator is held to balanced brackets; a plain word (`/tmp/a【b c.md`) never was.
+  let expectedClosers: string | null =
+    fullWidthEndIndex > wordEndIndex || hasPathSeparator(continuation)
+      ? fullWidth.expectedClosers
+      : null
+  SPACED_PATH_WORD_REGEX.lastIndex = growthIndex
   let match: RegExpExecArray | null
   // Why: `src/ lib/`, `src/a* lib/` and `ls -F` (`bin/a@ lib/`) name several paths, and each guess costs a host file check.
   let mayEndFolder = relative && !/[*?]|[\\/@]$/.test(path.text + continuation)
@@ -103,6 +114,15 @@ function growSpacedPathRanges(
     !match[1].includes('://');
     words += 1
   ) {
+    if (expectedClosers !== null) {
+      expectedClosers = readOpenFullWidthBrackets(match[1], expectedClosers)
+      if (expectedClosers === null) {
+        break
+      }
+      if (expectedClosers) {
+        continue
+      }
+    }
     const filename = FILENAME_PATTERN.test(match[1])
     const folderWord = mayEndFolder ? SPACED_FOLDER_WORD_PATTERN.exec(match[1]) : null
     mayEndFolder = folderWord !== null && !folderWord[1]

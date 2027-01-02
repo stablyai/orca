@@ -1,3 +1,4 @@
+import { assertDataAccountUsable } from '../../managed-data-accounts/launch-environment'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -274,6 +275,9 @@ function acquiredAccountHome(sessionId: string): AgentSessionAccountHome | undef
 }
 
 export function assertLegacyAiVaultResumeAllowed(args: AiVaultPrepareSessionResumeArgs): void {
+  if (!args.fork) {
+    assertDataAccountUsable(args)
+  }
   // A fork writes a new conversation, and preparing its home never writes this one.
   const blocking = args.fork ? null : resumeOwnership(args, terminalResumeBlocked)
   if (blocking) {

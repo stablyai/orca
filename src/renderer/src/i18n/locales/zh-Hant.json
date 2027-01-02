@@ -4817,8 +4817,8 @@
             "postUpdatePrompt": "使用 {{value0}} 在關聯的 Linear 議題上發布完成更新，說明變更內容及驗證方式。",
             "moveStateSummary": "隨著工作進展推進 Linear 工作流程狀態。",
             "moveStatePrompt": "變更已就緒後，使用 {{value0}} 將關聯的 Linear 議題移至 In Review。",
-            "attachPrSummary": "建立 PR 或合併要求時，將其連結到 Linear 議題。",
-            "attachPrPrompt": "使用 {{value0}} 將此 PR 或合併要求附加到關聯的 Linear 議題。",
+            "attachPrSummary": "建立 PR 或合併請求時，將其連結到 Linear 議題。",
+            "attachPrPrompt": "使用 {{value0}} 將此 PR 或合併請求附加到關聯的 Linear 議題。",
             "triageFollowupsSummary": "設定負責人、優先順序或預估值，並建立隸屬於上層議題的後續議題。",
             "triageFollowupsPrompt": "使用 {{value0}} 對關聯的 Linear 議題進行分類處理 — 設定優先順序和預估值 — 並針對延後的清理工作建立隸屬於上層議題的後續議題。"
           }
@@ -8584,7 +8584,7 @@
           "4f8368c272": "僅 Orca 工作樹",
           "cfe2282ffa": "未知",
           "7765a4c3e1": "不適用",
-          "2d41fd45c6": "• 上次掃描錯誤：{{value0}}",
+          "2d41fd45c6": " • 上次掃描錯誤：{{value0}}",
           "rangeLast7Days": "過去 7 天",
           "rangeLast30Days": "過去 30 天",
           "rangeLast90Days": "過去 90 天",
@@ -8633,7 +8633,7 @@
           "4fe8820098": "所有本機 Codex 用量",
           "201766b754": "僅 Orca 工作樹",
           "bf6cf2d4dd": "未知",
-          "8a6655f7a2": "• 上次掃描錯誤：{{value0}}",
+          "8a6655f7a2": " • 上次掃描錯誤：{{value0}}",
           "rangeLast7Days": "過去 7 天",
           "rangeLast30Days": "過去 30 天",
           "rangeLast90Days": "過去 90 天",
@@ -8674,7 +8674,7 @@
           "144a6050e9": "所有本機 OpenCode 用量",
           "e04c58327c": "僅 Orca 工作樹",
           "362231082f": "未知",
-          "6cc7782458": "• 上次掃描錯誤：{{value0}}",
+          "6cc7782458": " • 上次掃描錯誤：{{value0}}",
           "rangeLast7Days": "過去 7 天",
           "rangeLast30Days": "過去 30 天",
           "rangeLast90Days": "過去 90 天",
@@ -11780,7 +11780,7 @@
         "IntegrationsPane": {
           "3ba07f933b": "瀏覽任務，並使用關聯議題的詳細資訊啟動工作區。",
           "70e885705b": "任務供應商",
-          "1683acbac4": "連接原始碼主機以使用 PR、合併要求、檢查與審查。",
+          "1683acbac4": "連接原始碼主機以使用 PR、合併請求、檢查與審查。",
           "298c65ecac": "審查供應商"
         },
         "KagiSessionLinkForm": {
@@ -14970,7 +14970,7 @@
                   "faddeb763d": "此執行環境尚無法提供 GitLab CLI 狀態。",
                   "a47f71e357": "CLI。",
                   "2a6b359e75": "glab",
-                  "1f2b347bd3": "處理合併要求、議題、待辦事項和管線時可使用",
+                  "1f2b347bd3": "處理合併請求、議題、待辦事項和管線時可使用",
                   "8d90249d22": "gh auth login",
                   "7755c28af5": "安裝 GitHub CLI",
                   "6f30fc4216": "此執行環境尚無法提供 GitHub CLI 狀態。",
@@ -15761,7 +15761,7 @@
           "manageKeys": "管理金鑰",
           "addAccess": "新增存取權限",
           "setupSkillTitle": "2. 安裝代理程式技能",
-          "setupSkillBody": "代理程式會使用 /orca-linear 分類議題、張貼更新，並連結 PR 或合併要求。",
+          "setupSkillBody": "代理程式會使用 /orca-linear 分類議題、張貼更新，並連結 PR 或合併請求。",
           "setupVisibleTitle": "3. 在任務中顯示 Linear",
           "setupVisibleBody": "在任務來源選擇器和側邊欄捷徑中保留 Linear。",
           "setupTitle": "設定清單",
@@ -15790,7 +15790,7 @@
           "connectedHint": "工作區和金鑰儲存在目前執行環境中。你可以隨時新增更多存取權限。",
           "recheck": "重新檢查連線",
           "skillTitle": "安裝 Linear 代理程式技能",
-          "skillDescription": "允許代理程式使用 /orca-linear 讀取及更新議題，並連結 PR 或合併要求。",
+          "skillDescription": "允許代理程式使用 /orca-linear 讀取及更新議題，並連結 PR 或合併請求。",
           "skillBlocked": "請先連線 Linear，然後為代理程式安裝技能。",
           "skillPanelTitle": "Linear 技能",
           "showDescription": "在任務來源選擇器和側邊欄捷徑中顯示 Linear。"
@@ -19556,6 +19556,14 @@
           "pairedDescription": "重新配對之前，它無法連線。",
           "removed": "手機已移除",
           "notRemoved": "無法移除手機"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca 無法連線到 Relay 服務。請檢查網路連線或 DNS，或使用區域網路。",
+          "timeout": "Relay 服務未及時回應。請檢查網路連線，或使用區域網路。",
+          "proxy": "Orca 無法套用你的代理伺服器設定，因此未連線到 Relay。請檢查代理伺服器設定，或使用區域網路。",
+          "serverError": "Relay 服務傳回錯誤（HTTP {{status}}）。請稍後再試，或使用區域網路。",
+          "connectionClosed": "Orca 與 Relay 服務的連線已關閉。請稍後再試，或使用區域網路。",
+          "unknown": "Orca Relay 目前未連線。請稍後再試，或使用區域網路。"
         }
       },
       "gitlab": {
@@ -24128,7 +24136,6 @@
         "uploadWslOffline": "無法附加 {{name}}：Orca 不再從 Windows 開啟它在 {{distro}} 中的專案。請先將檔案複製到 Windows 資料夾。",
         "uploadOldHost": "{{host}} 無法接收檔案。請更新該主機上的 Orca。",
         "uploadMoreNotAttached": "另有 {{count}} 個檔案未附加",
-        "uploadingLabel": "上傳中",
         "waitingForUpload": "正在等待上傳完成…",
         "pasteSaving": "正在儲存貼上的文字…",
         "mentionUnavailable": "無法傳送訊息到此聊天",
@@ -25506,7 +25513,8 @@
         "rewindStays": "已在 Slack 中的訊息會保留。",
         "switch": "將此聊天張貼到 Slack",
         "tooltipOff": "你的訊息只會留在 Orca",
-        "tooltipOn": "你的訊息與 {{bot}} 的回覆也會張貼到此 Slack 討論串"
+        "tooltipOn": "你的訊息與 {{bot}} 的回覆也會張貼到此 Slack 討論串",
+        "changeFailed": "無法變更 Slack 張貼設定。請再試一次。"
       },
       "typedBy": {
         "anotherComputer": "另一部電腦",
@@ -26092,6 +26100,18 @@
       "movedProjectChat": {
         "text": "此專案已移至 {{distro}} 主機，因此新聊天會在那裡開始。",
         "open": "在那裡開啟新聊天"
+      },
+      "move": {
+        "continuesOn": "在 {{computer}} 上繼續",
+        "connect": "連線",
+        "tryAgain": "重試",
+        "continueInCopy": "在副本中繼續",
+        "keepHere": "留在這裡",
+        "notThere": "聊天不在 {{computer}} 上。",
+        "cannotReach": "無法連線到 {{computer}}。聊天可能已經在那裡。",
+        "movingTo": "正在移動到 {{computer}}…",
+        "unpaired": "此聊天位於 {{computer}}，但它已不再配對。",
+        "deleted": "此聊天已在 {{computer}} 上刪除。"
       },
       "groupMember": {
         "sendInRoom": "請在群組聊天中傳送訊息。"
@@ -29521,6 +29541,7 @@
       "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的簽出目錄還原到原始路徑後重試。"
     },
     "archiveTrust": {
+      "changedKept": "封存指令碼未執行：orca.yaml 在你核准後已變更。工作區已保留。再次刪除即可檢閱新指令碼。",
       "deletedApproveTitle": "要核准 {{repo}} 的封存指令碼嗎？",
       "deletedApproveBody": "工作區已刪除，封存指令碼並未執行。核准後，日後移除工作區時即可執行這個指令碼。只有在信任 <repo/> 存放庫時才核准。",
       "inspectionFailed": "無法載入 orca.yaml 以供核准。",
@@ -31414,6 +31435,7 @@
       "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。",
       "mailSenderNotConfirmed": "有新郵件符合此規則，但 Orca 無法根據 Gmail 的檢查結果確認寄件者，因此已略過。",
       "chatMoveInProgress": "此聊天正在移轉中。未傳送訊息。",
+      "gitIndexLocked": "Git 的 index.lock 檔案正在阻擋此工作區，因此 Orca 略過了這次執行。請等待 Git 完成。如果此處沒有正在執行的 Git 指令，請刪除該檔案後再試。若要尋找該檔案，請在此工作區中執行：git rev-parse --git-path index.lock",
       "sessionBusy": "工作階段忙碌中",
       "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
       "newWorkspaceDidNotStart": "新工作區及其代理程式未在 {{seconds}} 秒內啟動。",
@@ -32400,7 +32422,7 @@
       "every4hWindow": "{{from}}至{{to}}，每 4 小時",
       "every2hWindow": "{{from}}至{{to}}，每 2 小時",
       "twiceDailyAt": "每天兩次，{{first}}和{{second}}",
-      "morningsAt": "每天早上{{time}}",
+      "morningsAt": "每天{{time}}",
       "weekdays": "平日，{{schedule}}",
       "tidyEveryDayAfter": "每天 {{time}} 之後",
       "tidyEveryWeekAfter": "每 7 天 {{time}} 之後"
@@ -33888,12 +33910,14 @@
         "slackRefusedReason": "Slack 拒絕設定該應用程式：{{reason}}",
         "unknownBot": "Orca Cloud 尚未識別此 bot。請過一分鐘後重試。",
         "wrongWorkspace": "此 bot 的 Slack 應用程式位於另一個工作區。請先將其從 Slack 中移除。",
+        "workspaceLimit": "這個 bot 已加入 {{count}} 個 Slack 工作區，達到上限。請先將它從其中一個工作區移除，然後再試一次。",
         "notInstalled": "請先將此 bot 新增到 Slack。",
         "signedOut": "請登入 Orca Cloud 以連線 Slack。",
         "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
         "handOffExpired": "該交接已過期或已被使用。請重試。",
         "tripExpired": "Slack 未完成連線。可能有較新的登入取代了此次流程。請重新開始。",
         "wrongAccount": "這次登入是從另一個 Orca 帳戶發起的。請在目前的 Orca 帳戶中，再次使用 Slack 登入。",
+        "appLimit": "此 Slack 工作區已達到應用程式數量上限。請在 Slack 中移除應用程式以騰出空間，或升級 Slack 方案，然後再試一次。",
         "orcaLimit": "Orca 目前無法在此 Slack 工作區加入更多 bot。你仍可只連接這一個。"
       },
       "howToAsk": "在頻道中提及 <code>@{{name}}</code>，或直接傳送私訊給它。",
@@ -35225,12 +35249,6 @@
       "composioKeyNeedsPermission": "此 Composio 金鑰缺少下列權限：{{permission}}。",
       "composioKeyMissingPermission": "此 Composio 金鑰缺少 Orca 所需的權限。",
       "itemsReadOnly": "此 Orca 的版本比上次變更你的項目時所用的版本舊。請更新 Orca 以編輯這些項目。"
-    },
-    "lookAroundEvery": {
-      "every4h": "上午 8 點到晚上 8 點，每 4 小時",
-      "every2h": "上午 8 點到晚上 8 點，每 2 小時",
-      "twiceDaily": "每天兩次，上午 8 點和下午 1 點",
-      "mornings": "每天早上 8 點"
     },
     "google": {
       "turnOn": {
@@ -37476,8 +37494,10 @@
     "finishedUnread": "代理程式已完成 · 未讀",
     "delete": "刪除討論串",
     "deleteTitle": "要刪除討論串「{{title}}」嗎？",
-    "deleteClosed": "從側邊欄移除。已儲存的工作階段和檔案會保留。",
-    "deleteOpen": "關閉窗格並停止執行中的代理程式。已儲存的工作階段和檔案會保留。",
+    "deleteClosed": "從你所有裝置的清單中移除。已儲存的工作階段和檔案會保留。",
+    "deleteClosedHere": "從側邊欄移除。已儲存的工作階段和檔案會保留。",
+    "deleteOpen": "關閉窗格、停止執行中的代理程式，並從你的所有裝置移除討論串。已儲存的工作階段和檔案會保留。",
+    "deleteOpenHere": "關閉窗格並停止執行中的代理程式。已儲存的工作階段和檔案會保留。",
     "changed": "討論串已變更，請再試一次。",
     "stopUnconfirmed": "無法確認代理程式是否已停止。請再次選擇「刪除討論串」。",
     "closeError": "無法關閉討論串。",

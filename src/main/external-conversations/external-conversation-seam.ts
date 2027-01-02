@@ -103,6 +103,10 @@ export class ExternalConversationSeam {
     this.compactions = new Compactions({ ...deps, chats: deps.unwatchedChatHost }, this.signal)
   }
 
+  flushSlackHolds(): void {
+    this.deps.flushSlackHolds?.()
+  }
+
   dispose(reason: 'connectors_disabled'): void {
     this.releaseRemovals()
     this.events?.reset()

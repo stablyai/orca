@@ -19,6 +19,7 @@ import { OrchestrationDispatchRouting } from './orchestration/orchestration-disp
 import type { RpcDispatchStreamingOptions } from './dispatch/dispatcher-stream-options'
 import { mapDispatcherError } from './responses/dispatcher-error-response'
 import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-streaming-feature-emitter'
+import { keepReadRunActedOn } from './dispatch/keep-read-run'
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller } from './callers/active-call'
@@ -220,6 +221,7 @@ export class RpcDispatcher {
     const { runtime, pinnedCallerScope: scope } = this
     const { request, params, caller } = call
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
+    await keepReadRunActedOn(context, request.method, params)
     return dispatchInAgentTab(runtime, request, params, context, (routedParams) =>
       this.invokeRouted({ ...call, params: routedParams }, context)
     )

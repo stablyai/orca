@@ -1,5 +1,6 @@
 import { createMarkdownFenceTracker } from '../../../markdown/markdown-fence-scanner'
 import { replaceInlineCodeSpans } from '../../../markdown/markdown-inline-code-spans'
+import { sliceAtGraphemeCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 
 /** Longer lines are cut: the row truncates far sooner, and the whole line is its button's name. */
 const PREVIEW_MAX_CHARS = 200
@@ -43,7 +44,7 @@ export function agentMessagePreviewLine(text: string): AgentMessagePreviewLine {
     }
     const plain = plainMarkdownLine(line)
     if (/[\p{L}\p{N}]/u.test(plain)) {
-      const cut = cutAtCodePoint(plain, PREVIEW_MAX_CHARS)
+      const cut = cutAtGrapheme(plain, PREVIEW_MAX_CHARS)
       // A bare web address is a link only in the open message, so the row must open to reach it.
       const bareAddress = /(?:https?:\/\/|www\.)\S/.test(plain)
       return { line: cut, more: cut !== whole || bareAddress }
@@ -80,12 +81,10 @@ function plainMarkdownLine(line: string): string {
     .trim()
 }
 
-/** Cuts on a code-point boundary so a clipped emoji never leaves a lone surrogate. */
-function cutAtCodePoint(text: string, maxChars: number): string {
+/** Cuts on a grapheme boundary so a clipped emoji keeps its whole cluster and no lone surrogate. */
+function cutAtGrapheme(text: string, maxChars: number): string {
   if (text.length <= maxChars) {
     return text
   }
-  const last = text.charCodeAt(maxChars - 1)
-  const end = last >= 0xd800 && last <= 0xdbff ? maxChars - 1 : maxChars
-  return `${text.slice(0, end).trimEnd()}…`
+  return `${sliceAtGraphemeCodeUnitLimit(text, maxChars).trimEnd()}…`
 }

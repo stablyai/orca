@@ -2,6 +2,7 @@ import {
   readTerminalComposerTypedText,
   type TerminalCursorContext
 } from '#shared/terminal/input/terminal-composer-draft'
+import type { TerminalBufferKind } from '#shared/terminal/predictive-echo/contracts'
 import type { TerminalColorState } from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import type {
   RuntimeHeadlessTerminal,
@@ -261,8 +262,12 @@ export class HeadlessScreensPart implements HeadlessScreens {
     return this.headlessSnapshots.readColorState(ptyId, parsedThroughSeq)
   }
 
-  readPlaceholderImageCommands(ptyId: string, imageIds: ReadonlySet<number>): string[] {
-    return this.headlessSnapshots.readPlaceholderImageCommands(ptyId, imageIds)
+  readPlaceholderImageCommands(
+    ptyId: string,
+    imageIds: ReadonlySet<number>,
+    screen: TerminalBufferKind
+  ): string[] {
+    return this.headlessSnapshots.readPlaceholderImageCommands(ptyId, imageIds, screen)
   }
 
   readCaughtUpCursor(ptyId: string, rows?: number): TerminalCursorContext | null {

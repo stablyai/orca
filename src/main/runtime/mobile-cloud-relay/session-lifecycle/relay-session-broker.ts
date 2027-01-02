@@ -9,7 +9,10 @@ import {
   type PairingRelay
 } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type * as RelayCredentials from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
-import type { RelayHostCloseReason } from '#shared/remote-runtime/relay/relay-host-close-reason'
+import {
+  RELAY_HOST_CLOSE_REASON,
+  type RelayHostCloseReason
+} from '#shared/remote-runtime/relay/relay-host-close-reason'
 import type { DeviceCredentialInstallAuthorization } from '../control-channel/relay-control-requests'
 import {
   deriveRelayHostId,
@@ -251,7 +254,9 @@ export class RelaySessionBroker {
     this.originPool.closeNow(hostCloseReason)
     this.regionRefresh?.close()
     if (publishOffline) {
-      this.options.onStatus('offline')
+      const reason =
+        hostCloseReason === RELAY_HOST_CLOSE_REASON.SIGNED_OUT ? 'signed_out' : undefined
+      this.options.onStatus('offline', undefined, undefined, reason)
     }
   }
 
@@ -367,7 +372,13 @@ export class RelaySessionBroker {
       return
     }
     const cellUrl = this.originPool.activeAssignment?.cellUrl
-    this.options.onStatus(status, relayStatusCellUrl(status, cellUrl))
+    const reason = status === 'offline' ? this.originPool.controlFailure : null
+    this.options.onStatus(
+      status,
+      relayStatusCellUrl(status, cellUrl),
+      undefined,
+      reason ?? undefined
+    )
     if (status === 'registered' && cellUrl) {
       // Cell probes must never delay the live session.
       this.options.onAssignedCellActive?.(cellUrl)

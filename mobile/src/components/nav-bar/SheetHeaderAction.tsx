@@ -2,6 +2,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { ArrowUp, Check, ChevronLeft, RotateCcw, X } from 'lucide-react-native'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useStartTick } from '../../platform/haptics/start-tick'
+import { MOVES_ON } from '../../platform/repeat-tap'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -42,6 +43,7 @@ function SymbolAction({ action }: { action: SheetTextAction }) {
   const Icon = SYMBOLS[action.symbol ?? 'check']
   return (
     <Pressable
+      {...(action.symbol === 'back' && MOVES_ON)}
       onPress={() => {
         notePress()
         action.onPress()

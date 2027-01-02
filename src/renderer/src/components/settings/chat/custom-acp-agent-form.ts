@@ -210,6 +210,13 @@ export function parseCustomAcpAgentForm(
     initial?.registry &&
     initial.command === command &&
     JSON.stringify(initial.args) === JSON.stringify(args)
+  const reg = keepRegistry ? initial?.registry : undefined
+  const registry = reg && {
+    id: reg.id,
+    version: reg.version,
+    distribution: reg.distribution,
+    ...(reg.icon !== undefined ? { icon: reg.icon } : {})
+  }
   const preserveEmbeddedIcon =
     !iconUrlInput &&
     initial?.iconUrl &&
@@ -228,7 +235,7 @@ export function parseCustomAcpAgentForm(
     ...(loginCommand.length > 0 ? { loginCommand } : {}),
     ...(effectiveIconUrl ? { iconUrl: effectiveIconUrl } : {}),
     ...(effectiveIconUrl && effectiveIconMonochrome ? { iconMonochrome: true } : {}),
-    ...(keepRegistry ? { registry: initial.registry } : {})
+    ...(registry ? { registry } : {})
   })
   if (!parsed.success) {
     return {

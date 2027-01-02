@@ -8,17 +8,17 @@ import {
   getHiddenRendererPtyDeliveryDebug,
   getHiddenRendererPtyIds,
   isHiddenRendererPty
-} from './pty-hidden-delivery-gate'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
 import {
   lastPowerResumeAtMs,
   lastPowerSuspendAtMs,
   mainDeliveryBreadcrumbs,
   type PtyRendererDeliveryDebugSnapshot
-} from './debug'
-import { activeRendererPtys, visibleRendererPtys } from './visibility-state'
-import { DELIVERY_DIAGNOSTICS_MAX_PTYS } from './constants'
+} from '../../../pty/delivery/debug'
+import { activeRendererPtys, visibleRendererPtys } from '../../../pty/delivery/visibility-state'
+import { DELIVERY_DIAGNOSTICS_MAX_PTYS } from '../../../pty/delivery/constants'
 import type { PtyIpcSession } from '../session'
-import { pendingPtyDataLength } from './pending-pty-chunks'
+import { pendingPtyDataLength } from '../../../pty/delivery/pending-pty-chunks'
 
 export function buildMainDeliveryDiagnostics(session: PtyIpcSession): PtyMainDeliveryDiagnostics {
   const now = Date.now()

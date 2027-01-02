@@ -1936,6 +1936,29 @@
       "wordsOnly": "回答はテキストのみです。チャットにファイルを送るには、このバーを閉じてください。",
       "noLongerOpen": "回答はもう必要ありません。このバーを閉じてチャットに戻ってください。",
       "openInItems": "「アイテム」で開く"
+    },
+    "install": {
+      "title": "チャットを始めるには {{agent}} をインストールしてください",
+      "continueTitle": "続けるには {{agent}} をインストールしてください",
+      "install": "{{agent}} をインストール",
+      "installShort": "インストール",
+      "tryAgain": "再試行",
+      "failedTitle": "{{agent}} をインストールできませんでした",
+      "installing": "{{agent}} をインストール中",
+      "checkCommand": "設定 › Agent の「コマンド」を確認してください",
+      "orCheckCommand": "または、設定 › Agent の「コマンド」を確認してください",
+      "website": "{{agent}} のウェブサイトを開きます。",
+      "pairedTerminal": "このチャットを実行しているコンピューターのターミナルでインストールします。",
+      "terminalShort": "ターミナルでインストールします",
+      "downloading": "{{agent}} をダウンロード中",
+      "unpacking": "{{agent}} を展開中",
+      "checking": "ダウンロードを確認中",
+      "progressOf": "{{total}} MB 中 {{done}} MB",
+      "failed": "インストールに失敗しました。もう一度お試しください。",
+      "unavailable": "{{agent}} はこのホストでは利用できません。",
+      "download": "{{size}} MB の一度きりのダウンロードです。このチャットを実行するコンピューター上の {{agent}} チャットで共有されます。",
+      "downloadNoSize": "一度きりのダウンロードです。このチャットを実行するコンピューター上の {{agent}} チャットで共有されます。",
+      "downloadShort": "{{size}} MB をダウンロード"
     }
   },
   "common": {
@@ -1945,6 +1968,7 @@
       "title": "読み込めません",
       "generic": "問題が発生しました。再試行してください。",
       "unreachable": "コンピュータに接続できませんでした。もう一度お試しください。",
+      "stillLoading": "コンピューターの Orca はまだ読み込み中です。少ししてからもう一度お試しください。",
       "denied": "コンピュータが Orca にこの操作を許可していません。",
       "exists": "同じ名前の項目がすでにあります。",
       "missing": "これはコンピュータにもうありません。",
@@ -2141,7 +2165,7 @@
       "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "未送信のメモ {{count}} 件",
       "unsentNotes_other": "未送信のメモ {{count}} 件",
-      "mergeRequest": "マージリクエスト"
+      "mergeRequest": "MR"
     },
     "diffReviewFileSummary": {
       "changed": "変更あり",
@@ -2199,7 +2223,7 @@
       "serverTooLarge": "{{name}}: ワークスペースが多すぎて一覧表示できません"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "ホストの互換性を確認中"
+      "checkingCompatibility": "コンピューターを確認中"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "通知を閉じる"
@@ -2279,8 +2303,8 @@
       "notPermitted": "GitHub アカウントが接続されていないため、アクセスできません。",
       "retryLoading": "PR の読み込みを再試行",
       "notPermittedGitLab": "権限がありません — GitLab アカウントが接続されていません。",
-      "loadingMr": "マージリクエストを読み込み中…",
-      "retryLoadingMr": "マージリクエストの読み込みを再試行"
+      "loadingMr": "MR を読み込み中…",
+      "retryLoadingMr": "MR の読み込みを再試行"
     },
     "protocolBlockScreen": {
       "backToHosts": "ホストに戻る",
@@ -2601,6 +2625,7 @@
         "reasonEmpty": "投稿する内容がありませんでした。",
         "reasonTooLong": "メッセージが長すぎて Slack に投稿できません。",
         "reasonFile": "ファイルが大きすぎて Slack に投稿できません。",
+        "changeFailed": "Slack への投稿設定を変更できませんでした。もう一度お試しください。",
         "switch": "このチャットを Slack に投稿",
         "delete": "Slack から削除",
         "channel": "{{channel}} のスレッドにも投稿します",
@@ -3189,10 +3214,10 @@
     "filePreviewResponse": {
       "binaryUnavailable": "バイナリファイルはプレビューできません",
       "bytes": "{{size}} B",
-      "fileChanged": "デスクトップでファイルが変更されました。プレビューを再読み込みしてから保存してください。",
+      "fileChanged": "コンピューターでファイルが変更されました。プレビューを再読み込みしてから保存してください。",
       "fileNotFound": "ファイルが見つかりません",
       "fileTooLarge": "ファイルが大きすぎるため、モバイルではプレビューできません",
-      "filesystemUnreachable": "デスクトップのファイルシステムにアクセスできませんでした",
+      "filesystemUnreachable": "コンピューターのファイルにアクセスできませんでした",
       "kilobytes": "{{size}} KB",
       "loadFailed": "プレビューを読み込めませんでした",
       "megabytes": "{{size}} MB",
@@ -3257,7 +3282,8 @@
       "attachmentNeedsUpdate": "チャットの添付ファイルを別のアプリで開くには Orca Mobile を更新してください。"
     },
     "unsavedEditsOffer": {
-      "changedSince": "{{time}} の編集以降、デスクトップで変更されました",
+      "changedSince": "{{time}} の編集以降、コンピューターで変更されました",
+      "closedSince": "コンピューターではもう開かれていません。{{time}} の編集はここにしかありません",
       "copyMyEdits": "自分の編集をコピー",
       "discard": "破棄",
       "restore": "復元",
@@ -3401,7 +3427,9 @@
       "searchNeedsYou": "確認が必要を検索"
     },
     "computers": {
-      "pairComputer": "コンピュータをペアリング"
+      "pairComputer": "コンピュータをペアリング",
+      "updateLabel": "{{state}}、{{computer}} の Orca",
+      "updateAllNote": "各コンピューターは再起動中、一時的に接続できなくなります。チャットやターミナルが停止する場合は、先に確認します。"
     },
     "hostCard": {
       "activeCount": "{{count}} 件アクティブ",
@@ -3520,9 +3548,7 @@
       "orca": "Orca",
       "updatingTo": "{{version}} に更新中…",
       "hide": "非表示",
-      "version": "バージョン",
       "updateOrca": "Orca を更新",
-      "restarting": "{{host}} の Orca を再起動中…",
       "notBack": "{{host}} がまだオンラインに戻っていません",
       "mayStillInstall": "まだインストール中の可能性があります。",
       "checkAgain": "再確認",
@@ -3530,7 +3556,6 @@
       "restartOrca": "Orca を再起動",
       "downloading": "ダウンロード中",
       "percent": "{{percent}}%",
-      "download": "ダウンロード",
       "failedGeneric": "更新が完了する前に停止しました。",
       "failedManual": "このコンピュータは手動で更新する必要があります。",
       "failedPolicy": "この更新は更新ポリシーで許可されていません。",
@@ -3542,7 +3567,6 @@
       "failedTimeout": "更新について、コンピュータからの応答がなくなりました。",
       "failedOffline": "コンピュータとの接続が切れました。",
       "impactUnknown": "実行中の項目を確認できませんでした。Orca が直接実行している Agent とターミナルは停止します。",
-      "willRestart": "再起動の対象",
       "moreRestart": "ほか {{number}} 件",
       "sshTerminal": "SSH ターミナル",
       "chat": "チャット",
@@ -3578,7 +3602,19 @@
         "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}",
         "updateServerUnreachable": "更新サーバーに接続できませんでした。数分後にもう一度お試しください。",
         "releaseNotReady": "このデバイス向けの新しいリリースはまだ利用できません。後でもう一度確認してください。"
-      }
+      },
+      "waitingNote": "何も実行されていない状態になると Orca が再起動します。アプリを開いたままにしてください。",
+      "restartingNote": "{{host}} は一時的に接続できなくなります。",
+      "hideNote": "これを隠して作業を続けられます。開いているターミナルは動き続けます。",
+      "restartWhenQuiet": "何も実行されていないときに再起動",
+      "restartNow": "今すぐ再起動",
+      "downloaded": "ダウンロード済み",
+      "downloadingVersion": "{{version}} をダウンロード中",
+      "waitingStep": "実行中のものがなくなるのを待っています",
+      "restartingStep": "Orca を再起動中",
+      "restartStops": "今すぐ再起動すると停止するもの",
+      "waitingToRestart": "再起動待ち",
+      "readyToRestart": "再起動"
     },
     "updateNotice": {
       "toast": "{{host}} の Orca を更新する必要があります",
@@ -3764,7 +3800,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "アーカイブスクリプトの信頼設定に失敗しました。",
       "keptUnconfirmed": "Git で確認できなかったため、Orca はワークスペースを保持しました。",
-      "keptListed": "Git にこのパスのチェックアウトが登録されているため、Orca はワークスペースを保持しました。"
+      "keptListed": "Git にこのパスのチェックアウトが登録されているため、Orca はワークスペースを保持しました。",
+      "archiveScriptChanged": "アーカイブスクリプトは実行されませんでした。承認後に orca.yaml が変更されました。ワークスペースは保持されています。新しいスクリプトを確認するには、もう一度削除してください。"
     }
   },
   "navigation": {
@@ -3984,10 +4021,10 @@
       "reopenConfirmMessage": "#{{number}} を再オープンします。",
       "reopenConfirmTitle": "PR を再オープンしますか？",
       "unlinkButton": "リンクを解除",
-      "mergeMrConfirmTitle": "マージリクエストをマージしますか？",
-      "closeMrConfirmTitle": "マージリクエストを閉じますか？",
+      "mergeMrConfirmTitle": "MR をマージしますか？",
+      "closeMrConfirmTitle": "MR を閉じますか？",
       "closeMrConfirmMessage": "!{{number}} はマージせずに閉じられます。",
-      "reopenMrConfirmTitle": "マージリクエストを再オープンしますか？",
+      "reopenMrConfirmTitle": "MR を再オープンしますか？",
       "reopenMrConfirmMessage": "!{{number}} が再オープンされます。"
     },
     "prActionsState": {
@@ -4090,10 +4127,10 @@
       "edit": "編集",
       "showLess": "表示を減らす",
       "showMore": "さらに表示",
-      "moreActionsMr": "その他のマージリクエスト操作",
-      "unlinkMrConfirmTitle": "マージリクエストのリンクを解除しますか？",
+      "moreActionsMr": "その他の MR 操作",
+      "unlinkMrConfirmTitle": "MR のリンクを解除しますか？",
       "unlinkMrConfirmMessage": "!{{number}} は GitLab 上でオープンのまま残り、このワークスペースでの追跡のみ停止します。",
-      "createMergeRequest": "マージリクエストを作成"
+      "createMergeRequest": "MR を作成"
     },
     "menu": {
       "refresh": "更新",
@@ -4106,8 +4143,8 @@
       "unlink": "ワークスペースからリンクを解除",
       "close": "PR を閉じる",
       "openOnGitLab": "GitLab で開く",
-      "closeMr": "マージリクエストを閉じる",
-      "reopenMr": "マージリクエストを再オープン"
+      "closeMr": "MR を閉じる",
+      "reopenMr": "MR を再オープン"
     },
     "mergeSheet": {
       "squashDetail": "{{base}} に 1 つのコミットとしてマージ",
@@ -4200,7 +4237,7 @@
       "commitsReady_one": "{{branch}} の {{count}} 件のコミットを {{base}} に取り込む準備ができています。",
       "commitsReady_other": "{{branch}} の {{count}} 件のコミットを {{base}} に取り込む準備ができています。",
       "title": "PR はまだありません",
-      "titleMr": "マージリクエストはまだありません"
+      "titleMr": "MR はまだありません"
     },
     "gates": {
       "checksUnavailable": "チェックは利用できません",
@@ -4256,7 +4293,7 @@
       "branchNotLinkedMr": "{{branch}} はオープンな MR にリンクされていません。",
       "currentBranchNotLinkedMr": "現在のブランチはオープンな MR にリンクされていません。",
       "linkedMrUnavailable": "リンクされた MR !{{number}} を利用できません",
-      "linkExistingMergeRequest": "マージリクエストをリンク"
+      "linkExistingMergeRequest": "MR をリンク"
     },
     "prViewPanel": {
       "branchUnavailable": "現在のブランチを取得できません。",
@@ -4281,19 +4318,19 @@
       "loadFailed": "レビュアーを読み込めませんでした。「更新」をタップして再試行してください。"
     },
     "gitlabMergeState": {
-      "mergedHint": "このマージリクエストはすでにマージされています",
-      "closedHint": "このマージリクエストはクローズされています",
-      "draftHint": "このマージリクエストはまだ下書きです",
+      "mergedHint": "この MR はすでにマージされています",
+      "closedHint": "この MR はクローズされています",
+      "draftHint": "この MR はまだ下書きです",
       "conflictsHint": "GitLab がマージの競合を報告しています",
       "approvalRequiredHint": "この MR をマージするには GitLab での承認が必要です",
-      "changesRequestedHint": "レビュアーがこのマージリクエストに変更をリクエストしました",
+      "changesRequestedHint": "レビュアーがこの MR に変更をリクエストしました",
       "unresolvedThreadsLabel": "未解決のスレッド",
       "unresolvedThreadsHint": "マージする前に、GitLab で未解決のディスカッションを解決する必要があります",
       "checksMustPassLabel": "チェックの合格が必須",
       "checksMustPassHint": "この MR をマージするにはパイプラインの成功が必要です",
       "checksRunningHint": "パイプラインがまだ実行中です",
-      "checkingHint": "GitLab はまだこのマージリクエストの状態を計算中です",
-      "blockedHint": "GitLab がこのマージリクエストのブロックを報告しています",
+      "checkingHint": "GitLab はまだこの MR の状態を計算中です",
+      "blockedHint": "GitLab がこの MR のブロックを報告しています",
       "unreportedHint": "GitLab から最終的なマージ状態がまだ報告されていません",
       "mergeableChecksFailedHint": "GitLab によると、この MR はマージ可能ですが、一部のパイプラインジョブが失敗しています",
       "mergeableChecksPendingHint": "GitLab によると、この MR はマージ可能ですが、パイプラインがまだ保留中です",
@@ -4302,17 +4339,17 @@
     },
     "gitlabActions": {
       "reviewerIdMissing": "GitLab レビュアーのユーザー ID を解決できませんでした。",
-      "autoMergeUnsupported": "GitLab のマージリクエストでは自動マージを利用できません。",
-      "markDraftUnsupported": "GitLab のマージリクエストでは下書きへの変更に対応していません。",
+      "autoMergeUnsupported": "GitLab の MR では自動マージを利用できません。",
+      "markDraftUnsupported": "GitLab の MR では下書きへの変更に対応していません。",
       "noRetryableJobs": "再試行可能な失敗した GitLab ジョブが見つかりません。",
-      "commentActionUnsupported": "このコメント操作は GitLab のマージリクエストではサポートされていません。"
+      "commentActionUnsupported": "このコメント操作は GitLab の MR ではサポートされていません。"
     },
     "linkMrForm": {
-      "title": "既存のマージリクエストをリンク",
+      "title": "既存の MR をリンク",
       "referencePlaceholder": "!123 または https://gitlab.com/group/project/-/merge_requests/123",
       "referenceLabel": "MR 番号または GitLab URL",
       "linkNumber": "!{{number}} をリンク",
-      "linkButton": "マージリクエストをリンク"
+      "linkButton": "MR をリンク"
     }
   },
   "session": {
@@ -4671,7 +4708,6 @@
       "checks": "チェック"
     },
     "markdownReader": {
-      "changedOnDesktop": "デスクトップで変更済み",
       "copyLoaded": "読み込んだ部分をコピー",
       "loading": "ドキュメントを読み込み中…",
       "discard": "破棄",
@@ -4721,8 +4757,8 @@
     },
     "prActionsEngine": {
       "mergeFailed": "PR のマージに失敗しました。",
-      "refreshFailed": "プルリクエストを更新できませんでした。",
-      "refreshFailedMr": "マージリクエストを更新できませんでした。"
+      "refreshFailed": "PR を更新できませんでした。",
+      "refreshFailedMr": "MR を更新できませんでした。"
     },
     "prAiTriageLaunch": {
       "agentStarted": "Agent を起動しました。",
@@ -4825,9 +4861,9 @@
       "cli": "CLI",
       "cliOnly": "CLI のみ",
       "chatOnly": "チャットのみ",
-      "saveChangesTo": "{{name}} の変更を保存しますか？",
-      "saveChangesToNotes": "{{count}} 件のノートの変更を保存しますか？",
-      "editsOnPhone": "編集内容はこのスマートフォンにしかありません。",
+      "saveChanges": "変更を保存しますか？",
+      "editsToNoteOnPhone": "{{name}} の編集内容はこのスマートフォンにしかありません。",
+      "editsToNotesOnPhone": "{{count}} 件のノートの編集内容はこのスマートフォンにしかありません。",
       "saveAll": "すべて保存",
       "dontSave": "保存しない",
       "copyNotes": "メモをコピー",
@@ -4835,7 +4871,7 @@
       "copyPath": "パスのコピー",
       "discard": "破棄",
       "discardChanges": "変更を破棄する",
-      "discardMessage": "スマートフォンの下書きをデスクトップの最新ファイルで置き換えますか？",
+      "discardMessage": "スマートフォンの下書きをコンピューターの最新ファイルで置き換えますか？",
       "markdownNote": "Markdown ノート",
       "newTab": "新規タブ",
       "notesCopied": "メモをコピーしました。",
@@ -5208,13 +5244,13 @@
     },
     "presentation": {
       "loadingTabs": "タブを読み込み中",
-      "tapToRetry": "{{status}} — タップして再試行"
+      "tapToRetry": "{{status}} · 再試行"
     },
     "documentReaders": {
       "markdownFailed": "Markdown を読み込めませんでした",
       "diffFailed": "差分のプレビューを読み込めませんでした",
       "fileFailed": "ファイルのプレビューを読み込めませんでした",
-      "outsideWorkspace": "このファイルはワークスペースの外にあります。表示するにはデスクトップで開いてください。"
+      "outsideWorkspace": "このファイルはワークスペースの外にあります。表示するにはコンピューターで開いてください。"
     },
     "linkActionSheet": {
       "openInOrca": "Orca ブラウザで開く",
@@ -5301,6 +5337,7 @@
       "failed": "チャットで続行できませんでした。{{detail}}",
       "failedAfterClose": "チャットで続行できませんでした。{{detail}} 会話は Agent 履歴にあります。",
       "otherJob": "このターミナルで {{process}} が実行中です。終了してからチャットで続行してください。",
+      "unsent": "ここに未送信のメッセージがあります。送信または消去してからチャットで続行してください。",
       "terminalChanged": "Orca が確認している間にこのターミナルが変わりました。再試行してください。",
       "tryAgain": "再試行してください。",
       "unavailable": "このコンピューターでは {{agent}} のチャットを利用できません。",
@@ -5859,7 +5896,7 @@
     "hubTab": {
       "changes": "変更点",
       "pullRequest": "PR",
-      "mergeRequest": "マージリクエスト"
+      "mergeRequest": "MR"
     },
     "loaders": {
       "loadFailed": "ソース管理を読み込めませんでした。",
@@ -6286,9 +6323,9 @@
       "confirmGitHubMerge": "PR #{{number}} をマージしますか？",
       "confirmGitHubSquash": "PR #{{number}} をスカッシュしてマージしますか？",
       "confirmGitHubRebase": "PR #{{number}} をリベースしてマージしますか？",
-      "confirmGitLabMerge": "マージリクエスト #{{number}} をマージしますか？",
-      "confirmGitLabSquash": "マージリクエスト #{{number}} をスカッシュしてマージしますか？",
-      "confirmGitLabRebase": "マージリクエスト #{{number}} をリベースしてマージしますか？"
+      "confirmGitLabMerge": "MR #{{number}} をマージしますか？",
+      "confirmGitLabSquash": "MR #{{number}} をスカッシュしてマージしますか？",
+      "confirmGitLabRebase": "MR #{{number}} をリベースしてマージしますか？"
     },
     "itemActions": {
       "changeStatus": "ステータスを変更",
@@ -6682,6 +6719,8 @@
       "loadGitLabTasksFailed": "GitLab タスクの読み込みに失敗しました",
       "loadGitHubTasksFailed": "GitHub タスクの読み込みに失敗しました",
       "loadLinearContextFailed": "Linear コンテキストの読み込みに失敗しました",
+      "linearCredentialLocked": "保存された Linear の認証情報を復号できませんでした。キーチェーンへのアクセスを許可するか、Linear を再接続してください。",
+      "loadLinearIssuesFailed": "Linear の Issue を読み込めませんでした。もう一度お試しください。",
       "loadMoreGitHubTasksFailed": "GitHub タスクの追加読み込みに失敗しました",
       "loadTasksFailed": "タスクの読み込みに失敗しました",
       "updateIssueSourceFailed": "Issue ソースの更新に失敗しました",
@@ -6799,7 +6838,7 @@
       "megabytes": "{{received}} / {{total}} MB"
     },
     "shellStateScreen": {
-      "checkingHost": "ホストを確認中",
+      "checkingHost": "コンピューターを確認中",
       "connectToDownload": "このホストに接続して、最新のアプリをダウンロードしてください。",
       "documentLoadFailed": "ダウンロードしたアプリを開けませんでした。",
       "downloadFailed": "このホストから最新のアプリをダウンロードできませんでした。",
@@ -7094,7 +7133,8 @@
       "scheduledElsewhere": "ここに保存されていますが、リモートのランタイムで実行するようにスケジュールされています。",
       "targetMissing": "SSHホストはもう登録されていません。",
       "targetReplaced": "SSHホストが削除されて再追加されたため、このオートメーションを再度引き継ぐ必要があります。",
-      "workspaceHostAmbiguous": "ワークスペースが複数のホストにまたがっているため、所有者を一つに特定できません。"
+      "workspaceHostAmbiguous": "ワークスペースが複数のホストにまたがっているため、所有者を一つに特定できません。",
+      "workspaceOnPairedServer": "ワークスペースがペアリング済みサーバーのものであるため、ここでは実行できません。"
     },
     "runFailures": {
       "precheckExitLine": "終了コード {{exitCode}} · {{line}}",
@@ -7138,6 +7178,7 @@
       "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Orca はこの実行をスキップしました。",
       "mailSenderNotConfirmed": "新着メールがこのルールに一致しましたが、Orca は Gmail の確認結果から送信者を確認できなかったため、スキップしました。",
       "chatMoveInProgress": "このチャットは移動中です。メッセージは送信されませんでした。",
+      "gitIndexLocked": "Git の index.lock ファイルがこのワークスペースをブロックしているため、Orca はこの実行をスキップしました。Git の処理が終わるまでお待ちください。ここで Git コマンドが実行されていない場合は、このファイルを削除して、もう一度お試しください。ファイルの場所は、このワークスペースで次のコマンドを実行すると確認できます: git rev-parse --git-path index.lock",
       "sessionBusy": "セッションが使用中",
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
@@ -7523,7 +7564,6 @@
       "unread": "未読",
       "hideWorkers": "{{workers}} を非表示",
       "showWorkers": "{{workers}} を表示",
-      "noComputerTitle": "接続中のコンピュータはありません",
       "showMore": "さらに {{shown}} 件を表示",
       "remaining": "残り {{left}} 件",
       "showMoreWorkspaces_one": "さらに {{count}} 件のワークスペースを表示",
@@ -7638,8 +7678,8 @@
       "failed": "スレッドを更新できませんでした。",
       "undo": "元に戻す",
       "back": "リストに戻しました",
-      "deleteClosed": "リストからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
-      "deleteOpen": "タブを閉じ、実行中の Agent を停止し、リストからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
+      "deleteClosed": "すべてのデバイスのリストからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
+      "deleteOpen": "タブを閉じ、実行中の Agent を停止し、すべてのデバイスのリストからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
       "pickTime": "時刻を選択",
       "snoozeTime": "時刻",
       "pickLater": "現在より後の時刻を選択",
@@ -9484,7 +9524,7 @@
         "supabase": "データベースを照会してプロジェクトを管理する",
         "neon": "SQL を実行して Postgres のブランチを管理する",
         "netlify": "サイトをデプロイしてビルドを確認する",
-        "gitlab": "Issue とマージリクエストを読んで更新する",
+        "gitlab": "Issue と MR を読んで更新する",
         "context7": "コードライブラリの最新ドキュメントと例",
         "atlassian": "Jira の課題と Confluence のページ",
         "notion": "ページを検索、閲覧、編集する",
@@ -9860,8 +9900,10 @@
         "slackRefusedReason": "Slack がアプリのセットアップを拒否しました: {{reason}}",
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
+        "workspaceLimit": "このボットは、すでに上限である {{count}} 件の Slack ワークスペースに追加されています。いずれかのワークスペースから削除して、もう一度お試しください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
+        "appLimit": "この Slack ワークスペースはアプリ数の上限に達しています。Slack でアプリを削除して空きを作るか、Slack のプランをアップグレードしてから、もう一度お試しください。",
         "orcaLimit": "現在、Orca はこの Slack ワークスペースにこれ以上ボットを追加できません。このボットだけを接続することはできます。"
       },
       "setup": {
@@ -10735,7 +10777,6 @@
       "caughtUp": "新しいアクティビティはありません",
       "pairComputer": "コンピュータをペアリングすると、そのアクティビティがここに表示されます。",
       "loading": "アクティビティを読み込み中…",
-      "noComputerBody": "コンピュータが接続されると、ここにアクティビティが表示されます。",
       "noUnread": "未読のアクティビティはありません",
       "body": "対応が必要な Agent、完了したターン、bot からの依頼がここに表示されます。"
     },
@@ -10782,7 +10823,6 @@
     "emptyTitle": "スレッドはまだありません",
     "pairComputer": "コンピュータをペアリングすると、そのスレッドがここに表示されます。",
     "loading": "スレッドを読み込み中…",
-    "noComputerBody": "コンピュータが接続されると、スレッドがここに表示されます。",
     "emptyBody": "Agent を開始すると、そのスレッドがここに表示されます。",
     "segments": {
       "workspaces": "ワークスペース"
@@ -10795,7 +10835,6 @@
     "emptyTitle": "ワークスペースがありません",
     "pairComputer": "コンピュータをペアリングすると、そのワークスペースがここに表示されます。",
     "loading": "ワークスペースを読み込み中…",
-    "noComputerBody": "コンピュータが接続されると、ワークスペースがここに表示されます。",
     "filteredTitle": "このフィルターに一致するワークスペースはありません",
     "clearFilters": "フィルターをクリア",
     "emptyBody": "ワークスペースを作成すると、ここに表示されます。",
@@ -10804,7 +10843,7 @@
       "children_one": "子ワークスペース {{count}} 件",
       "children_other": "子ワークスペース {{count}} 件",
       "more": "ほか {{count}} 件",
-      "pullRequest": "プルリクエスト {{state}}",
+      "pullRequest": "PR {{state}}",
       "showFewer": "表示を減らす"
     }
   },

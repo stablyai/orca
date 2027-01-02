@@ -57,6 +57,7 @@ export function structuredAgentSessionRideAlong(
 ): StructuredAgentSessionRideAlong {
   // Every message that starts a turn names it, attachments or not; the plan rides only on some.
   const readPlan = (scope: AgentJournalTurnScope, personal: boolean) => {
+    const turn = [held, submission.clientMessageId, context ?? undefined] as const
     if (scope.kind === 'thread') {
       ctx.turnContext?.handedOver?.(ctx.sessionId, body)
     }
@@ -65,13 +66,12 @@ export function structuredAgentSessionRideAlong(
     }
     carried = sendCarriesRideAlong(scope, personal, body)
     if (carried) {
-      return ctx.turnContext.plan(ctx.sessionId, body, held, submission.clientMessageId)
+      return ctx.turnContext.plan(ctx.sessionId, body, ...turn)
     }
     // A command must open the prompt; the update waits for the next turn it can go ahead of.
     return isPromptCommand(body)
       ? Promise.resolve(null)
-      : (ctx.turnContext.launchUpdate?.(ctx.sessionId, body, held, submission.clientMessageId) ??
-          Promise.resolve(null))
+      : (ctx.turnContext.launchUpdate?.(ctx.sessionId, body, ...turn) ?? Promise.resolve(null))
   }
   // Whether the whole ride-along goes with this send; otherwise only the host's context update
   // (`launchUpdate`), kept apart from the message's own blocks.
@@ -185,17 +185,11 @@ export function structuredAgentSessionRideAlong(
         words: AgentJournalMessageItem,
         text = plan?.text
       ): AgentJournalMessageItem => {
-        if (!carried && text) {
-          // One context block ahead of the words: merging them would glue it on with a single `\n`.
-          return {
-            ...words,
-            blocks: [{ type: 'text', text: [...ahead, text].join('\n\n') }, ...words.blocks]
-          }
-        }
-        return prepend(
-          withRideAlong(words, [...(text ? [text] : []), ...automationResultsRideAlong(results)]),
-          ahead
-        )
+        const parts = [...ahead, ...(text ? [text] : []), ...automationResultsRideAlong(results)]
+        return !carried && text
+          ? // One context block ahead of the words: merging them would glue it on with a single `\n`.
+            { ...words, blocks: [{ type: 'text', text: parts.join('\n\n') }, ...words.blocks] }
+          : prepend(words, parts)
       }
       // A plan may only vouch for what the launch gave, with nothing to say.
       const message = compose(sent)
@@ -212,6 +206,7 @@ export function structuredAgentSessionRideAlong(
           ? {
               standing: {
                 text: standing.text,
+                rules: standing.rules,
                 blocks: compose(line?.words ?? sent, standing.rest).blocks
               }
             }

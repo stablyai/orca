@@ -71,7 +71,7 @@ export type HeadlessScreensDeps = {
   >
   views: Late<TerminalViews, 'shouldForwardTerminalQueryReply'>
   input: Late<TerminalInput, 'waitBlockedChecks'>
-  tabs: Late<SessionTabLists, 'touchMobileSessionSnapshotsForPty'>
+  tabs: Late<SessionTabLists, 'mobileSessionTabsByWorktree' | 'touchMobileSessionSnapshotsForPty'>
   workers: Late<AgentWorkers, 'settleLostAgentSession'>
   recovery: Late<WorkerRecovery, 'legacyWorkerRecovery'>
   ingestion: Late<PtyOutputIngestion, 'seededTitles'>
