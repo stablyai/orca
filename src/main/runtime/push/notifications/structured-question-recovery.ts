@@ -123,6 +123,52 @@ export class StructuredQuestionRecovery {
       }
     })
   }
+  /** The live questions to ask about; reads of sessions without any are ended. */
+  private takeSessions(
+    retries: Set<string> | undefined
+  ): Map<string, DeliveredNotificationRecord[]> {
+    const sessions =
+      this.store()?.liveQuestionDeliveriesBySession(retries) ??
+      new Map<string, DeliveredNotificationRecord[]>()
+    for (const [id, read] of this.reads) {
+      if (!sessions.has(id)) {
+        read.abort.abort()
+        this.reads.delete(id)
+      }
+    }
+    return sessions
+  }
+  /** A read that outlived an earlier pass is joined, not asked again. */
+  private readQuestion(id: string, reader: StructuredQuestionReader): QuestionRead {
+    const running = this.reads.get(id)
+    if (running) {
+      return running
+    }
+    const abort = new AbortController()
+    const promise = reader(id, AbortSignal.any([this.abort.signal, abort.signal]))
+    void promise.catch(() => {})
+    const read = { promise, abort }
+    this.reads.set(id, read)
+    return read
+  }
+  /** False once another reader, or a newer answer for this session, took over. */
+  private isCurrent(reader: StructuredQuestionReader, id: string, read?: QuestionRead): boolean {
+    return this.reader === reader && this.reads.get(id) === read
+  }
+  private publishIfLive(entry: DeliveredNotificationRecord, state: QuestionState | null): void {
+    const publication = this.publications.get(entry.notificationId)
+    if (
+      publication &&
+      state &&
+      this.store()?.isSaved &&
+      this.store()?.hasLiveDelivery(entry.notificationId, entry)
+    ) {
+      publication.retry(state.scope)
+      if (this.publications.get(entry.notificationId) === publication) {
+        this.publications.delete(entry.notificationId)
+      }
+    }
+  }
   private async run(): Promise<void> {
     while (this.dirty && this.reader) {
       this.dirty = false
@@ -130,15 +176,7 @@ export class StructuredQuestionRecovery {
       const signal = AbortSignal.any([this.abort.signal, AbortSignal.timeout(2_000)])
       const retries = this.retries
       this.retries = new Set<string>()
-      const sessions =
-        this.store()?.liveQuestionDeliveriesBySession(retries) ??
-        new Map<string, DeliveredNotificationRecord[]>()
-      for (const [id, read] of this.reads) {
-        if (!sessions.has(id)) {
-          read.abort.abort()
-          this.reads.delete(id)
-        }
-      }
+      const sessions = this.takeSessions(retries)
       let processed = 0
       let observed = 0
       let timedOut: string | undefined
@@ -154,15 +192,9 @@ export class StructuredQuestionRecovery {
           this.retries?.add(id)
           continue
         }
-        let read = this.reads.get(id)
+        let read: QuestionRead | undefined
         try {
-          if (!read) {
-            const abort = new AbortController()
-            const promise = reader(id, AbortSignal.any([this.abort.signal, abort.signal]))
-            void promise.catch(() => {})
-            read = { promise, abort }
-            this.reads.set(id, read)
-          }
+          read = this.readQuestion(id, reader)
           const state = await waitForPromiseWithSignal(
             read.promise,
             AbortSignal.any([signal, read.abort.signal])
@@ -170,7 +202,7 @@ export class StructuredQuestionRecovery {
           if (++observed % 16 === 0) {
             await setImmediate(undefined, { signal })
           }
-          if (this.reader !== reader || this.reads.get(id) !== read) {
+          if (!this.isCurrent(reader, id, read)) {
             continue
           }
           if (state === undefined) {
@@ -184,24 +216,13 @@ export class StructuredQuestionRecovery {
             reconcileQuestion(entries, id, state.questionId, (entry) => settled.add(entry))
           }
           for (const entry of entries) {
-            if (this.reader !== reader || this.reads.get(id) !== read) {
+            if (!this.isCurrent(reader, id, read)) {
               break
             }
             if (settled.has(entry)) {
               this.retireIfLive(entry)
             }
-            const publication = this.publications.get(entry.notificationId)
-            if (
-              publication &&
-              state &&
-              this.store()?.isSaved &&
-              this.store()?.hasLiveDelivery(entry.notificationId, entry)
-            ) {
-              publication.retry(state.scope)
-              if (this.publications.get(entry.notificationId) === publication) {
-                this.publications.delete(entry.notificationId)
-              }
-            }
+            this.publishIfLive(entry, state)
             if (++processed % 16 === 0) {
               await setImmediate(undefined, { signal })
             }
@@ -210,7 +231,7 @@ export class StructuredQuestionRecovery {
             this.reads.delete(id)
           }
         } catch (error) {
-          if (this.reader === reader && this.reads.get(id) === read) {
+          if (this.isCurrent(reader, id, read)) {
             this.retries?.add(id)
             if (signal.aborted) {
               timedOut = id
