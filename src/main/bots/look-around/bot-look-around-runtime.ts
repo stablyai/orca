@@ -1,4 +1,5 @@
 // The runtime's one Look around runner, shared by the scheduler tick, Look now and a bot's onboarding.
+import { outsideActiveRpcCall } from '../../runtime/rpc/callers/active-call'
 import { onSavedAccountSelected } from '../../providers/accounts/selected-saved-account'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AutomationService } from '../../automations/automation-service'
@@ -67,7 +68,9 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
     },
     watchTurns: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
     turnOff: async (bot) => {
-      await runtime.parts.bots.records.update(bot.id, { lookAround: { on: false } })
+      await outsideActiveRpcCall(() =>
+        runtime.parts.bots.records.update(bot.id, { lookAround: { on: false } })
+      )
       writeInChat(
         bot.chatSessionId ?? undefined,
         lookAroundOffNoteBody({ botId: bot.id, count: LOOK_FAILURES_TO_TURN_OFF }),

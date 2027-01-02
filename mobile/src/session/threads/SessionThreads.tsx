@@ -25,7 +25,6 @@ import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { useMobileComposerFocused } from '../native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import type { MobileSessionGroups } from '../mobile-session-groups'
 import { mobileNativeChatScopeKey } from '../native-chat/conversation/mobile-native-chat-scope-key'
-import { holdSessionLeave } from '../session-leave-guard'
 import { useOpenOtherWorkspace } from '../tabs/use-open-other-workspace'
 import { SessionThreadsPanel } from './SessionThreadsPanel'
 import { SessionWaitingCard } from './SessionWaitingCard'
@@ -76,17 +75,18 @@ export function SessionThreads({
   const openWorkspace = useOpenOtherWorkspace(hostId, (leave) =>
     requestLeaveSession(undefined, leave)
   )
-  const openThread = ({ entry }: AgentListRow) => {
-    if (!holdSessionLeave()) {
+  const openThread = ({ entry }: AgentListRow): boolean => {
+    const opened = openWorkspace({
+      worktreeId: entry.worktreeId,
+      name: entry.workspaceName,
+      paneKey: entry.agent.paneKey,
+      executionHost: entry.executionHost?.id
+    })
+    if (opened) {
       // Before its own card can be answered another way.
       void flushNeedsYouAnswers()
-      openWorkspace({
-        worktreeId: entry.worktreeId,
-        name: entry.workspaceName,
-        paneKey: entry.agent.paneKey,
-        executionHost: entry.executionHost?.id
-      })
     }
+    return opened
   }
   const isOpen = ({ entry }: AgentListRow): boolean =>
     entry.agent.paneKey === openPaneKey &&
@@ -167,8 +167,9 @@ export function SessionThreads({
               strip={strip}
               onNotNow={dismiss}
               onOpen={() => {
-                dismiss()
-                openThread(lastCard)
+                if (openThread(lastCard)) {
+                  dismiss()
+                }
               }}
             />
           ) : null}
