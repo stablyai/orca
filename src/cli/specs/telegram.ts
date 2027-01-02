@@ -1,3 +1,4 @@
+import { CLI_GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
 import {
   buildChatAppCommandSpecs,
@@ -13,6 +14,19 @@ const PLACE =
 export const TELEGRAM_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
   source: 'telegram',
   command: 'telegram',
+  extraSpecs: [
+    {
+      path: ['telegram', 'status'],
+      summary: 'Show Telegram polling state, recent transitions and API errors on this host',
+      usage: 'orca telegram status [--workspace <ref>] [--json]',
+      allowedFlags: [...CLI_GLOBAL_FLAGS, 'workspace'],
+      singleUseFlags: ['workspace'],
+      notes: [
+        'Reads the connector diagnostics without sending a message or restarting a halted poller.',
+        'If several Telegram bots are configured, use --workspace @your_bot or a Telegram workspace ref from `orca bot connectors`.'
+      ]
+    }
+  ],
   verbs: {
     find: {
       summary: 'List reachable Telegram people and groups matching an optional query',
