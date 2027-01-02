@@ -9,6 +9,7 @@ import * as ScanCache from './runtime-worktree-scan-cache'
 import {
   resolveWorktreeScanRuntime,
   runtimeWorktreeScanTtlMs,
+  watchedOversizedWorktreeScanTtlMs,
   MAX_RUNTIME_SCAN_FAILURE_REUSE_MS
 } from './runtime-worktree-scan-cache'
 import { isWslMoveRepoHostOwned } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
@@ -28,11 +29,7 @@ import {
   runtimeWorktreeListingFor
 } from './runtime-worktree-catalog-read'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import {
-  createLocalAdminFingerprintVerifier,
-  skipsOversizedAdminProbe
-} from './repo-worktree-admin-fingerprint'
-import { isWorktreeAdminWatchLive } from './worktree-scan-admin-budget'
+import { createLocalAdminFingerprintVerifier } from './repo-worktree-admin-fingerprint'
 import { SUPERSEDED_SCAN_RESCANS } from '../../../workspaces/catalog/overtaken-scan-rerun'
 import {
   needsWorktreeCatalogHygieneClaim,
@@ -49,8 +46,6 @@ import {
 } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
 import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { listStoredWorktreeRowsForRepo } from './repo-worktree-row-resolution'
-
-const WATCHED_LARGE_REPO_TTL_MS = 60_000
 
 const TRANSIENT_FAILURE_BACKOFF_MIN_MS = 30_000
 
@@ -150,16 +145,15 @@ export class RepoWorktreeScans {
     const adminVerifier = gitOptions.wslDistro
       ? undefined
       : createLocalAdminFingerprintVerifier(repo, known?.current ? known.observation : undefined)
-    const extendIfWatched =
-      adminVerifier &&
-      ttlMs < WATCHED_LARGE_REPO_TTL_MS &&
-      !claimsHygiene &&
-      known?.current &&
-      !known.latestScanFailed &&
-      skipsOversizedAdminProbe(known.observation)
-    // The minimum staggered ceiling is 225s, so the watch lookup below replaces this check under 60s.
+    const needsHygieneClaim = claimsHygiene ? needsWorktreeCatalogHygieneClaim(repo) : undefined
+    const maxAgeMs = watchedOversizedWorktreeScanTtlMs(
+      repo,
+      ttlMs,
+      known,
+      adminVerifier !== undefined && needsHygieneClaim?.() !== true
+    )
     const verifier =
-      adminVerifier && (extendIfWatched || ttlMs < adminVerifier.ceilingMs)
+      adminVerifier && (maxAgeMs > ttlMs || ttlMs < adminVerifier.ceilingMs)
         ? adminVerifier
         : undefined
     const store = this.store
@@ -168,14 +162,13 @@ export class RepoWorktreeScans {
       runtimeKey,
       {
         kind: 'runtime',
-        maxAgeMs:
-          extendIfWatched && isWorktreeAdminWatchLive(repo.id) ? WATCHED_LARGE_REPO_TTL_MS : ttlMs,
+        maxAgeMs,
         reusesFailure: true,
         failureMaxAgeMs: Math.min(ttlMs, MAX_RUNTIME_SCAN_FAILURE_REUSE_MS),
         // Readers that joined an overtaken scan follow current truth, within the detected listing's bound.
         overtakenFlights: SUPERSEDED_SCAN_RESCANS + 1,
         ...(verifier ? { verifier } : {}),
-        ...(claimsHygiene ? { needsHygieneClaim: needsWorktreeCatalogHygieneClaim(repo) } : {})
+        ...(needsHygieneClaim ? { needsHygieneClaim } : {})
       },
       {
         scan: async () => {
@@ -275,12 +268,19 @@ export class RepoWorktreeScans {
   }
 
   cachedSuccess(repo: Repo, purpose: 'listing' | 'notification') {
-    const known = this.peekObservation(repo)
-    if (
-      !known?.current ||
-      (purpose === 'notification' && !ScanCache.isFreshForNotification(repo, known))
-    ) {
+    if (!this.store) {
       return undefined
+    }
+    const { projectRuntime, runtimeKey } = ScanCache.resolveWorktreeScanRuntime(this.store, repo)
+    const known = peekWorktreeCatalog(repo, runtimeKey)
+    if (!known?.current) {
+      return undefined
+    }
+    if (purpose === 'notification') {
+      const gitOptions = getLocalProjectWorktreeGitOptionsForRuntime(repo, projectRuntime)
+      if (!ScanCache.isFreshForNotification(repo, known, !gitOptions.wslDistro)) {
+        return undefined
+      }
     }
     const result = runtimeResultForObservation(known.observation)
     const listing = runtimeWorktreeListingFor(result) ?? result
