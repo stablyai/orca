@@ -7,7 +7,7 @@ import { ChevronLeft, MessageSquare, PanelLeftOpen, SquareTerminal } from 'lucid
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
 import { useRefreshHint } from '../query/refresh-hint'
-import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
+import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useRedial } from '../components/host-connection/use-redial'
 import { sessionChatStatusWord } from './session-connection-verdict'
 import type { MobileHeldBot } from './native-chat/use-mobile-held-bot'
@@ -75,7 +75,7 @@ export type MobileSessionHeaderController = Pick<
   MobileSessionTabSummariesController &
   MobileSessionHeaderMoreMenuController
 
-const AgentViewButton = asNavBarButton(function AgentViewButton({
+function AgentViewButton({
   controller,
   press
 }: {
@@ -124,7 +124,7 @@ const AgentViewButton = asNavBarButton(function AgentViewButton({
       onPress={press(switchView)}
     />
   )
-})
+}
 
 /** The tab the remembered strip says this opens on, named before the computer confirms it. */
 function useOpeningTab(
@@ -344,7 +344,7 @@ export function MobileSessionHeader({
     />
   )
   return (
-    <View ref={topChrome.ref} style={barStyles.overChat} onLayout={topChrome.onLayout}>
+    <View ref={topChrome.ref} onLayout={topChrome.onLayout}>
       <GestureDetector gesture={swipe.gesture} touchAction="pan-y">
         <View ref={keepsKeyboard}>
           <SafeAreaView
@@ -391,8 +391,6 @@ export function MobileSessionHeader({
 }
 
 const barStyles = StyleSheet.create({
-  // The chat runs on under it and comes later in the page, so it would take the header's taps.
-  overChat: { zIndex: 1 },
   // The session chrome already draws the background.
   inChrome: {
     backgroundColor: 'transparent',

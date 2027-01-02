@@ -65,7 +65,9 @@ export function projectRuntimeMobileSessionTabs(
     } else if (tab.type === 'markdown' || tab.type === 'file') {
       tabs.push(tab)
     } else if (tab.type === 'agent-session') {
-      tabs.push(withStructuredChatStatus(tab, snapshot.worktree, pass.getHookRowsForPane))
+      const chat = withStructuredChatStatus(tab, snapshot.worktree, pass.getHookRowsForPane)
+      // An absent pin tells a client to keep its own, so an unpin must be spelled out.
+      tabs.push(typeof chat.isPinned === 'boolean' ? chat : { ...chat, isPinned: false })
     } else if (!hasValidMobileTerminalTabIdentity(tab)) {
       warnInvalidMobileTerminalTab('session-tabs', snapshot.worktree, tab)
     } else {
