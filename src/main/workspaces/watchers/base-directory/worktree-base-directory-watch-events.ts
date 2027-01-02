@@ -55,9 +55,10 @@ export function handleLocalWatchEvents(
   events: { type: 'create' | 'update' | 'delete'; path: string }[],
   getActiveWatches: () => Iterable<ActiveWatch>
 ): void {
-  if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
+  if (watch.disposed) {
     return
   }
+  const hasLiveWindow = hasLiveFullWindowOrFallback(watch.mainWindow)
   if (error) {
     console.warn(`[worktree-base-watcher] watcher failed for ${watch.path}:`, error)
     invalidateActiveGitStatusRefResolution(watch, getActiveWatches)
@@ -65,7 +66,12 @@ export function handleLocalWatchEvents(
     for (const repoId of watch.repos.keys()) {
       invalidateSparseCheckoutCacheForRepoId(repoId)
       runWorktreeChangeInvalidators(repoId)
-      recheckWatchedRepoGitRemote(repoId)
+      if (hasLiveWindow) {
+        recheckWatchedRepoGitRemote(repoId)
+      }
+    }
+    if (!hasLiveWindow) {
+      return
     }
     const refresh = (): void => {
       if (!watch.disposed && hasLiveFullWindowOrFallback(watch.mainWindow)) {
@@ -84,7 +90,7 @@ export function handleLocalWatchEvents(
       invalidateSparseCheckoutCacheForRepoId(repoId)
     }
   }
-  if (hasSharedGitConfigEvent(watch, events)) {
+  if (hasLiveWindow && hasSharedGitConfigEvent(watch, events)) {
     for (const repoId of watch.repos.keys()) {
       recheckWatchedRepoGitRemote(repoId)
     }
@@ -105,16 +111,21 @@ export function handleWatchOverflow(
   watch: ActiveWatch,
   getActiveWatches: () => Iterable<ActiveWatch>
 ): void {
-  if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
+  if (watch.disposed) {
     return
   }
+  const hasLiveWindow = hasLiveFullWindowOrFallback(watch.mainWindow)
   invalidateActiveGitStatusRefResolution(watch, getActiveWatches)
   for (const repoId of watch.repos.keys()) {
     invalidateSparseCheckoutCacheForRepoId(repoId)
     runWorktreeChangeInvalidators(repoId)
-    recheckWatchedRepoGitRemote(repoId)
+    if (hasLiveWindow) {
+      recheckWatchedRepoGitRemote(repoId)
+    }
   }
-  scheduleWorktreeBaseNotification(watch, { structureRepoIds: [...watch.repos.keys()] })
+  if (hasLiveWindow) {
+    scheduleWorktreeBaseNotification(watch, { structureRepoIds: [...watch.repos.keys()] })
+  }
 }
 
 function hasSharedGitConfigEvent(

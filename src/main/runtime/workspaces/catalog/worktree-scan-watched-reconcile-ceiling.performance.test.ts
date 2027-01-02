@@ -50,6 +50,17 @@ import {
 } from '../../../workspaces/catalog/detected-worktree-scan-cache'
 import { requireLocalWorktreeMetadataPrune } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
+import { registerWorktreeChangeInvalidator } from '../../../workspaces/catalog/worktree-change-invalidators'
+import {
+  handleLocalWatchEvents,
+  handleWatchOverflow,
+  isLiveNativeGitCommonWatchRepo,
+  updateGitCommonWatchIndex,
+  type ActiveWatch
+} from '../../../workspaces/watchers/base-directory/worktree-base-directory-watch-events'
+import { WorktreeWatcherFailureRefreshCooldown } from '../../../workspaces/watchers/base-directory/worktree-watcher-failure-refresh-cooldown'
+import { createWorktreeHeadIdentityRefreshState } from '../../../workspaces/watchers/head-identity/worktree-head-identity-refresh'
+import { EMPTY_HEAD_IDENTITY_SCOPE } from '../../../workspaces/watchers/head-identity/worktree-head-identity-scope'
 import { RepoWorktreeScans } from './repo-worktree-scans'
 import { setWorktreeAdminWatchCoveragePredicate } from './worktree-scan-admin-budget'
 
@@ -297,5 +308,136 @@ describe('watched worktree reconcile ceiling performance contract', () => {
     invalidateDetectedWorktreeScanCache(repo.id)
     await scans.list(repo)
     expect(runtimeScans).toBe(3)
+  })
+
+  it('invalidates oversized watched catalogs on windowless structural events, overflow, error, or close-race flush while ignoring index-only churn', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const startMs = 2_000_000
+    vi.setSystemTime(startMs)
+
+    const root = mkdtempSync(path.join(tmpdir(), 'orca-watch-windowless-'))
+    tempDirs.push(root)
+    const repoDir = path.join(root, 'oversized-windowless-repo')
+    const commonDir = path.join(repoDir, '.git')
+    mkdirSync(repoDir, { recursive: true })
+
+    const store = minimalStore()
+    const repo = makeRepo('watched-oversized-windowless-repo', repoDir)
+    const rows: GitWorktreeInfo[] = Array.from({ length: 600 }, (_, index) => ({
+      path: index === 0 ? repoDir : path.join(root, `wt-${index}`),
+      head: 'b'.repeat(40),
+      branch: `refs/heads/w-${index}`,
+      isBare: false,
+      isMainWorktree: index === 0
+    }))
+    invalidateDetectedWorktreeScanCache(repo.id)
+
+    let desktopScans = 0
+    listRepoWorktreesForDetectedScan.mockImplementation(async () => {
+      desktopScans += 1
+      return rows
+    })
+
+    let windowOpen = true
+    setFullWindowLiveChecker(() => windowOpen)
+    setWorktreeAdminWatchCoveragePredicate(isLiveNativeGitCommonWatchRepo)
+    const unregisterInvalidator = registerWorktreeChangeInvalidator(
+      invalidateDetectedWorktreeScanCache
+    )
+    const watch: ActiveWatch = {
+      key: `git-common:${commonDir}`,
+      kind: 'git-common',
+      path: commonDir,
+      repos: new Map([
+        [repo.id, { repoId: repo.id, repoName: 'oversized-repo', nestWorkspaces: false }]
+      ]),
+      mainWindow: null,
+      subscription: { unsubscribe: async () => {}, isNativeLive: () => true },
+      notifyTimer: null,
+      pendingStructureRepoIds: new Set(),
+      pendingGitStatusRepoIds: new Set(),
+      pendingHeadIdentityRepoIds: new Set(),
+      pendingHeadMoveRepoIds: new Set(),
+      pendingHeadIdentityScope: EMPTY_HEAD_IDENTITY_SCOPE,
+      pendingGitStatusScope: EMPTY_HEAD_IDENTITY_SCOPE,
+      headIdentityRefresh: createWorktreeHeadIdentityRefreshState(),
+      isRuntimeEnvironmentActive: () => false,
+      gitStatusRefPaths: new Set(),
+      watcherFailureRefresh: new WorktreeWatcherFailureRefreshCooldown(),
+      disposed: false
+    }
+    updateGitCommonWatchIndex(watch, true)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    try {
+      await listDetectedGitWorktrees(store, repo)
+      expect(desktopScans).toBe(1)
+
+      // Status-only index writes while windowless must not invalidate the cached catalog.
+      windowOpen = false
+      handleLocalWatchEvents(
+        watch,
+        null,
+        [{ type: 'update', path: path.join(commonDir, 'index') }],
+        () => [watch]
+      )
+      windowOpen = true
+      vi.setSystemTime(startMs + 120_000)
+      await listDetectedGitWorktrees(store, repo)
+      expect(desktopScans).toBe(1)
+
+      // External git worktree add while windowless invalidates so reopening rescans immediately.
+      windowOpen = false
+      handleLocalWatchEvents(
+        watch,
+        null,
+        [{ type: 'create', path: path.join(commonDir, 'worktrees', 'wt-new') }],
+        () => [watch]
+      )
+      windowOpen = true
+      const afterAddMs = startMs + 180_000
+      vi.setSystemTime(afterAddMs)
+      await listDetectedGitWorktrees(store, repo)
+      expect(desktopScans).toBe(2)
+
+      // Watcher overflow while windowless invalidates instead of reusing pre-close rows for 5 min.
+      windowOpen = false
+      handleWatchOverflow(watch, () => [watch])
+      windowOpen = true
+      const afterOverflowMs = afterAddMs + 60_000
+      vi.setSystemTime(afterOverflowMs)
+      await listDetectedGitWorktrees(store, repo)
+      expect(desktopScans).toBe(3)
+
+      // Watcher error while windowless also invalidates without scheduling window notifications.
+      windowOpen = false
+      handleLocalWatchEvents(watch, new Error('fsevents interrupted'), [], () => [watch])
+      windowOpen = true
+      const afterErrorMs = afterOverflowMs + 60_000
+      vi.setSystemTime(afterErrorMs)
+      await listDetectedGitWorktrees(store, repo)
+      expect(desktopScans).toBe(4)
+
+      // A structural event buffered right before closing still invalidates when its timer flushes.
+      handleLocalWatchEvents(
+        watch,
+        null,
+        [{ type: 'delete', path: path.join(commonDir, 'worktrees', 'wt-1') }],
+        () => [watch]
+      )
+      windowOpen = false
+      vi.advanceTimersByTime(300)
+      windowOpen = true
+      vi.setSystemTime(afterErrorMs + 60_000)
+      await listDetectedGitWorktrees(store, repo)
+      expect(desktopScans).toBe(5)
+    } finally {
+      warnSpy.mockRestore()
+      clearTimeout(watch.notifyTimer ?? undefined)
+      watch.watcherFailureRefresh.dispose()
+      updateGitCommonWatchIndex(watch, false)
+      unregisterInvalidator()
+      setFullWindowLiveChecker(null)
+    }
   })
 })

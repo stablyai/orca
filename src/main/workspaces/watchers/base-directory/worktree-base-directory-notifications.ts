@@ -35,7 +35,8 @@ import { patchWorktreeCatalogHeads } from '../../catalog/repo-worktree-catalog-o
 import { holdsWatchedWorktreeStructure } from '../../catalog/orca-worktree-mutation-echo'
 import {
   invalidatedSinceWorktreeChange,
-  nextWorktreeChangeSeq
+  nextWorktreeChangeSeq,
+  runWorktreeChangeInvalidators
 } from '../../catalog/worktree-change-invalidators'
 
 export type WorktreeBaseNotificationWatch = WorktreeBaseWatchTarget & {
@@ -145,11 +146,41 @@ function requeueHeldStructure(
   armWorktreeBaseNotification(watch)
 }
 
+function invalidatePendingCatalogChanges(
+  watch: WorktreeBaseNotificationWatch,
+  changes?: Partial<WorktreeBaseCollectedChanges>
+): void {
+  const structure = changes?.structureRepoIds
+  const headMoves = changes?.headMoveRepoIds
+  if (
+    watch.pendingStructureRepoIds.size === 0 &&
+    watch.pendingHeadMoveRepoIds.size === 0 &&
+    (structure?.length ?? 0) === 0 &&
+    (headMoves?.length ?? 0) === 0
+  ) {
+    return
+  }
+  const repoIds = new Set([
+    ...watch.pendingStructureRepoIds,
+    ...watch.pendingHeadMoveRepoIds,
+    ...(structure ?? []),
+    ...(headMoves ?? [])
+  ])
+  for (const repoId of repoIds) {
+    runWorktreeChangeInvalidators(repoId)
+  }
+}
+
 export function scheduleWorktreeBaseNotification(
   watch: WorktreeBaseNotificationWatch,
   changes: Partial<WorktreeBaseCollectedChanges>
 ): void {
-  if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
+  if (watch.disposed) {
+    clearPendingWorktreeBaseNotifications(watch)
+    return
+  }
+  if (!hasLiveFullWindowOrFallback(watch.mainWindow)) {
+    invalidatePendingCatalogChanges(watch, changes)
     clearPendingWorktreeBaseNotifications(watch)
     return
   }
@@ -191,7 +222,12 @@ function armWorktreeBaseNotification(watch: WorktreeBaseNotificationWatch): void
   }
   watch.notifyTimer = setTimeout(() => {
     watch.notifyTimer = null
-    if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
+    if (watch.disposed) {
+      clearPendingWorktreeBaseNotifications(watch)
+      return
+    }
+    if (!hasLiveFullWindowOrFallback(watch.mainWindow)) {
+      invalidatePendingCatalogChanges(watch)
       clearPendingWorktreeBaseNotifications(watch)
       return
     }
