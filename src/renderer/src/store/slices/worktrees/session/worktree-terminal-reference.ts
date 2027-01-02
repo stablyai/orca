@@ -176,10 +176,12 @@ export function createObserveTerminalGitHubPullRequestLink(
             getWorkspaceAttachmentKey(item) === getWorkspaceAttachmentKey(prior) ? attachment : item
           )
         : [...items, attachment]
+      // A new link was just confirmed against this branch.
+      const reviewBranch = prior ? undefined : branch
       await get().updateWorktreeMeta(
         worktreeId,
         { linkedItems },
-        { executionHostId: hostId, shouldApply: stillEligible }
+        { executionHostId: hostId, shouldApply: stillEligible, reviewBranch }
       )
     }
     if (linked?.url && origin) {

@@ -54,7 +54,7 @@ export const GIT_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitHistory,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime, signal }) =>
       runtime.getRuntimeGitHistory(
         params.worktree,
         {
@@ -64,7 +64,8 @@ export const GIT_METHODS = [
           branchListOnly: params.branchListOnly,
           refs: params.refs,
           historyToken: params.historyToken,
-          skip: params.skip
+          skip: params.skip,
+          currentRefSignal: params.currentRefOnly ? signal : undefined
         },
         params.wakeWslDistro === true
       )

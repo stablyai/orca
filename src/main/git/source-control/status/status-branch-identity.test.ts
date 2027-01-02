@@ -4,6 +4,7 @@ import { basename, join } from 'node:path'
 import { expect, it } from 'vitest'
 import { collectMultiRepoWorkspaceStatus } from '../../../runtime/workspaces/source-control/multi-repo-status-aggregator'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { getHistory } from '../history'
 import { getStatus } from './status-read'
 
 it('distinguishes a branch named (detached) from detached HEAD at the same commit', async () => {
@@ -27,8 +28,14 @@ it('distinguishes a branch named (detached) from detached HEAD at the same commi
     await git('-C', main, 'update-ref', 'HEAD', commit.trim())
     expect(await readBranches(main)).toEqual(['refs/heads/(detached)', '(detached)'])
 
+    const readRef = (before: number) => getHistory(main, { currentRefBefore: before })
+    const ref = { id: 'refs/heads/(detached)', category: 'branches', revision: commit.trim() }
+    expect(await readRef(Date.now() + 10_000)).toMatchObject({ currentRef: ref, items: [] })
+    await expect(readRef(Date.now() - 1)).rejects.toThrow()
+
     await git('-C', main, 'checkout', '--quiet', '--detach')
     expect(await readBranches(main)).toEqual([undefined, null])
+    expect((await readRef(Date.now() + 10_000)).currentRef?.category).not.toBe('branches')
 
     await git('-C', main, 'worktree', 'add', '--quiet', linked, '(detached)')
     expect(await readBranches(linked)).toEqual(['refs/heads/(detached)', '(detached)'])

@@ -257,7 +257,9 @@ export async function getRuntimeGitRefs(
 export async function getRuntimeGitHistory(
   context: RuntimeGitContext,
   /** `wakeWslDistro`: Refresh, a user act that may start a stopped WSL distro. */
-  { wakeWslDistro, ...options }: GitHistoryOptions & { wakeWslDistro?: boolean } = {}
+  { wakeWslDistro, ...options }: GitHistoryOptions & { wakeWslDistro?: boolean } = {},
+  /** Cancels a paired computer's read of only currentRef. */
+  currentRefSignal?: AbortSignal
 ): Promise<GitHistoryResult> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
@@ -274,9 +276,10 @@ export async function getRuntimeGitHistory(
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       ...options,
-      ...(wakeWslDistro ? { wakeWslDistro: true } : {})
+      ...(wakeWslDistro ? { wakeWslDistro: true } : {}),
+      ...(currentRefSignal ? { currentRefOnly: true } : {})
     },
-    { timeoutMs: 15_000 }
+    { timeoutMs: 15_000, signal: currentRefSignal }
   )
 }
 

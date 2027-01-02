@@ -36,12 +36,14 @@ export function planWorktreeMetaUpdate({
   worktree,
   mutation,
   linkedPullRequest,
+  linkedOnBranch,
   repos,
   now
 }: {
   worktree: Worktree | undefined
   mutation: Partial<WorktreeMeta> & WorkspaceAttachmentMutation
   linkedPullRequest: LinkedPullRequestTarget | null
+  linkedOnBranch?: string
   repos: Parameters<typeof resolveReviewRepository>[0]
   now: number
 }): WorktreeMetaUpdatePlan {
@@ -49,17 +51,17 @@ export function planWorktreeMetaUpdate({
     normalizeWorkspaceAttachmentUpdate(worktree, mutation),
     worktree?.linkedPR
   )
+  const linksReview = worktree !== undefined && linksNewHostedReview(requested, worktree)
+  const owner = branchNameOf({ branch: (linksReview && linkedOnBranch) || worktree?.branch || '' })
   const changesReview =
     worktree !== undefined && hasChangedHostedReviewLinkUpdates(requested, worktree)
   return {
     updates: {
       ...requested,
       ...renameFields(requested),
-      ...pushTargetFields(worktree, requested, linkedPullRequest),
+      ...pushTargetFields(worktree, requested, linkedPullRequest, owner),
       // For a switch made while Orca is closed, before the push target is known.
-      ...(worktree && linksNewHostedReview(requested, worktree)
-        ? { reviewLinkBranch: branchNameOf(worktree) || undefined }
-        : {}),
+      ...(linksReview ? { reviewLinkBranch: owner || undefined } : {}),
       // Why: bump on comment edits so the time-decay sort doesn't drop a just-touched worktree, but only
       // until the host owns the stamps: then a comment edit is not a Recent event.
       ...('comment' in requested && !ORCA_SIDEBAR_INPUTS_IS_MAIN ? { lastActivityAt: now } : {})
@@ -84,32 +86,29 @@ function renameFields(requested: Partial<WorktreeMeta>): Partial<WorktreeMeta> {
 function pushTargetFields(
   worktree: Worktree | undefined,
   requested: Partial<WorktreeMeta>,
-  linkedPullRequest: LinkedPullRequestTarget | null
+  linkedPullRequest: LinkedPullRequestTarget | null,
+  owner: string
 ): Pick<Partial<WorktreeMeta>, 'pushTarget'> {
   if (!worktree) {
     return {}
   }
-  const branch = branchNameOf(worktree)
   // The lookup can finish after the user switched branches or picked another review.
   const lookedUp =
     linkedPullRequest &&
     linkedPullRequest.prNumber === requested.linkedPR &&
-    linkedPullRequest.branch === branch
+    linkedPullRequest.branch === branchNameOf(worktree)
       ? linkedPullRequest.pushTarget
       : undefined
   if (lookedUp) {
-    return { pushTarget: branch ? { ...lookedUp, localBranchName: branch } : lookedUp }
+    return { pushTarget: owner ? { ...lookedUp, localBranchName: owner } : lookedUp }
   }
   if (requested.pushTarget !== undefined) {
-    return branch && !requested.pushTarget.localBranchName
-      ? { pushTarget: { ...requested.pushTarget, localBranchName: branch } }
+    return owner && !requested.pushTarget.localBranchName
+      ? { pushTarget: { ...requested.pushTarget, localBranchName: owner } }
       : {}
   }
   // Beside the previous branch's target, the new link would be cleared as that branch's.
-  if (
-    linksNewHostedReview(requested, worktree) &&
-    belongsToAnotherBranch(worktree, worktree.branch)
-  ) {
+  if (linksNewHostedReview(requested, worktree) && belongsToAnotherBranch(worktree, owner)) {
     return { pushTarget: undefined }
   }
   const currentReview = getHostedReviewPushTargetLookup(worktree)

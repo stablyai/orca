@@ -172,6 +172,8 @@ export const GitHistory = lazyZodSchema(() =>
       .optional(),
     historyToken: z.string().max(100).optional(),
     skip: z.number().int().min(0).optional(),
+    /** Hosts with GIT_CURRENT_REF_CAPABILITY; older ones strip it and build a whole page. */
+    currentRefOnly: z.boolean().optional(),
     wakeWslDistro: z.boolean().optional()
   })
 )

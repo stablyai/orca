@@ -48,7 +48,8 @@ export class ManagedWorktreeMetadataUpdates {
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
-    const updates = ownsHostReadMarks(writer) ? requested : { ...requested, isUnread: undefined }
+    const { linkedOnBranch, ...asked } = requested
+    const updates = ownsHostReadMarks(writer) ? asked : { ...asked, isUnread: undefined }
     // A folder workspace takes its workspace link and its read state; other fields stay git-only as before.
     const { lineage, handedOverBotOwner, ...rest } = updates
     const { isUnread, ...gitOnly } = rest
@@ -93,8 +94,9 @@ export class ManagedWorktreeMetadataUpdates {
       updates.pushTarget == null &&
       (hasHostedReviewLink(updates) || updates.linkedItems?.some((item) => item.type !== 'issue'))
     ) {
-      // The listed branch can predate a terminal checkout.
-      currentBranch = await this.readCurrentBranch(worktreeSelector)
+      // The listed branch can predate a terminal checkout. Read even when named, to keep save order.
+      const checkedOut = await this.readCurrentBranch(worktreeSelector)
+      currentBranch = linkedOnBranch ?? checkedOut
     }
     return updateRuntimeManagedWorktreeMetadata({
       selector: worktreeSelector,

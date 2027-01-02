@@ -356,7 +356,9 @@ export function createUpdateWorktreeGitIdentity(
             currentWorktreeId,
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a visible or detected row; both carry every review-link field read here.
             getHostedReviewLinkUpdates(latest as Worktree),
-            persistHostId
+            persistHostId,
+            undefined,
+            latest.reviewLinkBranch
           )
           return
         }

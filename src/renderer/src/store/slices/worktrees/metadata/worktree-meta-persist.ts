@@ -92,19 +92,10 @@ export function isManualOrderPersistencePending(
 }
 
 export function persistWorktreeMeta(
-  target: RuntimeClientTarget,
-  worktreeId: string,
-  updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation,
-  executionHostId?: ExecutionHostId,
-  identityKey?: string
+  ...args: Parameters<typeof persistWorktreeMetaUntracked>
 ): Promise<void> {
-  const operation = persistWorktreeMetaUntracked(
-    target,
-    worktreeId,
-    updates,
-    executionHostId,
-    identityKey
-  )
+  const [, worktreeId, updates, executionHostId] = args
+  const operation = persistWorktreeMetaUntracked(...args)
   if ('displayName' in updates) {
     trackPendingWorktreeMetaWrite(pendingDisplayNameWrites, operation, {
       worktreeId,
@@ -128,7 +119,8 @@ async function persistWorktreeMetaUntracked(
   worktreeId: string,
   updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation,
   executionHostId?: ExecutionHostId,
-  identityKey?: string
+  identityKey?: string,
+  reviewBranch?: string
 ): Promise<void> {
   if (target.kind === 'local') {
     await window.api.worktrees.updateMeta({
@@ -218,7 +210,8 @@ async function persistWorktreeMetaUntracked(
     'worktree.set',
     {
       worktree: identityKey ? `identity:${identityKey}` : toRuntimeWorktreeSelector(worktreeId),
-      ...encodeMetaClearsForRuntimeRpc(compatibleUpdates)
+      ...encodeMetaClearsForRuntimeRpc(compatibleUpdates),
+      linkedOnBranch: reviewBranch
     },
     { timeoutMs: 15_000 }
   )

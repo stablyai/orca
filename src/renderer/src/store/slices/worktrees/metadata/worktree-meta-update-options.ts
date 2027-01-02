@@ -11,6 +11,8 @@ export type WorktreeMetaUpdateOptions = {
   shouldApply?: WorktreeMetaUpdateGuard
   /** Skip the automatic review refetch when the caller owns an equivalent refresh. */
   suppressHostedReviewRefresh?: boolean
+  /** The branch a created or confirmed review belongs to; one linked by hand belongs to the checked-out branch. */
+  reviewBranch?: string
 }
 export type WorktreeMetaBatchUpdate = {
   worktreeId: string
