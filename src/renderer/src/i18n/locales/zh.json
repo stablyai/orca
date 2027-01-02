@@ -23181,7 +23181,11 @@
         "earlierSteps": "未显示更早的步骤",
         "stepsUnread": "无法读取其步骤",
         "readOnly": "只读",
-        "readOnlyReason": "无法向子智能体发送消息"
+        "readOnlyReason": "无法向子智能体发送消息",
+        "openBesideChat": "在聊天旁打开",
+        "openBesideChatNarrow": "加宽聊天以在旁侧打开",
+        "viewAsSheet": "以浮层查看",
+        "resizePane": "调整子智能体面板大小"
       },
       "drop": {
         "messageTitle": "拖放以附加到此消息",
@@ -25360,7 +25364,11 @@
         "bareGitHubReferencesCopy": "打开项目的议题和 PR。owner/repo#123 和完整 URL 始终会保留链接",
         "bareGitHubReferencesSearchNumber": "议题编号",
         "bareGitHubReferencesSearchAutolink": "自动链接",
-        "bareGitHubReferencesSearchPreview": "预览"
+        "bareGitHubReferencesSearchPreview": "预览",
+        "subagentBesideByDefaultTitle": "在聊天旁打开子智能体",
+        "subagentBesideByDefaultCopy": "在较宽的面板上将子智能体详情显示在对话旁。较窄的面板仍使用浮层。",
+        "subagentBesideByDefaultSearchSubagent": "子智能体",
+        "subagentBesideByDefaultSearchSplit": "并排"
       },
       "voice": {
         "setupFailed": "无法设置听写",

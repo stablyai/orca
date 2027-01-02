@@ -24338,7 +24338,11 @@
         "earlierSteps": "Les étapes précédentes ne sont pas affichées",
         "stepsUnread": "Impossible de lire ses étapes",
         "readOnly": "Lecture seule",
-        "readOnlyReason": "Vous ne pouvez pas envoyer de message à un sous-agent"
+        "readOnlyReason": "Vous ne pouvez pas envoyer de message à un sous-agent",
+        "openBesideChat": "Ouvrir à côté du chat",
+        "openBesideChatNarrow": "Élargissez le chat pour ouvrir à côté",
+        "viewAsSheet": "Afficher en panneau superposé",
+        "resizePane": "Redimensionner le volet du sous-agent"
       },
       "drop": {
         "messageTitle": "Déposez pour joindre à ce message",
@@ -26567,7 +26571,11 @@
         "bareGitHubReferencesCopy": "Ouvrez les issues et pull requests du projet. owner/repo#123 et les URL complètes restent toujours liés.",
         "bareGitHubReferencesSearchNumber": "numéro d'issue",
         "bareGitHubReferencesSearchAutolink": "lien automatique",
-        "bareGitHubReferencesSearchPreview": "aperçu"
+        "bareGitHubReferencesSearchPreview": "aperçu",
+        "subagentBesideByDefaultTitle": "Ouvrir les sous-agents à côté du chat",
+        "subagentBesideByDefaultCopy": "Afficher les détails du sous-agent à côté de la conversation sur les volets larges. Les volets étroits continuent d’utiliser un panneau superposé.",
+        "subagentBesideByDefaultSearchSubagent": "sous-agent",
+        "subagentBesideByDefaultSearchSplit": "côte à côte"
       },
       "voice": {
         "setupFailed": "Impossible de configurer la dictée.",

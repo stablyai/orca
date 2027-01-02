@@ -23427,7 +23427,11 @@
         "earlierSteps": "Los pasos anteriores no se muestran",
         "stepsUnread": "No se pudieron leer sus pasos",
         "readOnly": "Solo lectura",
-        "readOnlyReason": "No puedes enviar mensajes a un subagente"
+        "readOnlyReason": "No puedes enviar mensajes a un subagente",
+        "openBesideChat": "Abrir junto al chat",
+        "openBesideChatNarrow": "Ensancha el chat para abrirlo al lado",
+        "viewAsSheet": "Ver como hoja",
+        "resizePane": "Cambiar el tamaño del panel del subagente"
       },
       "queuedMessages": {
         "alreadySent": "Este mensaje ya se envió.",
@@ -25579,7 +25583,11 @@
         "bareGitHubReferencesCopy": "Abre los issues y pull requests del proyecto. owner/repo#123 y las URL completas siempre siguen enlazados.",
         "bareGitHubReferencesSearchNumber": "número de issue",
         "bareGitHubReferencesSearchAutolink": "enlace automático",
-        "bareGitHubReferencesSearchPreview": "vista previa"
+        "bareGitHubReferencesSearchPreview": "vista previa",
+        "subagentBesideByDefaultTitle": "Abrir subagentes junto al chat",
+        "subagentBesideByDefaultCopy": "Muestra los detalles del subagente junto a la conversación en paneles anchos. Los paneles estrechos siguen usando una hoja.",
+        "subagentBesideByDefaultSearchSubagent": "subagente",
+        "subagentBesideByDefaultSearchSplit": "lado a lado"
       },
       "TerminalInteraction": {
         "animateSplits": "Animar los cambios de panel",

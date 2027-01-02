@@ -24632,7 +24632,11 @@
         "earlierSteps": "Earlier steps aren’t shown",
         "stepsUnread": "Its steps couldn’t be read",
         "readOnly": "Read-only",
-        "readOnlyReason": "You can’t message a subagent"
+        "readOnlyReason": "You can’t message a subagent",
+        "openBesideChat": "Open beside chat",
+        "openBesideChatNarrow": "Widen chat to open beside",
+        "viewAsSheet": "View as sheet",
+        "resizePane": "Resize subagent pane"
       },
       "rewind": {
         "unsupported": "This chat can't go back to an earlier message.",
@@ -26713,7 +26717,11 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "subagentBesideByDefaultTitle": "Open subagents beside chat",
+        "subagentBesideByDefaultCopy": "Show subagent details beside the conversation on wide panes. Narrow panes still use a sheet.",
+        "subagentBesideByDefaultSearchSubagent": "subagent",
+        "subagentBesideByDefaultSearchSplit": "side by side"
       },
       "voice": {
         "setupFailed": "Could not set up dictation.",

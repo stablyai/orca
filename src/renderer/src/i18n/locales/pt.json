@@ -25636,7 +25636,11 @@
         "earlierSteps": "As etapas anteriores não são exibidas",
         "stepsUnread": "Não foi possível ler as etapas",
         "readOnly": "Somente leitura",
-        "readOnlyReason": "Não é possível enviar mensagens a um subagente"
+        "readOnlyReason": "Não é possível enviar mensagens a um subagente",
+        "openBesideChat": "Abrir ao lado do chat",
+        "openBesideChatNarrow": "Alargue o chat para abrir ao lado",
+        "viewAsSheet": "Ver como folha",
+        "resizePane": "Redimensionar painel do subagente"
       },
       "drop": {
         "title": "Solte para anexar a este chat",
@@ -28063,7 +28067,11 @@
         "bareGitHubReferencesCopy": "Abre as issues e pull requests do projeto. owner/repo#123 e URLs completas continuam sempre vinculados.",
         "bareGitHubReferencesSearchNumber": "número da issue",
         "bareGitHubReferencesSearchAutolink": "link automático",
-        "bareGitHubReferencesSearchPreview": "pré-visualização"
+        "bareGitHubReferencesSearchPreview": "pré-visualização",
+        "subagentBesideByDefaultTitle": "Abrir subagentes ao lado do chat",
+        "subagentBesideByDefaultCopy": "Mostra os detalhes do subagente ao lado da conversa em painéis largos. Painéis estreitos continuam usando uma folha.",
+        "subagentBesideByDefaultSearchSubagent": "subagente",
+        "subagentBesideByDefaultSearchSplit": "lado a lado"
       },
       "voice": {
         "setupFailed": "Não foi possível configurar o ditado.",

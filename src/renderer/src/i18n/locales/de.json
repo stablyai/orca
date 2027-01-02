@@ -24617,7 +24617,11 @@
         "earlierSteps": "Frühere Schritte werden nicht angezeigt",
         "stepsUnread": "Die Schritte konnten nicht gelesen werden",
         "readOnly": "Schreibgeschützt",
-        "readOnlyReason": "Unteragenten können keine Nachrichten empfangen"
+        "readOnlyReason": "Unteragenten können keine Nachrichten empfangen",
+        "openBesideChat": "Neben dem Chat öffnen",
+        "openBesideChatNarrow": "Chat verbreitern, um daneben zu öffnen",
+        "viewAsSheet": "Als Blatt anzeigen",
+        "resizePane": "Größe des Unteragenten-Bereichs ändern"
       },
       "rewind": {
         "unsupported": "Dieser Chat kann nicht zu einer früheren Nachricht zurückgesetzt werden.",
@@ -26691,7 +26695,11 @@
         "bareGitHubReferencesCopy": "Issues und Pull Requests des Projekts öffnen. owner/repo#123 und vollständige URLs bleiben immer verlinkt.",
         "bareGitHubReferencesSearchNumber": "Issue-Nummer",
         "bareGitHubReferencesSearchAutolink": "Autolink",
-        "bareGitHubReferencesSearchPreview": "Vorschau"
+        "bareGitHubReferencesSearchPreview": "Vorschau",
+        "subagentBesideByDefaultTitle": "Unteragenten neben dem Chat öffnen",
+        "subagentBesideByDefaultCopy": "Unteragenten-Details auf breiten Bereichen neben der Unterhaltung anzeigen. Schmale Bereiche verwenden weiterhin ein Blatt.",
+        "subagentBesideByDefaultSearchSubagent": "Unteragent",
+        "subagentBesideByDefaultSearchSplit": "nebeneinander"
       },
       "voice": {
         "setupFailed": "Das Diktat konnte nicht eingerichtet werden.",

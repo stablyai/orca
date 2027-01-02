@@ -83,6 +83,45 @@ function useHeldWhileHidden<T extends readonly object[]>(
   return held.drawn
 }
 
+/** Hands dropped focus back to the opener, subagent row, or composer when the detail view closes. */
+function useRestoreSubagentCloseFocus(
+  mainRef: React.RefObject<HTMLDivElement | null>,
+  paneKey: string,
+  openId: string | null
+): void {
+  const previousSheetRef = useRef<{ paneKey: string; openId: string | null }>({
+    paneKey,
+    openId: null
+  })
+  useEffect(() => {
+    const previous = previousSheetRef.current
+    previousSheetRef.current = { paneKey, openId }
+    if (previous.paneKey !== paneKey || previous.openId === null || openId !== null) {
+      return undefined
+    }
+    const previousId = previous.openId
+    const opener = takeNativeChatSubagentOpener(paneKey)
+    // The conversation leaves inert a commit later; only focus the closing surface dropped is handed back.
+    const frame = requestAnimationFrame(() => {
+      const main = mainRef.current
+      const active = document.activeElement
+      // Focus on the pane root, which owns no control, counts as dropped too.
+      if (
+        !main ||
+        (active !== null && active !== document.body && !active.matches('[data-native-chat-root]'))
+      ) {
+        return
+      }
+      const root = main.closest('[data-native-chat-root]')
+      if (opener === 'prompt' && root && focusNativeChatPromptCard(root, null)) {
+        return
+      }
+      returnFocusTarget(main, previousId, opener)?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [mainRef, openId, paneKey])
+}
+
 /** The conversation stays mounted and in place under an open subagent's sheet, so closing keeps the reader's place. */
 export function NativeChatSubagentTranscripts({
   paneKey,
@@ -117,6 +156,9 @@ export function NativeChatSubagentTranscripts({
   )
   const host = useContext(NativeChatSubagentSheetHost)
   const stop = host?.stop
+  const presentation = host?.presentation ?? 'sheet'
+  const canShowBeside = host?.canShowBeside ?? false
+  const setPresentation = host?.setPresentation
   // A terminal chat's waiting prompt is always its main agent's.
   const waiting =
     host?.waiting !== undefined ? host.waiting : props.awaitingInput ? null : undefined
@@ -126,6 +168,9 @@ export function NativeChatSubagentTranscripts({
     (agentId: string | null) => openNativeChatSubagent(paneKey, agentId),
     [paneKey]
   )
+  const togglePresentation = useCallback(() => {
+    setPresentation?.(presentation === 'beside' ? 'sheet' : 'beside')
+  }, [presentation, setPresentation])
   const main = useMemo<NativeChatSubagentView>(() => ({ agentId: null, open }), [open])
   const titleId = useId()
   const showWaiting = useCallback(
@@ -151,16 +196,38 @@ export function NativeChatSubagentTranscripts({
             open,
             opened,
             noteParent: (parentId) => noteNativeChatSubagentParent(paneKey, openId, parentId),
-            sheet: { titleId, stop, waiting, showWaiting }
+            sheet: {
+              titleId,
+              stop,
+              waiting,
+              showWaiting,
+              presentation,
+              canShowBeside,
+              onTogglePresentation: setPresentation ? togglePresentation : undefined
+            }
           },
-    [open, opened, openId, paneKey, showWaiting, stop, titleId, waiting]
+    [
+      canShowBeside,
+      open,
+      opened,
+      openId,
+      paneKey,
+      presentation,
+      setPresentation,
+      showWaiting,
+      stop,
+      titleId,
+      togglePresentation,
+      waiting
+    ]
   )
-  // Paused under the sheet, the conversation keeps the rows and messages it last drew until they
-  // change besides streamed text, so it projects nothing each live window and never rewinds text.
-  const mainItems = useHeldWhileHidden(props.journalItems, shown !== null, rowsBesideStreamedText)
+  // Paused under a covering sheet, the conversation keeps the rows and messages it last drew until
+  // they change besides streamed text; when shown beside chat, both transcripts stay live.
+  const mainCovered = shown !== null && presentation === 'sheet'
+  const mainItems = useHeldWhileHidden(props.journalItems, mainCovered, rowsBesideStreamedText)
   const mainMessages = useHeldWhileHidden(
     props.session.messages,
-    shown !== null,
+    mainCovered,
     projectionBesideStreamedText
   )!
   const mainSession = useMemo(
@@ -175,42 +242,14 @@ export function NativeChatSubagentTranscripts({
   const mainRef = useRef<HTMLDivElement>(null)
   const sheetView = useCallback(
     () =>
-      mainRef.current
-        ?.closest('[data-native-chat-root]')
-        ?.querySelector<HTMLElement>(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`) ?? null,
-    []
+      presentation === 'sheet'
+        ? (mainRef.current
+            ?.closest('[data-native-chat-root]')
+            ?.querySelector<HTMLElement>(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`) ?? null)
+        : null,
+    [presentation]
   )
-  const previousSheetRef = useRef<{ paneKey: string; openId: string | null }>({
-    paneKey,
-    openId: null
-  })
-  useEffect(() => {
-    const previous = previousSheetRef.current
-    previousSheetRef.current = { paneKey, openId }
-    if (previous.paneKey !== paneKey || previous.openId === null || openId !== null) {
-      return undefined
-    }
-    const previousId = previous.openId
-    const opener = takeNativeChatSubagentOpener(paneKey)
-    // The conversation leaves inert a commit later; only focus the closing sheet dropped is handed back.
-    const frame = requestAnimationFrame(() => {
-      const main = mainRef.current
-      const active = document.activeElement
-      // Focus on the pane root, which owns no control, counts as dropped too.
-      if (
-        !main ||
-        (active !== null && active !== document.body && !active.matches('[data-native-chat-root]'))
-      ) {
-        return
-      }
-      const root = main.closest('[data-native-chat-root]')
-      if (opener === 'prompt' && root && focusNativeChatPromptCard(root, null)) {
-        return
-      }
-      returnFocusTarget(main, previousId, opener)?.focus({ preventScroll: true })
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [openId, paneKey])
+  useRestoreSubagentCloseFocus(mainRef, paneKey, openId)
   const transcripts = (
     <NativeChatToolRunWindowProvider isVisible={isVisible} find={find}>
       <div ref={mainRef} className="relative flex min-h-0 flex-1 flex-col">
@@ -223,7 +262,7 @@ export function NativeChatSubagentTranscripts({
                 {...props}
                 session={mainSession}
                 journalItems={mainItems}
-                isVisible={isVisible && shown === null}
+                isVisible={isVisible && !mainCovered}
                 subagentView={main}
               />
             </NativeChatHostClockOffsetContext>

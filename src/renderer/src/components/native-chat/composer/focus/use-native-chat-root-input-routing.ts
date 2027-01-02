@@ -23,10 +23,11 @@ import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '@/lib/agent-session/naviga
 // A question card above a message box that stays: once clicked, it gets the keys.
 const CARD_TAKES_KEYS_SELECTOR = '[data-native-chat-question-takes-keys]'
 const SHEET_SELECTOR = `[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`
+const MODAL_SHEET_SELECTOR = `[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]:not([${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}="beside"])`
 
-/** A subagent sheet covers the composer, so typing must not reach it. */
+/** A modal subagent sheet covers the composer, so typing must not reach it. */
 function sheetCoversComposer(root: HTMLElement | null): boolean {
-  return root?.querySelector(SHEET_SELECTOR) != null
+  return root?.querySelector(MODAL_SHEET_SELECTOR) != null
 }
 
 // Floating panels can reveal a chat beside the workspace’s chat.
@@ -103,9 +104,11 @@ export function useNativeChatRootInputRouting(
   const onKeyDownCapture = useCallback(
     (event: ReactKeyboardEvent) => {
       // Portaled menus/dialogs still bubble through React; require a target inside this DOM root.
+      // Keys pressed inside a docked subagent side pane stay owned by that pane.
       if (
         event.target instanceof Node &&
         rootRef.current?.contains(event.target) &&
+        !(event.target instanceof Element && event.target.closest(SHEET_SELECTOR)) &&
         !ownsNativeChatKeys(event.target) &&
         !sheetCoversComposer(rootRef.current)
       ) {

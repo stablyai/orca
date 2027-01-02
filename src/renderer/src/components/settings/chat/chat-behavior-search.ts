@@ -107,6 +107,21 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.markNewMessagesSearchUnread', 'unread']
     ])
   },
+  subagentBesideByDefault: {
+    targetSectionId: 'chat-subagent-beside-by-default',
+    title: translate(
+      'components.settings.nativeChat.subagentBesideByDefaultTitle',
+      'Open subagents beside chat'
+    ),
+    description: translate(
+      'components.settings.nativeChat.subagentBesideByDefaultCopy',
+      'Show subagent details beside the conversation on wide panes. Narrow panes still use a sheet.'
+    ),
+    keywords: searchKeywords([
+      ['components.settings.nativeChat.subagentBesideByDefaultSearchSubagent', 'subagent'],
+      ['components.settings.nativeChat.subagentBesideByDefaultSearchSplit', 'side by side']
+    ])
+  },
   linkPreviews: {
     targetSectionId: 'chat-link-previews',
     title: translate('components.settings.nativeChat.linkPreviewsTitle', 'Link previews'),

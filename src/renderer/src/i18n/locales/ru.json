@@ -25487,7 +25487,11 @@
         "earlierSteps": "Более ранние шаги не показаны",
         "stepsUnread": "Не удалось прочитать шаги",
         "readOnly": "Только чтение",
-        "readOnlyReason": "Субагенту нельзя отправить сообщение"
+        "readOnlyReason": "Субагенту нельзя отправить сообщение",
+        "openBesideChat": "Открыть рядом с чатом",
+        "openBesideChatNarrow": "Расширьте чат, чтобы открыть рядом",
+        "viewAsSheet": "Показать поверх чата",
+        "resizePane": "Изменить размер панели субагента"
       },
       "rewind": {
         "unsupported": "В этом чате нельзя вернуться к предыдущему сообщению.",
@@ -27665,7 +27669,11 @@
         "mcpAppsSearchMcp": "приложения MCP",
         "mcpAppsTitle": "Приложения инструментов",
         "showMcpApp": "Показать",
-        "showMcpAppLabel": "Показать приложения {{server}}"
+        "showMcpAppLabel": "Показать приложения {{server}}",
+        "subagentBesideByDefaultTitle": "Открывать субагентов рядом с чатом",
+        "subagentBesideByDefaultCopy": "Показывать подробности субагента рядом с беседой на широких панелях. На узких панелях по-прежнему используется наложение.",
+        "subagentBesideByDefaultSearchSubagent": "субагент",
+        "subagentBesideByDefaultSearchSplit": "рядом"
       },
       "voice": {
         "setupFailed": "Не удалось настроить диктовку.",

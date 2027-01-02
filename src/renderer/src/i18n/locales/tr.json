@@ -24615,7 +24615,11 @@
         "earlierSteps": "Önceki adımlar gösterilmiyor",
         "stepsUnread": "Adımları okunamadı",
         "readOnly": "Salt okunur",
-        "readOnlyReason": "Bir alt ajana mesaj gönderemezsiniz"
+        "readOnlyReason": "Bir alt ajana mesaj gönderemezsiniz",
+        "openBesideChat": "Sohbetin yanında aç",
+        "openBesideChatNarrow": "Yanında açmak için sohbeti genişletin",
+        "viewAsSheet": "Sayfa olarak görüntüle",
+        "resizePane": "Alt ajan bölmesini yeniden boyutlandır"
       },
       "rewind": {
         "unsupported": "Bu sohbette önceki bir mesaja dönülemiyor.",
@@ -26691,7 +26695,11 @@
         "bareGitHubReferencesCopy": "Projenin sorunlarını ve pull request'lerini açar. owner/repo#123 ve tam URL'ler her zaman bağlantılı kalır.",
         "bareGitHubReferencesSearchNumber": "sorun numarası",
         "bareGitHubReferencesSearchAutolink": "otomatik bağlantı",
-        "bareGitHubReferencesSearchPreview": "önizleme"
+        "bareGitHubReferencesSearchPreview": "önizleme",
+        "subagentBesideByDefaultTitle": "Alt ajanları sohbetin yanında aç",
+        "subagentBesideByDefaultCopy": "Geniş bölmelerde alt ajan ayrıntılarını konuşmanın yanında gösterir. Dar bölmeler sayfa görünümünü kullanmaya devam eder.",
+        "subagentBesideByDefaultSearchSubagent": "alt ajan",
+        "subagentBesideByDefaultSearchSplit": "yan yana"
       },
       "voice": {
         "setupFailed": "Dikte ayarlanamadı.",

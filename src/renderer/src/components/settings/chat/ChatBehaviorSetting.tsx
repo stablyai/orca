@@ -15,6 +15,7 @@ import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentS
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
 import { NativeChatSendShortcutSetting } from './NativeChatSendShortcutSetting'
 import { NativeChatEscapeStopSetting } from './NativeChatEscapeStopSetting'
+import { NativeChatSubagentBesideSetting } from './NativeChatSubagentBesideSetting'
 import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -83,6 +84,7 @@ export function ChatBehaviorSetting({
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
+    entries.subagentBesideByDefault,
     entries.linkPreviews,
     entries.bareGitHubReferences,
     entries.composerSpellcheck,
@@ -300,6 +302,12 @@ export function ChatBehaviorSetting({
           onChange={() => updateSettings({ nativeChatMarkNewMessages: !markNewMessages })}
         />
       </SearchableSetting>
+      <NativeChatSubagentBesideSetting
+        settings={settings}
+        updateSettings={updateSettings}
+        entry={entries.subagentBesideByDefault}
+        forceVisible={forceVisible}
+      />
       <SearchableSetting
         {...entries.linkPreviews}
         id={entries.linkPreviews.targetSectionId}

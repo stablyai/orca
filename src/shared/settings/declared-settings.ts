@@ -36,6 +36,12 @@ const DECLARED_SETTINGS = {
     settingsFile: 'diff.showFileTree',
     clients: 'no-access'
   },
+  /** Open subagent details beside the main conversation on wide panes instead of in a sheet. */
+  nativeChatSubagentBesideByDefault: {
+    byDefault: false,
+    settingsFile: 'chat.openSubagentsBeside',
+    clients: 'no-access'
+  },
   /** Why: Codex's shared server runs every tab's hooks with the first tab's env; off opts new terminals back into it. */
   codexTerminalServerIsolation: {
     byDefault: true,

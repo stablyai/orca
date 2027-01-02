@@ -24614,7 +24614,11 @@
         "earlierSteps": "未顯示較早的步驟",
         "stepsUnread": "無法讀取其步驟",
         "readOnly": "唯讀",
-        "readOnlyReason": "無法向子代理程式傳送訊息"
+        "readOnlyReason": "無法向子代理程式傳送訊息",
+        "openBesideChat": "在聊天旁開啟",
+        "openBesideChatNarrow": "加寬聊天以在旁側開啟",
+        "viewAsSheet": "以工作表檢視",
+        "resizePane": "調整子代理程式面板大小"
       },
       "rewind": {
         "unsupported": "此聊天無法返回到更早的訊息。",
@@ -26688,7 +26692,11 @@
         "claudeArtifactToolSearchTokens": "權杖",
         "claudeArtifactToolTitle": "Claude Artifacts",
         "continueInTerminalButtonTitle": "顯示「在終端機中開啟副本」按鈕",
-        "continueInTerminalButtonSearchCli": "CLI"
+        "continueInTerminalButtonSearchCli": "CLI",
+        "subagentBesideByDefaultTitle": "在聊天旁開啟子代理程式",
+        "subagentBesideByDefaultCopy": "在較寬的面板上將子代理程式詳細資訊顯示在對話旁。較窄的面板仍使用工作表。",
+        "subagentBesideByDefaultSearchSubagent": "子代理程式",
+        "subagentBesideByDefaultSearchSplit": "並排"
       },
       "voice": {
         "setupFailed": "無法設定聽寫。",

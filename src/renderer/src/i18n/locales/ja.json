@@ -23284,7 +23284,11 @@
         "earlierSteps": "以前のステップは表示されません",
         "stepsUnread": "ステップを読み取れませんでした",
         "readOnly": "読み取り専用",
-        "readOnlyReason": "サブ Agent にはメッセージを送れません"
+        "readOnlyReason": "サブ Agent にはメッセージを送れません",
+        "openBesideChat": "チャットの横に開く",
+        "openBesideChatNarrow": "横に開くにはチャットを広げてください",
+        "viewAsSheet": "シートで表示",
+        "resizePane": "サブ Agent ペインのサイズを変更"
       },
       "drop": {
         "messageTitle": "ドロップしてこのメッセージに添付",
@@ -25352,7 +25356,11 @@
         "mcpAppsSearchMcp": "MCP Apps",
         "mcpAppsTitle": "ツールのアプリ",
         "showMcpApp": "表示",
-        "showMcpAppLabel": "{{server}} のアプリを表示"
+        "showMcpAppLabel": "{{server}} のアプリを表示",
+        "subagentBesideByDefaultTitle": "サブ Agent をチャットの横に開く",
+        "subagentBesideByDefaultCopy": "幅の広いペインではサブ Agent の詳細を会話の横に表示します。狭いペインでは引き続きシートを使用します。",
+        "subagentBesideByDefaultSearchSubagent": "サブ Agent",
+        "subagentBesideByDefaultSearchSplit": "並べて表示"
       },
       "voice": {
         "setupFailed": "音声入力を設定できませんでした。",

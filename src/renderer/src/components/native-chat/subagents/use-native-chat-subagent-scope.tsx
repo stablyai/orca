@@ -258,6 +258,11 @@ export function useNativeChatSubagentView({
   const open = view?.open
   const prompt = view?.prompt ?? handoff?.prompt
   const sheetWaiting = view?.sheet?.waiting
+  const showNeedsYouLine =
+    sheetWaiting !== undefined &&
+    sheetWaiting !== agentId &&
+    view?.sheet !== undefined &&
+    !(view.sheet.presentation === 'beside' && sheetWaiting === null)
   return {
     agentId,
     open,
@@ -265,7 +270,7 @@ export function useNativeChatSubagentView({
     lead:
       agentId === null ? null : (
         <>
-          {sheetWaiting !== undefined && sheetWaiting !== agentId && view?.sheet ? (
+          {showNeedsYouLine && view?.sheet ? (
             <NativeChatSubagentNeedsYouLine
               label={
                 sheetWaiting === null

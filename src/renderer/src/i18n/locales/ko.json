@@ -23286,7 +23286,11 @@
         "earlierSteps": "이전 단계는 표시되지 않습니다",
         "stepsUnread": "단계를 읽지 못했습니다",
         "readOnly": "읽기 전용",
-        "readOnlyReason": "하위 에이전트에는 메시지를 보낼 수 없습니다"
+        "readOnlyReason": "하위 에이전트에는 메시지를 보낼 수 없습니다",
+        "openBesideChat": "채팅 옆에서 열기",
+        "openBesideChatNarrow": "옆에서 열려면 채팅 창을 넓히세요",
+        "viewAsSheet": "시트로 보기",
+        "resizePane": "서브에이전트 창 크기 조정"
       },
       "drop": {
         "messageTitle": "놓아서 이 메시지에 첨부",
@@ -25354,7 +25358,11 @@
         "mcpAppsSearchMcp": "MCP Apps",
         "mcpAppsTitle": "도구 앱",
         "showMcpApp": "표시",
-        "showMcpAppLabel": "{{server}} 앱 표시"
+        "showMcpAppLabel": "{{server}} 앱 표시",
+        "subagentBesideByDefaultTitle": "서브에이전트를 채팅 옆에서 열기",
+        "subagentBesideByDefaultCopy": "넓은 창에서는 대화 옆에 서브에이전트 세부 정보를 표시합니다. 좁은 창에서는 계속 시트를 사용합니다.",
+        "subagentBesideByDefaultSearchSubagent": "서브에이전트",
+        "subagentBesideByDefaultSearchSplit": "나란히 보기"
       },
       "voice": {
         "setupFailed": "받아쓰기를 설정하지 못했습니다.",
