@@ -30,7 +30,7 @@ import type {
 } from './symbol-definition-resolver'
 import { findModuleQualifier, type ModuleQualifier } from './module-qualifier'
 import { findPhpParameter } from './php-parameter-definition'
-import { findRustLocalDeclaration } from './rust-local-definition'
+import { findRustLocalDeclarations } from './rust-local-definition'
 import {
   bindsPythonName,
   collectSymbolCaptures,
@@ -55,7 +55,7 @@ type SameFileDefinitionScan = {
   javaStaticOwners?: Set<string>
   goPackageQualifier?: GoPackageQualifier | null
   moduleQualifier?: ModuleQualifier | null
-  localBinding?: SymbolDefinitionSite | null
+  localBindings?: SymbolDefinitionSite[]
 }
 
 export type SameFileDefinitions = {
@@ -70,8 +70,9 @@ export type SameFileDefinitions = {
   javaStaticOwners?: Set<string>
   goPackageQualifier: GoPackageQualifier | null
   moduleQualifier: ModuleQualifier | null
-  /** The parameter or local variable that the plain name at the cursor means, when no definition query lists it. */
-  localBindingTarget: SymbolDefinitionTarget | null
+  /** What the name at the cursor means when no definition query lists it: one parameter or local variable, or every
+   * declaration of a Rust trait's associated type. */
+  localBindingTargets: SymbolDefinitionTarget[]
 }
 
 const ECMASCRIPT_FUNCTION_SCOPES: ReadonlySet<string> = new Set([
@@ -143,9 +144,11 @@ export async function lookupSameFileDefinitions(
     javaStaticOwners: scan.javaStaticOwners,
     goPackageQualifier: scan.goPackageQualifier ?? null,
     moduleQualifier: scan.moduleQualifier ?? null,
-    localBindingTarget: scan.localBinding
-      ? { filePath: request.filePath, relativePath: request.relativePath, ...scan.localBinding }
-      : null
+    localBindingTargets: (scan.localBindings ?? []).map((site) => ({
+      filePath: request.filePath,
+      relativePath: request.relativePath,
+      ...site
+    }))
   }
 }
 
@@ -170,13 +173,13 @@ export async function scanSameFileDefinitions(
       if (grammarId === 'php' && !moduleScopeOnly) {
         const parameter = findPhpParameter(tree, symbolName, lineNumber, column)
         if (parameter) {
-          return { sites: [], importStatementsText: null, localBinding: nodeToSite(parameter) }
+          return { sites: [], importStatementsText: null, localBindings: [nodeToSite(parameter)] }
         }
       }
-      const rustLocal =
-        grammarId === 'rust' ? findRustLocalDeclaration(tree, symbolName, lineNumber, column) : null
-      if (rustLocal) {
-        return { sites: [], importStatementsText: null, localBinding: nodeToSite(rustLocal) }
+      const rustLocals =
+        grammarId === 'rust' ? findRustLocalDeclarations(tree, symbolName, lineNumber, column) : []
+      if (rustLocals.length > 0) {
+        return { sites: [], importStatementsText: null, localBindings: rustLocals.map(nodeToSite) }
       }
       const captures = collectSymbolCaptures(tree, grammar, symbolName, { grammarId, lineNumber })
       if (!captures) {
@@ -193,7 +196,7 @@ export async function scanSameFileDefinitions(
         }
         const variable = findCSharpLocalDeclaration(user)
         if (variable) {
-          return { sites: [], importStatementsText: null, localBinding: nodeToSite(variable) }
+          return { sites: [], importStatementsText: null, localBindings: [nodeToSite(variable)] }
         }
       }
       if (scopeTypes && !moduleScopeOnly) {
@@ -204,7 +207,11 @@ export async function scanSameFileDefinitions(
         }
         const localBinding = findLocalBinding(user, sourceText, symbolName, captures)
         if (localBinding) {
-          return { sites: [], importStatementsText: null, localBinding: nodeToSite(localBinding) }
+          return {
+            sites: [],
+            importStatementsText: null,
+            localBindings: [nodeToSite(localBinding)]
+          }
         }
       }
       if ((grammarId === 'go' || grammarId === 'cpp') && !moduleScopeOnly) {
@@ -216,7 +223,7 @@ export async function scanSameFileDefinitions(
           const isListed = captures.definitionNodes.some((node) => node.id === local.id)
           return isListed
             ? { sites: [nodeToSite(local)], importStatementsText: null }
-            : { sites: [], importStatementsText: null, localBinding: nodeToSite(local) }
+            : { sites: [], importStatementsText: null, localBindings: [nodeToSite(local)] }
         }
       }
       const javaUser =
@@ -225,7 +232,7 @@ export async function scanSameFileDefinitions(
           : null
       const javaLocal = javaUser && findJavaLocalDeclaration(javaUser, symbolName)
       if (javaLocal) {
-        return { sites: [], importStatementsText: null, localBinding: nodeToSite(javaLocal) }
+        return { sites: [], importStatementsText: null, localBindings: [nodeToSite(javaLocal)] }
       }
       // `app::Color c;` and `Color::Red` name a type, never the method in `app::Theme::Color() {}`.
       const isCppType =

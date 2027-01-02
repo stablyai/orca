@@ -14,6 +14,7 @@ import {
   richMarkdownSearchPluginKey,
   type RichMarkdownSearchMatch
 } from './rich-markdown-search'
+import { positionAfterTransactions } from '../document/rich-markdown-changed-ranges'
 import { createRichMarkdownSearchMatchesCache } from './rich-markdown-search-matches-cache'
 import { useRichMarkdownSearchHighlights } from './useRichMarkdownSearchHighlights'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -239,16 +240,15 @@ export function useRichMarkdownSearch({
       if (changed.state.doc === transaction.before) {
         return
       }
-      const followReload: ((position: number) => number) | undefined =
-        transaction.getMeta('followPosition')
       setActive((current) => {
         // Keep a position whose match is broken for now; retyping or undo brings it back.
         const start =
           current.position ||
           (activeMatch && searchDocument === transaction.before ? activeMatch.from + 1 : 0)
-        const position = appendedTransactions.reduce(
-          (moved, appended) => appended.mapping.map(moved, -1),
-          followReload?.(start) ?? transaction.mapping.map(start, -1)
+        const position = positionAfterTransactions(
+          [transaction, ...appendedTransactions],
+          start,
+          -1
         )
         return { ...current, position }
       })

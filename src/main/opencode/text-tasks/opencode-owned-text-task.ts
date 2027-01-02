@@ -10,6 +10,10 @@ import { runOpenCodeTextTaskSession } from './opencode-text-task-session'
 import { readOpenCodeTextTaskServer } from './opencode-text-task-endpoint'
 import { prepareOpenCodeTextTaskInput, openCodeTextTaskEndpoint } from './opencode-text-task-input'
 import { waitForProcessExitUntil } from '../../provider-process/provider-process-exit-deadline'
+import {
+  armDeadlineAfterSpawn,
+  type SpawnTrackedTarget
+} from '../../provider-process/provider-child'
 import type {
   TextGenerationOperation,
   SpawnedSourceControlAgentProcess,
@@ -37,6 +41,7 @@ export type OwnedOpenCodeTextTask = {
     input: SourceControlAgentSpawnInput,
     context?: OpenCodeTextTaskSpawnContext
   ) => SpawnedSourceControlAgentProcess
+  holdDeadline?: (target: SpawnTrackedTarget) => void
   readVersionStdout?: (stdout: string) => string | null
   /** Force-stops a child that did not exit after its stdin closed. */
   stop: (child: SpawnedSourceControlAgentProcess) => Promise<void>
@@ -75,7 +80,9 @@ async function closeOwned(
 ): Promise<void> {
   // v2's stdio lease ends with stdin; v1 serve and stuck children need the owner's stop.
   child.stdin?.end()
-  await waitForProcessExitUntil(exited, STDIN_CLOSE_GRACE_MS)
+  if (child.pid !== undefined) {
+    await waitForProcessExitUntil(exited, STDIN_CLOSE_GRACE_MS)
+  }
   if (child.exitCode === null && child.signalCode === null) {
     await stop(child)
   }
@@ -112,7 +119,8 @@ function probeVersion(input: OwnedOpenCodeTextTask): Promise<OpenCodeCliCapabili
     hostIdentity: JSON.stringify([process.platform, input.prefixArgs]),
     cwd: input.cwd,
     env: input.env,
-    execute: async () => {
+    onSharedStart: input.holdDeadline,
+    execute: async (onStart) => {
       const { child, exited } = spawnOwned(
         input,
         [...input.prefixArgs, '--version'],
@@ -120,6 +128,7 @@ function probeVersion(input: OwnedOpenCodeTextTask): Promise<OpenCodeCliCapabili
         input.cwd,
         { captureVersion: true }
       )
+      onStart?.(child)
       const ready = Promise.withResolvers<number | null>()
       let stdout = ''
       let bytes = 0
@@ -135,11 +144,12 @@ function probeVersion(input: OwnedOpenCodeTextTask): Promise<OpenCodeCliCapabili
       child.once('error', (error) => ready.reject(error))
       child.once('close', (code) => ready.resolve(code))
       child.stdin?.end()
+      const timeout = new AbortController()
+      const cancelTimeout = armDeadlineAfterSpawn(child, VERSION_PROBE_TIMEOUT_MS, () =>
+        timeout.abort(new Error('OpenCode version probe timed out'))
+      )
       try {
-        const code = await waitForPromiseWithSignal(
-          ready.promise,
-          AbortSignal.timeout(VERSION_PROBE_TIMEOUT_MS)
-        )
+        const code = await waitForPromiseWithSignal(ready.promise, timeout.signal)
         return {
           code,
           stdout: input.readVersionStdout ? (input.readVersionStdout(stdout) ?? '') : stdout,
@@ -148,6 +158,7 @@ function probeVersion(input: OwnedOpenCodeTextTask): Promise<OpenCodeCliCapabili
       } catch {
         return { code: null, stdout, timedOut: true }
       } finally {
+        cancelTimeout()
         await closeOwned(child, exited, input.stop)
       }
     }
@@ -200,7 +211,9 @@ export async function runOwnedOpenCodeTextTask(input: OwnedOpenCodeTextTask): Pr
       }
       capabilities = await readOpenCodeTextTaskServer(endpoint, input.env, signal)
     } else {
-      capabilities = await probeVersion(input)
+      const probe = probeVersion(input)
+      void probe.catch(() => {})
+      capabilities = await waitForPromiseWithSignal(probe, signal)
     }
     signal.throwIfAborted()
     refuseStale()
