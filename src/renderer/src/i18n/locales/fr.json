@@ -6189,7 +6189,6 @@
         "48565a32bc": "Réessayer le téléchargement",
         "933c6fdf5b": "Activer et redémarrer",
         "1339b82cee": "Téléchargement HTTP/2 bloqué",
-        "7274ef6e59": "Ignorer l'astuce",
         "a726967bd3": "Ignorer",
         "e944c2de43": "Vérification de la mise à jour bloquée",
         "5b309b19f3": "La mise à jour n'a pas été installée",
@@ -27886,6 +27885,7 @@
       "cta": "Activer la recherche de sessions"
     },
     "eyebrowNew": "Nouveau",
+    "showMe": "Voir",
     "eyebrowTip": "Conseil",
     "orcaCli": {
       "title": "Laissez les agents piloter Orca avec Orca CLI",
@@ -28490,8 +28490,7 @@
         "backTitle": "Revenez en arrière à tout moment",
         "settingPath": "Paramètres › Expérimental › Barre latérale unifiée",
         "close": "Fermer",
-        "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez.",
-        "laterTitle": "Essayez la vue Fils à tout moment"
+        "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez."
       }
     },
     "agentElsewhere": "dans {{workspace}}"

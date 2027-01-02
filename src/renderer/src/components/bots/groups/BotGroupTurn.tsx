@@ -2,6 +2,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { memo, useCallback, useMemo } from 'react'
+import { useBotGroupDisplayTurn } from './use-bot-group-display-turn'
 import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
 import { createNativeChatMessageListProjection } from '../../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
@@ -29,7 +30,6 @@ import {
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
   botGroupTurnHasSavedEnd,
-  readBotGroupDisplayTurn,
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../../shared/bots/groups/bot-group'
@@ -89,14 +89,13 @@ type BotGroupTurnProps = {
   scrollMessageToTop: (element: HTMLElement) => void
 }
 
-// The session changes with every delta. The journal keeps each unchanged reply's rows stable.
 export const BotGroupTurn = memo(function BotGroupTurn({
   turn: savedTurn,
   session,
   ...props
 }: BotGroupTurnProps & { session?: BotGroupSession }) {
   const readTurn = session?.groupTurnItems
-  const display = useMemo(() => readBotGroupDisplayTurn(savedTurn, readTurn), [savedTurn, readTurn])
+  const display = useBotGroupDisplayTurn(savedTurn, session)
   const { operationId } = display.turn
   const queued = session?.queuedMessages.holds(operationId)
   const submission = readTurn?.readOperation(operationId).submission
@@ -146,7 +145,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   tabId,
   isVisible
 }: BotGroupTurnProps &
-  ReturnType<typeof readBotGroupDisplayTurn> & {
+  ReturnType<typeof useBotGroupDisplayTurn> & {
     submissions: BotGroupSession['submissions']
     submission: BotGroupSession['submissions'][number] | undefined
     queued?: boolean
