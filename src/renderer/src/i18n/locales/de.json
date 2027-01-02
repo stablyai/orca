@@ -352,7 +352,6 @@
       "hidden": "{{name}} ausgeblendet",
       "hiddenDescription": "Die zugehörigen Terminals und Agenten laufen weiter. Am Ende der Projektliste lässt es sich wieder anzeigen.",
       "undo": "Rückgängig machen",
-      "hideFailed": "{{name}} konnte nicht ausgeblendet werden. Möglicherweise benötigt der zugehörige Host ein Orca-Update.",
       "showFailed": "{{name}} konnte nicht wieder angezeigt werden.",
       "listLabel": "Ausgeblendete Projekte",
       "show": "Anzeigen",

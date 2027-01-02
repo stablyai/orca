@@ -27635,7 +27635,6 @@
       "hidden": "{{name}} を非表示にしました",
       "hiddenDescription": "ターミナルと Agent は実行を続けます。プロジェクト一覧の末尾から再表示できます。",
       "undo": "元に戻す",
-      "hideFailed": "{{name}} を非表示にできませんでした。ホストの Orca を更新する必要がある可能性があります。",
       "showFailed": "{{name}} を再表示できませんでした。",
       "listLabel": "非表示のプロジェクト",
       "show": "表示",

@@ -29018,7 +29018,6 @@
       "hidden": "{{name}} oculto",
       "hiddenDescription": "Sus terminales y agentes siguen ejecutándose. Puedes volver a mostrarlo al final de la lista de proyectos.",
       "undo": "Deshacer",
-      "hideFailed": "No se pudo ocultar {{name}}. Es posible que su host necesite una actualización de Orca.",
       "showFailed": "No se pudo volver a mostrar {{name}}.",
       "listLabel": "Proyectos ocultos",
       "show": "Mostrar",

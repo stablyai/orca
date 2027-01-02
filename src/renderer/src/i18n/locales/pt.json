@@ -962,7 +962,6 @@
       "hidden": "{{name}} oculto",
       "hiddenDescription": "Os terminais e agentes dele continuam em execução. Você pode exibi-lo novamente no fim da lista de projetos.",
       "undo": "Desfazer",
-      "hideFailed": "Não foi possível ocultar {{name}}. O host dele pode precisar de uma atualização do Orca.",
       "showFailed": "Não foi possível mostrar {{name}} novamente.",
       "listLabel": "Projetos ocultos",
       "show": "Mostrar",

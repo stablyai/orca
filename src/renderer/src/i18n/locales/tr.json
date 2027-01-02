@@ -345,7 +345,6 @@
       "hidden": "{{name}} gizlendi",
       "hiddenDescription": "Terminalleri ve ajanları çalışmaya devam eder. Proje listesinin en altından projeyi yeniden gösterebilirsiniz.",
       "undo": "Geri al",
-      "hideFailed": "{{name}} gizlenemedi. Sunucusunda Orca'nın güncellenmesi gerekebilir.",
       "showFailed": "{{name}} yeniden gösterilemedi.",
       "listLabel": "Gizli projeler",
       "show": "Göster",

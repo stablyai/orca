@@ -349,7 +349,6 @@
       "hidden": "已隱藏 {{name}}",
       "hiddenDescription": "其終端機和代理程式會繼續執行。可從專案清單底部重新顯示。",
       "undo": "復原",
-      "hideFailed": "無法隱藏 {{name}}。其主機可能需要更新 Orca。",
       "showFailed": "無法重新顯示 {{name}}。",
       "listLabel": "已隱藏的專案",
       "show": "顯示",

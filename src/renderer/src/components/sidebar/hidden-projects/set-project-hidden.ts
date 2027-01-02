@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
-import { translate } from '@/i18n/i18n'
+import { getIntlLocaleForCopy, translate } from '@/i18n/i18n'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
@@ -15,6 +16,13 @@ function currentRow(target: HiddenTarget): Repo | undefined {
   return useAppStore
     .getState()
     .repos.find((repo) => repoMatchesHostIdentity(repo, target.id, hostId))
+}
+
+function hostNames(targets: readonly HiddenTarget[], copyKey: string): string {
+  const state = useAppStore.getState()
+  return new Intl.ListFormat(getIntlLocaleForCopy(copyKey), { type: 'conjunction' }).format(
+    targets.map((target) => selectExecutionHostDisplayLabel(state, getRepoExecutionHostId(target)))
+  )
 }
 
 async function writeHidden(
@@ -68,30 +76,55 @@ export async function setProjectHidden(
   }
   const hiddenAt = hidden ? Date.now() : null
   const written = await writeHidden(managed, hiddenAt)
-  if (written.length < managed.length) {
+  const missed = managed.filter((target) => !written.includes(target))
+  if (hiddenAt === null) {
+    if (missed.length > 0) {
+      toast.error(
+        translate('sidebar.hiddenProjects.showFailed', "Couldn't show {{name}} again.", { name })
+      )
+    }
+    return missed.length === 0
+  }
+  const checkHost = translate(
+    'sidebar.hiddenProjects.checkHost',
+    'Check that it is connected and that its Orca is up to date.'
+  )
+  if (written.length === 0) {
     toast.error(
-      hidden
-        ? translate(
-            'sidebar.hiddenProjects.hideFailed',
-            "Couldn't hide {{name}}. Its host may need an Orca update.",
-            { name }
-          )
-        : translate('sidebar.hiddenProjects.showFailed', "Couldn't show {{name}} again.", { name })
+      translate('sidebar.hiddenProjects.hideFailedOnHost', "Couldn't hide {{name}} on {{host}}", {
+        name,
+        host: hostNames(missed, 'sidebar.hiddenProjects.hideFailedOnHost')
+      }),
+      { description: checkHost }
     )
+    return false
   }
-  if (hiddenAt !== null && written.length > 0) {
-    toast.success(translate('sidebar.hiddenProjects.hidden', '{{name}} hidden', { name }), {
-      description: translate(
-        'sidebar.hiddenProjects.hiddenDescription',
-        'Its terminals and agents keep running. Show it again at the bottom of the project list.'
+  const undo = {
+    label: translate('sidebar.hiddenProjects.undo', 'Undo'),
+    onClick: () => void undoHide(written, hiddenAt, name)
+  }
+  if (missed.length > 0) {
+    toast.warning(
+      translate(
+        'sidebar.hiddenProjects.hiddenExceptOnHost',
+        '{{name}} hidden, but not on {{host}}',
+        {
+          name,
+          host: hostNames(missed, 'sidebar.hiddenProjects.hiddenExceptOnHost')
+        }
       ),
-      action: {
-        label: translate('sidebar.hiddenProjects.undo', 'Undo'),
-        onClick: () => void undoHide(written, hiddenAt, name)
-      }
-    })
+      { description: checkHost, action: undo }
+    )
+    return false
   }
-  return written.length === managed.length
+  toast.success(translate('sidebar.hiddenProjects.hidden', '{{name}} hidden', { name }), {
+    description: translate(
+      'sidebar.hiddenProjects.hiddenDescription',
+      'Its terminals and agents keep running. Show it again at the bottom of the project list.'
+    ),
+    action: undo
+  })
+  return true
 }
 
 /**

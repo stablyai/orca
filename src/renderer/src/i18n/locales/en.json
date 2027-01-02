@@ -366,7 +366,6 @@
       "hidden": "{{name}} hidden",
       "hiddenDescription": "Its terminals and agents keep running. Show it again at the bottom of the project list.",
       "undo": "Undo",
-      "hideFailed": "Couldn't hide {{name}}. Its host may need an Orca update.",
       "showFailed": "Couldn't show {{name}} again.",
       "listLabel": "Hidden projects",
       "show": "Show",
@@ -385,7 +384,10 @@
       "settingsGroup": "Sidebar",
       "showOnHostAriaLabel": "Show {{name}} on {{host}} in the sidebar",
       "keywordShow": "show",
-      "keywordUnhide": "unhide"
+      "keywordUnhide": "unhide",
+      "checkHost": "Check that it is connected and that its Orca is up to date.",
+      "hideFailedOnHost": "Couldn't hide {{name}} on {{host}}",
+      "hiddenExceptOnHost": "{{name}} hidden, but not on {{host}}"
     },
     "windowMarker": {
       "inAnotherWindow": "In another window",

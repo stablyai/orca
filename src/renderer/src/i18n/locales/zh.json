@@ -27653,7 +27653,6 @@
       "hidden": "已隐藏 {{name}}",
       "hiddenDescription": "其终端和智能体会继续运行，可在项目列表底部重新显示",
       "undo": "撤销",
-      "hideFailed": "无法隐藏 {{name}}，其主机可能需要更新 Orca",
       "showFailed": "无法重新显示 {{name}}",
       "listLabel": "已隐藏的项目",
       "show": "显示",

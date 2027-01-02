@@ -28363,7 +28363,6 @@
       "hidden": "{{name}} masqué",
       "hiddenDescription": "Ses terminaux et agents continuent de fonctionner. Vous pouvez le réafficher en bas de la liste des projets.",
       "undo": "Annuler",
-      "hideFailed": "Impossible de masquer {{name}}. Son hôte nécessite peut-être une mise à jour d’Orca.",
       "showFailed": "Impossible d’afficher à nouveau {{name}}.",
       "listLabel": "Projets masqués",
       "show": "Afficher",
