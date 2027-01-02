@@ -34,8 +34,8 @@ export type ManagedRuntime = {
   label: string
   root(dataDirectory: string): string
   /** Told the newest version on this host, whole or damaged, before pin() is read, when that decides
-   *  which releases it follows; null when there is none. Never told while its files can't be read. */
-  noteInstalled?(version: string | null): void
+   *  which releases it follows; null when there is none, undefined while its files can't be read. */
+  noteInstalled?(version: string | null | undefined): void
   pin(): ManagedRuntimePin | null
   pinWithFreshness?(): { value: ManagedRuntimePin | null; fresh: boolean }
   /** Runtimes that follow a published latest release look it up here; pin() answers from it. */
@@ -162,7 +162,7 @@ export function resolveInstalledRuntimeRelease(
 export function newestReleaseVersion(root: string): string | null | undefined {
   const { release, broken, unreadable } = resolveInstalledRuntimeRelease(root, null)
   const versions = [...(release ? [release.version] : []), ...broken].filter((name) =>
-    /^\d/.test(name)
+    /^\d+\.\d+\.\d+$/.test(name)
   )
   return unreadable ? undefined : (versions.sort(VERSION_ORDER.compare).at(-1) ?? null)
 }

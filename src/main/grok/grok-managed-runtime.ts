@@ -25,7 +25,8 @@ const LABEL = 'Grok'
 const REGISTRY = 'https://registry.npmjs.org'
 const PACKAGE = '@xai-official/grok'
 
-const latestSchema = lazyZodSchema(() => z.object({ version: z.string().regex(/^\d+\.\d+\.\d+$/) }))
+// A 2.x published here would move 1.x copies to it.
+const latestSchema = lazyZodSchema(() => z.object({ version: z.string().regex(/^1\.\d+\.\d+$/) }))
 const platformPackageSchema = lazyZodSchema(() =>
   z.object({
     version: z.string(),

@@ -73,6 +73,7 @@ export class ManagedRuntimeInstallation {
   private mutation: Promise<void>
   private facts: { phase: string; read: Promise<InstalledFacts> } | null = null
   private readonly autoUpdater: ManagedRuntimeAutoUpdater
+  private noted: string | null | undefined
 
   constructor(
     private readonly agent: string,
@@ -120,12 +121,14 @@ export class ManagedRuntimeInstallation {
     return this.state.subscribe(onChange)
   }
 
-  private noteInstalled(): void {
+  // Startup cleanup can delete a damaged copy, so only a removal makes a known version unknown.
+  private noteInstalled(removed = false): void {
     if (this.runtime.noteInstalled) {
       const version = newestReleaseVersion(this.root)
-      if (version !== undefined) {
-        this.runtime.noteInstalled(version)
+      if (version || removed) {
+        this.noted = version
       }
+      this.runtime.noteInstalled(version === null ? (this.noted ?? null) : version)
     }
   }
 
@@ -339,6 +342,7 @@ export class ManagedRuntimeInstallation {
   private async runRemove(run: Run): Promise<void> {
     try {
       await this.deps.fence(() => rm(this.root, { recursive: true, force: true }))
+      this.noteInstalled(true)
       await this.autoUpdater.forget().catch(() => undefined)
       this.publish(run, { phase: 'succeeded' })
     } catch (error) {

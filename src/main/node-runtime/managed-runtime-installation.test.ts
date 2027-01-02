@@ -407,6 +407,7 @@ it("never moves Orca's 1.x Grok to 2.x by an update or a repair", async () => {
   )
   await subject.updateIfBehind()
   expect(await settled(subject)).toMatchObject({ installedVersion: '1.0.100', version: '1.0.122' })
+  await writeFile(join(grok.root(data), '2027-backup'), '')
   await rm(command)
   subject.install()
   expect(await settled(subject)).toMatchObject({ installedVersion: null, version: '1.0.122' })
