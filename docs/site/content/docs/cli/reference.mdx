@@ -182,6 +182,14 @@ orca worktree set --worktree active --pr null --gitlab-mr null --json
 
 `--pr` is a GitHub pull request number. `--gitlab-issue` accepts an issue number or `#42`; `--gitlab-mr` accepts a merge request number or `!77`. Numbers must be positive safe integers. The GitLab flags also accept HTTP(S) issue or merge request URLs, including self-hosted instances and nested groups. The URL's host and project must match the workspace's stored GitLab source context or the repository's stored remote. If that identity is missing or different, the command fails before updating metadata. A URL cannot choose another project, change the checkout, or fetch a review branch.
 
+On `create`, `--pr` alone only adds a link. To start the worktree at the GitHub PR's head commit, run this from the repository or specify `--repo`.
+
+```bash
+orca worktree create --name review-123 --pr 123 --checkout-pr --json
+```
+
+Orca uses the PR's branch name and keeps the fork push target when available. A name already in use can get a numeric suffix. Omit `--branch`, `--base-branch` and project selection flags. Setup is skipped by default because a PR can change code that a trusted setup script runs. Pass `--setup run` or `--setup inherit` only if you trust the checkout.
+
 Omitting a flag leaves its link unchanged. On `set`, literal `null` clears only the named link; `create` refuses `null`. Each provider has separate fields, so setting a GitLab issue or merge request preserves GitHub and Linear links.
 
 Folder-based repositories can store numeric links through these commands, but a number does not supply a provider host or project. Without existing source context or a stored remote, pasted GitLab URLs are refused and provider details or clickable links may be unavailable. These flags use fields already supported by the runtime; an older runtime that predates a field may ignore it, so check `worktree show --json` after writing to an older host.

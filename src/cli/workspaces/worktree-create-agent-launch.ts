@@ -26,8 +26,8 @@ import type { RuntimeClient } from '../runtime/client'
 import { printLineageSummary } from './worktree-lineage-summary'
 import { printHookWarning } from './worktree-removal-warnings'
 import {
-  assertMemberSelectionSupported,
-  withMemberSelectionCheck
+  assertWorktreeCreateSupported,
+  withWorktreeCreateChecks
 } from './worktree-create-capabilities'
 import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
 import { withCliAgentLaunchRecovery } from '../agents/agent-launch-recovery'
@@ -52,12 +52,11 @@ export async function createWorktreeWithAgent(args: {
   const { client, flags, create, launch, json, rawArgs } = args
   const capabilities = await getAgentLaunchCapabilities(client)
   // Report unsupported selection before launch recovery would mark the outcome unknown.
-  if (create.selectedGitMemberIds !== undefined) {
-    assertMemberSelectionSupported(
-      capabilities,
-      launch.operationId ? { operationId: launch.operationId } : undefined
-    )
-  }
+  assertWorktreeCreateSupported(
+    create,
+    capabilities,
+    launch.operationId ? { operationId: launch.operationId } : undefined
+  )
   if (
     !capabilities?.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY) ||
     (launch.prompt && !capabilities.includes(AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY))
@@ -88,7 +87,7 @@ export async function createWorktreeWithAgent(args: {
         client.call<RpcResultByMethod['worktree.create']>(
           'worktree.create',
           params,
-          withMemberSelectionCheck(create, params)
+          withWorktreeCreateChecks(create, params)
         ),
         {
           rawArgs,

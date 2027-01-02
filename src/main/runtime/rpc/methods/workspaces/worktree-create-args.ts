@@ -11,6 +11,9 @@ import {
 } from '../../../workspaces/catalog/runtime-repo-selector'
 import { resolveWorkspaceStatusInput } from '#shared/workspace/status/workspace-status-warning'
 import type { WorktreeCreate } from '../../../../../shared/rpc-contract/workspaces/worktree-create-params'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
+import type { RpcContext } from '../../core'
+import { isAgentCommand } from '../../callers/agent-command'
 
 type WorktreeCreateParams = z.infer<typeof WorktreeCreate>
 type CreateProvenance = Pick<
@@ -23,6 +26,40 @@ export function worktreeCreateRepoSelector(
   params: Pick<WorktreeCreateParams, 'repo' | 'repoHostId'>
 ): RuntimeRepoSelector {
   return hostQualifiedRepoSelector(params.repo, params.repoHostId)
+}
+
+/** Resolve inside the replay boundary. A retry still names the same PR after its head moves. */
+export async function resolveWorktreePrCheckout(
+  params: WorktreeCreateParams,
+  context: RpcContext,
+  repoId: string
+): Promise<WorktreeCreateParams> {
+  const prNumber = params.linkedPR
+  if (prNumber == null) {
+    throw new Error('Missing PR number for checkout.')
+  }
+  const repo = `id:${repoId}`
+  const result = await context.runtime.parts.workspaces.resolveManagedPrBase({
+    repoSelector: repo,
+    prNumber,
+    wakeWslDistro: !params.automationProvenanceRequest && !(await isAgentCommand(context))
+  })
+  if ('error' in result) {
+    throw new Error(result.error)
+  }
+  const { baseBranch, headSha, branchNameOverride, compareBaseRef, pushTarget } = result
+  if (!normalizePRCheckHeadSha(headSha) || headSha !== baseBranch || !branchNameOverride?.trim()) {
+    throw new Error(`Could not resolve a pinned head and branch for PR #${prNumber}.`)
+  }
+  return {
+    ...params,
+    repo,
+    baseBranch,
+    branchNameOverride,
+    compareBaseRef,
+    pushTarget,
+    setupDecision: params.setupDecision ?? (params.runHooks ? 'run' : 'skip')
+  }
 }
 
 export function buildManagedWorktreeCreateArgs(

@@ -1,4 +1,7 @@
-import { WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import {
+  WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_PR_CHECKOUT_RUNTIME_CAPABILITY
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { RuntimeClientError, type RuntimeCallOptions } from '../runtime/connection/types'
 
 export function readStatusCapabilities(raw: unknown): readonly string[] | null {
@@ -41,30 +44,50 @@ export function memberResolutionError(
   )
 }
 
-export function assertMemberSelectionSupported(
+type CreateRetry = { operationId: string } | { requestId: string }
+
+function createRequirement(create: Record<string, unknown>) {
+  if (create.checkoutPr === true) {
+    return {
+      requires: WORKTREE_CREATE_PR_CHECKOUT_RUNTIME_CAPABILITY,
+      flag: '--checkout-pr',
+      reason: 'This host cannot check out the PR head.'
+    }
+  }
+  if (create.selectedGitMemberIds !== undefined) {
+    return {
+      requires: WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY,
+      flag: '--member',
+      reason: 'This host cannot confirm repository selection.'
+    }
+  }
+  return undefined
+}
+
+export function assertWorktreeCreateSupported(
+  create: Record<string, unknown>,
   capabilities: readonly string[] | null,
-  retry?: { operationId: string } | { requestId: string }
+  retry?: CreateRetry
 ): void {
-  if (capabilities?.includes(WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY)) {
+  const requirement = createRequirement(create)
+  if (!requirement || capabilities?.includes(requirement.requires)) {
     return
   }
-  const refusal = {
-    requestSent: false,
-    requires: WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY
-  }
+  const { requires, flag, reason } = requirement
+  const refusal = { requestSent: false, requires }
   // Refusing this retry says nothing about what happened on the original host.
   if (retry && 'operationId' in retry) {
     throw new RuntimeClientError(
       'agent_session_operation_unknown',
-      'This host cannot replay a launch with --member. Check the original execution host and keep the same --retry-launch ID.',
+      `This host cannot replay a launch with ${flag}. Check the original execution host and keep the same --retry-launch ID.`,
       { ...refusal, ...retry, launchOutcome: 'unknown' }
     )
   }
   throw new RuntimeClientError(
     'incompatible_runtime',
     retry
-      ? 'This host cannot replay a create with --member. The earlier create may have succeeded. Check worktree ps on the original host and keep the same --retry-request ID.'
-      : 'Update Orca on the execution host before using --member. This host cannot confirm repository selection.',
+      ? `This host cannot replay a create with ${flag}. The earlier create may have succeeded. Check worktree ps on the original host and keep the same --retry-request ID.`
+      : `Update Orca on the execution host before using ${flag}. ${reason}`,
     {
       ...refusal,
       ...(retry ? { ...retry, worktreeCreateOutcome: 'unknown' } : { effectsApplied: false })
@@ -73,13 +96,13 @@ export function assertMemberSelectionSupported(
 }
 
 /** Check the same connection that will dispatch the create, including agent starts and replays. */
-export function withMemberSelectionCheck(
+export function withWorktreeCreateChecks(
   create: Record<string, unknown>,
   params: unknown,
   options?: RuntimeCallOptions,
-  retryRequestId?: string
+  retry?: CreateRetry
 ): RuntimeCallOptions | undefined {
-  if (create.selectedGitMemberIds === undefined) {
+  if (!createRequirement(create)) {
     return options
   }
   const selection = options?.requestSelection
@@ -88,10 +111,7 @@ export function withMemberSelectionCheck(
     requestSelection: {
       ...selection,
       paramsForStatus(raw) {
-        assertMemberSelectionSupported(
-          readStatusCapabilities(raw),
-          retryRequestId ? { requestId: retryRequestId } : undefined
-        )
+        assertWorktreeCreateSupported(create, readStatusCapabilities(raw), retry)
         return selection ? selection.paramsForStatus(raw) : params
       }
     }

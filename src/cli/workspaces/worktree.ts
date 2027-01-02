@@ -5,7 +5,7 @@ import {
   worktreeSetSelectorNextSteps
 } from './worktree-selector-recovery'
 import { cliCaller } from '../automations/automation-caller-chat'
-import type { CommandHandler } from '../dispatch/dispatch'
+import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
 import { refuseRemovalWithHiddenEdits } from './worktree-removal-hidden-edits'
 import { requestWorktreeRemoval } from './worktree-removal-request'
@@ -78,6 +78,32 @@ function getOptionalStartupAgent(flags: Map<string, string | boolean>): TuiAgent
   return parseCliAgent(agent)
 }
 
+function getCheckoutPrNumber(
+  flags: HandlerContext['flags'],
+  linkedPR: number | null | undefined
+): number | undefined {
+  if (flags.get('checkout-pr') !== true) {
+    return undefined
+  }
+  if (linkedPR == null) {
+    throw new RuntimeClientError('invalid_argument', '--checkout-pr requires --pr <number>.')
+  }
+  if (flags.has('branch') || flags.has('base-branch')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--checkout-pr selects both the branch and its starting commit. Omit --branch and --base-branch.'
+    )
+  }
+  // resolvePrBase cannot carry the host qualifier that disambiguates a project setup.
+  if (hasWorkspaceProjectTarget(flags)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'For --checkout-pr, use --repo or run inside the target repository without project flags.'
+    )
+  }
+  return linkedPR
+}
+
 export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree ps': runWorktreePs,
   'worktree list': async ({ flags, client, json }) => {
@@ -109,6 +135,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const branchNameOverride = getPresentStringFlag(flags, 'branch')
     const baseBranch = getPresentNonBlankStringFlag(flags, 'base-branch')
     const reviewLinks = getReviewTargetLinkFlags(flags)
+    const checkoutPr = getCheckoutPrNumber(flags, reviewLinks.linkedPR)
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE || undefined
     const explicitParent = await resolveCreateParentSelector(flags, cwd, client)
     const explicitParentWorktree = explicitParent.parentWorktree
@@ -154,6 +181,11 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
             throw memberResolutionError(error, flags, retryRequestId, agentLaunch?.operationId)
           }
         )
+    if (checkoutPr !== undefined && !repoTarget.repo.startsWith('id:')) {
+      // A name or path can resolve to a different repository while the PR head is fetched.
+      const { result } = await client.call('repo.show', { repo: repoTarget.repo })
+      repoTarget.repo = `id:${result.repo.id}`
+    }
     await assertGitLabLinkFlagProjectsMatch(flags, client, repoTarget)
     const linkedItems = referenceInputs
       ? await resolveReferenceInputs(context, referenceInputs)
@@ -168,8 +200,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       name,
       displayName: name,
       displayNameKind: 'user',
-      baseBranch,
-      branchNameOverride,
+      // The host fingerprints the request before looking up the mutable PR head.
+      ...(checkoutPr === undefined ? { baseBranch, branchNameOverride } : { checkoutPr: true }),
       ...reviewLinks,
       ...linearIssueLink,
       ...(linkedItems ? { linkedItems } : {}),
@@ -177,7 +209,12 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       activate,
       // CLI activation targets its runtime's desktop, never unrelated paired viewers.
       ...(activate ? { navigation: 'host' as const } : {}),
-      ...(await resolveCliSetupCreateFields(client, repoTarget, flags, baseBranch)),
+      ...(await resolveCliSetupCreateFields(
+        client,
+        repoTarget,
+        flags,
+        checkoutPr === undefined ? baseBranch : { prNumber: checkoutPr }
+      )),
       ...(await resolveCreateParentFields(client, {
         explicitParent,
         inferredParent: envParentWorkspace,

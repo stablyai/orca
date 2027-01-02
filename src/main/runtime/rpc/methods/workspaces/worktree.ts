@@ -13,7 +13,11 @@ import { buildCliWorkspaceProvenance } from '../../../../../shared/worktree/crea
 import { createWorktreeWithStartupAgent } from '../../../../agent-launch/startup-agent-worktree-create'
 import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
-import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
+import {
+  buildManagedWorktreeCreateArgs,
+  resolveWorktreePrCheckout,
+  worktreeCreateRepoSelector
+} from './worktree-create-args'
 import { isAgentCommand } from '../../callers/agent-command'
 import {
   creationPlaces,
@@ -152,6 +156,9 @@ export const WORKTREE_METHODS = [
             )
           }
           const repo = await runtime.showRepo(repoSelector)
+          const create = params.checkoutPr
+            ? await resolveWorktreePrCheckout(params, context, repo.id)
+            : params
           const automationProvenance =
             resolveAutomationWorkspaceProvenance({
               authority: runtime.parts.commands.automations,
@@ -169,7 +176,7 @@ export const WORKTREE_METHODS = [
             const result = await createWorktreeWithStartupAgent(
               runtime,
               buildManagedWorktreeCreateArgs(
-                params,
+                create,
                 {
                   automationProvenance,
                   cliProvenance: buildCliWorkspaceProvenance(params.cliProvenanceRequest, {
@@ -224,14 +231,14 @@ export const WORKTREE_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeResolvePrBase,
-    handler: async (params, { runtime }) =>
-      runtime.parts.workspaces.resolveManagedPrBase({
+    handler: async (params, context) =>
+      context.runtime.parts.workspaces.resolveManagedPrBase({
         repoSelector: params.repo,
         prNumber: params.prNumber,
         headRefName: params.headRefName,
         baseRefName: params.baseRefName,
         isCrossRepository: params.isCrossRepository,
-        wakeWslDistro: params.wakeWslDistro
+        wakeWslDistro: params.wakeWslDistro && !(await isAgentCommand(context))
       })
   }),
   defineMethod({

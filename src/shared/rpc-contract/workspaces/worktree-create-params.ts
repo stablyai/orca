@@ -58,6 +58,8 @@ export const WorktreeCreate = lazyZodSchema(() =>
         .optional(),
       linkedIssue: TriStateLinkedIssue,
       linkedPR: TriStateLinkedIssue,
+      // Resolve this PR only after the host admits a fresh create or launch.
+      checkoutPr: z.literal(true).optional(),
       linkedLinearIssue: z.string().optional(),
       linkedLinearIssueWorkspaceId: z.union([z.string(), z.null()]).optional(),
       linkedLinearIssueOrganizationUrlKey: z.union([z.string(), z.null()]).optional(),
@@ -189,6 +191,33 @@ export const WorktreeCreate = lazyZodSchema(() =>
     })
     .superRefine((params, ctx) => {
       assertLinkedWorkItemSourceContextMatch(params, ctx)
+      if (params.checkoutPr) {
+        if (
+          params.linkedPR == null ||
+          !Number.isSafeInteger(params.linkedPR) ||
+          params.linkedPR <= 0
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: 'checkoutPr requires a positive PR number.'
+          })
+        }
+        if (
+          params.repoHostId !== undefined ||
+          params.selectedGitMemberIds ||
+          params.memberBaseBranches ||
+          params.baseBranch !== undefined ||
+          params.branchNameOverride !== undefined ||
+          params.branchIntent ||
+          params.compareBaseRef !== undefined ||
+          params.pushTarget
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: 'PR checkout cannot be combined with branch, push target or project overrides.'
+          })
+        }
+      }
       if (
         (params.parentWorkspace || params.parentWorktree || params.crossStoreParent) &&
         params.noParent === true
