@@ -31,9 +31,10 @@ import {
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { defineStreamingMethod, type RpcContext } from '../core'
+import { botMoveFaultOf } from '../../../bots/move/bot-move-fault'
 import { isPersonCaller } from './orchestration/access/worker-approval-access'
 
-async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
+export async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
   if (ctx.plugin || !isPersonCaller(ctx)) {
     throw new Error('chat_move_refused')
   }
@@ -168,7 +169,7 @@ async function create(ctx: RpcContext, host: Host, params: ChatMoveCreateParams)
   return final
 }
 
-function streamMove(
+export function streamMove(
   ctx: RpcContext,
   emit: (result: unknown) => void,
   run: (signal: AbortSignal) => Promise<unknown>
@@ -193,7 +194,31 @@ function streamMove(
   })
 }
 
-async function runStep(
+/** What a moving bot's chat answers on the new computer until the bot is there, or null. */
+async function botChatAnswer(
+  ctx: RpcContext,
+  host: Awaited<ReturnType<typeof moveHost>>,
+  step: Extract<ChatMoveStep, { action: 'create' | 'decision' | 'cancel' }>,
+  identity: ChatMoveIdentity
+): Promise<ChatMoveStepReply | null> {
+  const { botMove } = identity
+  if (!botMove) {
+    return null
+  }
+  if (step.action === 'cancel') {
+    // It is installed, or given up, with the whole bot.
+    return { reason: 'unsupported' }
+  }
+  if (step.action === 'create') {
+    const fault = await botMoveFaultOf(keepBotChat(ctx, host, step))
+    return fault ?? { identity, answer: 'absent' }
+  }
+  // Its chat is here only with the bot; until then the old computer keeps it and asks again.
+  const settled = await ctx.runtime.parts.bots.records.arrivals.settled(botMove)
+  return settled ? null : { identity, answer: 'absent' }
+}
+
+export async function runStep(
   ctx: RpcContext,
   step: ChatMoveStep,
   signal: AbortSignal
@@ -219,18 +244,9 @@ async function runStep(
   const identity = ChatMoveIdentity.strip().parse(step)
   if (step.action === 'create' || step.action === 'decision' || step.action === 'cancel') {
     const host = await moveHost(ctx, identity, 'target')
-    const { botMove } = identity
-    if (botMove && step.action === 'cancel') {
-      // It is installed, or given up, with the whole bot.
-      return { reason: 'unsupported' }
-    }
-    if (botMove && step.action === 'create') {
-      await keepBotChat(ctx, host, step)
-      return { identity, answer: 'absent' }
-    }
-    // A bot's chat is here only with its bot; until then the old computer keeps it and asks again.
-    if (botMove && !(await ctx.runtime.parts.bots.records.arrivals.settled(botMove))) {
-      return { identity, answer: 'absent' }
+    const early = await botChatAnswer(ctx, host, step, identity)
+    if (early) {
+      return early
     }
     const answer =
       step.action === 'create'
@@ -319,7 +335,11 @@ async function runStep(
     if (again.stopped) {
       held.cut = undefined
     }
-    return lock(ctx, host, step, held, signal)
+    const save = () => lock(ctx, host, step, held, signal)
+    const { departures } = ctx.runtime.parts.bots.records
+    return step.botMove
+      ? ((await departures.lockChat(step.botMove, save)) ?? { reason: 'cancelled' })
+      : save()
   }
   held.locking = commit()
   const reply = await held.locking
@@ -328,6 +348,28 @@ async function runStep(
     held.locking = undefined
   }
   return reply
+}
+
+/** The bot stays here, and its chats go on, or it went, and they stay as copies that name their new place.
+ *  Every one is tried, and a failure is told at the end. */
+export async function endBotChats(
+  ctx: RpcContext,
+  botMove: string,
+  answer: 'arrived' | 'cancelled'
+): Promise<void> {
+  const { store } = (await requireInstalledStructuredHost(ctx)).deps
+  const { signal } = new AbortController()
+  const ended = await Promise.allSettled(
+    store
+      .chatsLockedForBot(botMove)
+      .map((chat) =>
+        runStep(ctx, { ...ChatMoveIdentity.strip().parse(chat), action: 'finish', answer }, signal)
+      )
+  )
+  const failed = ended.find((each) => each.status === 'rejected')
+  if (failed) {
+    throw failed.reason
+  }
 }
 
 export const CHAT_MOVE_METHODS = [

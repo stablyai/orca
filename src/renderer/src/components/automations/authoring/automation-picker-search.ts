@@ -1,10 +1,12 @@
 import { defaultFilter } from 'cmdk'
 import { isRepoSearchQueryTooLarge, searchRepos } from '@/lib/workspace/catalog/repo-search'
 import { resolveWorktreeBranchLabel } from '@/lib/workspace/display/worktree-default-display-name'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   composeQuickOpenText,
   includesComposedSearchText,
-  toComposedSearchQuery
+  toComposedSearchQuery,
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import type { Repo } from '#shared/repository/repo-types'
 import { foldLatinAccents } from '#shared/text/latin-accent-folding'
@@ -145,16 +147,19 @@ export function filterAutomationProjectBots<T extends { name: string }>(
   bots: readonly T[],
   rawQuery: string
 ): SpellingMatches<T> {
-  const trimmed = rawQuery.trim()
-  const query = toComposedSearchQuery(trimmed)
-  const foldedQuery = toComposedSearchQuery(foldPickerSearchText(trimmed))
-  return query.lower
-    ? splitBySpelling(
-        bots,
-        (bot) => includesComposedSearchText(bot.name.toLowerCase(), query),
-        (bot) => includesComposedSearchText(foldPickerSearchText(bot.name), foldedQuery)
-      )
-    : { typed: bots, accentOnly: [] }
+  const searchWords = toSearchWords(rawQuery)
+  const foldedWords = toSearchWords(foldPickerSearchText(rawQuery))
+  return splitBySpelling(
+    bots,
+    (bot) => {
+      const foldedName = foldSearchText(bot.name)
+      return searchWords.every((word) => includesComposedSearchText(foldedName, word))
+    },
+    (bot) => {
+      const foldedName = foldSearchText(foldPickerSearchText(bot.name))
+      return foldedWords.every((word) => includesComposedSearchText(foldedName, word))
+    }
+  )
 }
 
 export function filterAutomationProjectGroups<T extends { sources: readonly Repo[] }>(

@@ -241,12 +241,10 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
             subtitle={kind === 'combo' ? (shortcut?.label ?? '') : macroName}
             leading={{
               label: t('common.cancel', 'Cancel'),
-              symbol: 'close',
               onPress: () => guard.leave(onClose)
             }}
             trailing={{
               label: t('components.customKeyModal.add', 'Add'),
-              symbol: 'check',
               onPress: add,
               disabled: !canAdd
             }}

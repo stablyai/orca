@@ -8,7 +8,7 @@ import {
   useRef,
   useState
 } from 'react'
-import { FlatList, Keyboard, Platform, Text, View } from 'react-native'
+import { FlatList, Keyboard, Platform, Pressable, Text, View } from 'react-native'
 import type { HostInstance, ListRenderItemInfo } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { MobileBotFaceIcon } from '../../components/icons/MobileBotFaceIcon'
@@ -17,14 +17,15 @@ import { CountBadge } from '../../components/feedback/CountBadge'
 import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListMoves } from '../../components/motion/ListMoves'
 import { NavBar } from '../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE } from '../../components/nav-bar/NavBarButton'
 import { useSecondTabTap } from '../../components/nav-bar/second-tab-tap'
 import { ListFoldContext } from '../../layout/list-fold'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { spacing, type } from '../../theme/mobile-theme'
+import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileHomeBotsBottomBar } from '../tabs/MobileHomeBotsBottomBar'
 import { useHeldListOrder, useOrderHold } from '../tabs/use-list-order-hold'
 import type { HomeBotFolder } from './home-bot-folders'
@@ -63,15 +64,14 @@ type NeedsYouOpts = {
   onBarHeight: (height: number) => void
 }
 
+const TRAILING_EDGE_INSET = (NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
 const OVERLAY_SELECTOR = '[aria-modal="true"], [role="dialog"], [role="menu"], [role="menuitem"]'
 const EDITABLE_SELECTOR = 'input, textarea, [contenteditable="true"]'
 const rowKey = (row: HomeBotRow) => row.key
 
 function focusNode(node: HostInstance | null): void {
   if (node && typeof HTMLElement !== 'undefined' && node instanceof HTMLElement) {
-    // A header button's ref is its face; the button around it takes the focus.
-    const target = node.closest<HTMLElement>('[role="button"]') ?? node
-    target.focus({ preventScroll: true })
+    node.focus({ preventScroll: true })
   } else {
     node?.focus()
   }
@@ -206,6 +206,7 @@ function NeedsYouFullPage({
   opts: NeedsYouOpts
   onClose: () => void
 }) {
+  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
@@ -290,12 +291,18 @@ function NeedsYouFullPage({
         <NavBar
           grouped
           leading={
-            <NavBarButton
+            <Pressable
               ref={backRef}
-              icon={ChevronLeft}
+              accessibilityRole="button"
               accessibilityLabel={t('bots.shared.back', 'Back to bots')}
               onPress={onClose}
-            />
+              style={({ pressed }) => [styles.backButton, pressed && pressedStyle]}
+            >
+              <ChevronLeft size={24} color={colors.accentBlue} />
+              <Text style={styles.backText} numberOfLines={1}>
+                {t('bots.shared.backLabel', 'Bots')}
+              </Text>
+            </Pressable>
           }
           center={
             <Text
@@ -313,6 +320,7 @@ function NeedsYouFullPage({
                 accessibilityElementsHidden
                 importantForAccessibility="no-hide-descendants"
                 aria-hidden
+                style={styles.trailingBadge}
               >
                 <CountBadge count={unpinnedAskCount} />
               </View>
@@ -366,5 +374,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   fullPage: { flex: 1, backgroundColor: colors.groupedPage },
   backButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
   backText: { ...type.navAction, color: colors.accentBlue, flexShrink: 1 },
-  fullTitle: { ...type.navTitle, color: colors.textPrimary, flexShrink: 1 }
+  fullTitle: { ...type.navTitle, color: colors.textPrimary, flexShrink: 1 },
+  trailingBadge: { marginRight: TRAILING_EDGE_INSET }
 }))

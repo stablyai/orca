@@ -204,14 +204,14 @@ function exitFields(
 /** For a terminal daemon that ended while no app was connected to it. */
 export function trackHelperEndFoundAtStart(
   helper: BunAotHelper,
-  { job, ...exit }: Partial<HelperExit> & { job: DaemonJob },
+  { job, ...exit }: Partial<HelperExit> & { job?: DaemonJob },
   appVersionMatch: BunAotRuntimeHealthPayload['daemon_app_version_match']
 ): void {
   if (sink?.isEnabled()) {
     sink.track({
       ...helper,
       phase: 'found_ended',
-      daemon_job: job,
+      ...(job ? { daemon_job: job } : {}),
       ...exitFields(exit),
       daemon_app_version_match: appVersionMatch
     })

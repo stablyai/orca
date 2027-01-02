@@ -4,6 +4,7 @@ import { UnreadableBotGroupError } from '../../runtime/orchestration/db/bot-grou
 import { selectOwnedMail } from '../../runtime/orchestration/structured-mail-owner-narrowing'
 import { resumeBotGroupReplies } from './bot-group-latest'
 import { botMailOwner } from './bot-group-runtime'
+import { NO_MOVING_BOTS } from '../move/no-moving-bots.test-fixture'
 import { busy, room, setup } from './bot-group-recovery.test-fixture'
 import type { GroupJournal } from '#shared/bots/groups/bot-group-turn-takeovers'
 import { groupTurnSnapshot } from '../chats/bot-journal-submission.test-fixture'
@@ -14,6 +15,12 @@ const lastTurns = vi.hoisted(() =>
     snapshot: { items: [], submissions: [] }
   }))
 )
+const operationSent = vi.hoisted(() => vi.fn(async () => true))
+const sendTurn = vi.hoisted(() => vi.fn(async () => ({ kind: 'sent' })))
+vi.mock('./bot-group-follow-up-delivery', async (load) => ({
+  ...(await load<Record<string, unknown>>()),
+  sendGroupTurnInMode: sendTurn
+}))
 vi.mock('node:timers/promises', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   setTimeout: sleep
@@ -22,8 +29,9 @@ vi.mock('node:timers/promises', async (load) => ({
 vi.mock('../hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
+    deps: { store: { requireWritableRecord: () => ({ lease: { runtimeFence: 1 } }) } },
     journalReads: (sessionId: string) => ({
-      operationSent: async () => true,
+      operationSent,
       operationWindow: ({ turnIds }: { turnIds?: string[] }) =>
         turnIds ? ended(turnIds[0]!) : lastTurns(sessionId)
     })
@@ -55,7 +63,7 @@ it('rejects another room stored under the requested key before deletion or admis
 it('recovers only verified rooms and preserves unreadable rows until repair', async () => {
   const scout = { id: 'scout', name: 'Scout', avatar: null, agent: 'claude' as const }
   const { db, groups, store, append } = setup({
-    bots: { records: { enabled: () => true, list: () => [scout] } }
+    bots: { records: { departures: NO_MOVING_BOTS, enabled: () => true, list: () => [scout] } }
   })
   const atlas = {
     environmentId: 'env-s',
@@ -124,6 +132,31 @@ it('recovers only verified rooms and preserves unreadable rows until repair', as
   expect(store.pendingRemoteHandOffs(0)).toEqual([])
   expect(store.message('json')?.turns[0].reply).toBe('Ready')
   expect(store.message('handoff:q-json:scout')?.text).toBe('Atlas asked Scout')
+})
+
+// Left to the move, the bot leaves the room with the post unanswered; settled, nobody answers it here.
+it('ends the move of the bot that a post asks, and sends it once the bot stays', async () => {
+  const leaving = new Set(['scout'])
+  const turnsAway = vi.fn(() => true)
+  const list = () => [
+    { id: 'scout', name: 'Scout', avatar: null, agent: 'claude', hostId: 'local' }
+  ]
+  const departures = { leaving: () => leaving, turnsAway }
+  const { groups, store } = setup({
+    bots: { records: { departures, assertEnabled: () => {}, enabled: () => true, list } }
+  })
+  store.put(room())
+  await groups.send({ groupId: 'release', messageId: 'post', text: 'Ready?', revision: 1 })
+  expect(turnsAway).toHaveBeenCalledWith('scout')
+  await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
+  expect(store.pending()).toHaveLength(1)
+  expect(sendTurn).not.toHaveBeenCalled()
+  leaving.clear()
+  operationSent.mockResolvedValueOnce(false)
+  groups.resumePending(() => true)
+  await vi.waitFor(() => expect(store.pending()).toEqual([]))
+  expect(sendTurn).toHaveBeenCalledOnce()
+  expect(store.message('post')?.turns[0].error).toBeUndefined()
 })
 
 it('reads an unreadable chat once more, then places its room by when its turns ended', async () => {

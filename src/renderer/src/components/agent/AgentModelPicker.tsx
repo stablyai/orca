@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
+  modelJumpTarget,
   AgentModelPickerSearchTrailing,
   AgentModelPickerSection,
   AgentModelPickerSkeleton,
@@ -304,7 +305,14 @@ export function AgentModelPicker({
   const jump = useLatestHandler((to: AgentModelJump) => {
     clearTimeout(leaving.current)
     scroll.browse()
-    highlight.move(to.isRow ? to.key : undefined)
+    const line = modelJumpTarget(sections, to)
+    const key = line?.opened ?? line?.key
+    if (to.isRow && line?.toggles === 'closed') {
+      line.onSelect(false)
+    } else {
+      highlight.move(key)
+    }
+    return key
   })
   const fold = ({ key, onFold }: Section): void => {
     scroll.backToHeading(key)
