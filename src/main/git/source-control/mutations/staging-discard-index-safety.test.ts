@@ -6,7 +6,13 @@ import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import type * as GitDiscardPathSafety from '#shared/git/paths/git-discard-path-safety'
-import { bulkStageFiles, bulkUnstageFiles, stageFile, unstageFile } from './staging'
+import {
+  bulkStageFiles,
+  bulkUnstageFiles,
+  stageFile,
+  stageWorktreeChanges,
+  unstageFile
+} from './staging'
 import { bulkDiscardChanges, discardChanges } from './discard-changes'
 import { applyEmptyIndexRemovals } from './intent-to-add-discard'
 
@@ -81,6 +87,26 @@ describe('staging and discard preserve index authority', () => {
     }
     return (action === 'unstage' ? unstageFile : discardChanges)(repo, filePaths[0])
   }
+
+  it.each(['', 'app'])(
+    'stages all changes outside the folders of a sparse checkout, in the workspace "%s"',
+    async (folder) => {
+      const workspace = path.join(repo, folder)
+      await mkdir(path.join(workspace, 'docs'), { recursive: true })
+      await writeFile(path.join(workspace, 'docs/guide.md'), 'guide\n')
+      await writeFile(path.join(workspace, 'docs/not-checked-out.md'), 'other\n')
+      gitCommit(repo, 'initial')
+      await git(['sparse-checkout', 'set', '--no-cone', '/src/'])
+      await mkdir(path.join(workspace, 'docs'), { recursive: true })
+      await writeFile(path.join(workspace, 'docs/guide.md'), 'changed\n')
+      await writeFile(path.join(workspace, 'docs/new.md'), 'new\n')
+
+      await stageWorktreeChanges(workspace, 'all')
+
+      const docs = path.posix.join(folder, 'docs')
+      expect(await git(['status', '--porcelain'])).toBe(`M  ${docs}/guide.md\nA  ${docs}/new.md\n`)
+    }
+  )
 
   it.each(modes)('preserves staged MM content during bulk=$bulk discard', async (mode) => {
     await writeFile(path.join(repo, 'file.txt'), 'committed\n')

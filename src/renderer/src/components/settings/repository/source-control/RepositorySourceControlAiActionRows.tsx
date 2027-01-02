@@ -48,7 +48,7 @@ import {
   readInheritedAgentArgs,
   resolveAgentArgsPlaceholderAgent
 } from './repository-source-control-ai-labels'
-import { getRepositorySourceControlAiActionRecipeSectionId } from '../repository-settings-targets'
+import { getRepositorySourceControlAiActionRecipeSectionId } from '@/lib/settings/repository-settings-targets'
 import { useTranslate } from '@/i18n/use-translate'
 import { SourceControlActionOptionField } from '../../../agent/launch-settings/AgentChoiceOptionField'
 import { pickSourceControlLaunchAgent } from '#shared/source-control/ai/source-control-launch-agent-selection'

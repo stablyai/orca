@@ -37,7 +37,8 @@ export function MobileBotPanelHeader(props: {
       ...(needsYou > 0
         ? {
             accessibilityLabel: t('bots.panel.itemsNeedYou', 'Items, {{count}} need you', {
-              count: needsYou
+              count: needsYou,
+              defaultValue_one: 'Items, {{count}} needs you'
             }),
             trailing: <MobileBotNeedsYouCount count={needsYou} />
           }
