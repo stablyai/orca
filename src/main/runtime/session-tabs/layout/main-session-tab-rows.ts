@@ -129,6 +129,7 @@ export function withMainRowFacts(
     (row): row is BrowserRow =>
       row.type === 'browser' &&
       ![row.id, ...browserIds(row)].some((id) => listed.has(id)) &&
+      runtimeRuns(row) &&
       facts.keepsRuntimePage(row)
   )
   const inventory = facts.windowView?.browserPageInventory
