@@ -143,14 +143,13 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
     hostId,
     hostDisplay,
     onHideSidebar,
-    router
+    router,
+    state
   } = controller
   const moreRef = useRef<HostInstance>(null)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [sharedLinksOpen, setSharedLinksOpen] = useState(false)
-  if (hidden && (menuOpen || sharedLinksOpen)) {
+  if (hidden && menuOpen) {
     setMenuOpen(false)
-    setSharedLinksOpen(false)
   }
   useComputerMenuReadAhead(hostId, client, menuOpen)
   // The computer's own bot links, once it lists bots; a server's live under that server's account.
@@ -205,7 +204,7 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
             icon: Link,
             disabled: disconnected,
             closeBeforePress: true,
-            onPress: () => setSharedLinksOpen(true)
+            onPress: () => state.setSharedLinksOpen(true)
           }
         ]
       : []),
@@ -270,8 +269,8 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
       {listsBots ? (
         <HostSharedLinksSheet
           controller={controller}
-          visible={sharedLinksOpen}
-          onClose={() => setSharedLinksOpen(false)}
+          visible={state.sharedLinksOpen}
+          onClose={() => state.setSharedLinksOpen(false)}
         />
       ) : null}
     </>

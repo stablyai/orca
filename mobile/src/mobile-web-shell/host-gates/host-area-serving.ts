@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect } from 'react'
+import { createContext, useCallback, useContext } from 'react'
 import { useFocusEffect } from 'expo-router'
 
 export const HostAreaServingContext = createContext<(serving: boolean) => void>(() => {})
@@ -23,9 +23,12 @@ export const HostListClearContext = createContext<(clear: boolean) => void>(() =
 /** Mounted in the shell's `floating` slot, which a page with anything open empties. */
 export function HostListClear(): null {
   const report = useContext(HostListClearContext)
-  useEffect(() => {
-    report(true)
-    return () => report(false)
-  }, [report])
+  // Lists of several computers can be stacked: only the one in front counts.
+  useFocusEffect(
+    useCallback(() => {
+      report(true)
+      return () => report(false)
+    }, [report])
+  )
   return null
 }

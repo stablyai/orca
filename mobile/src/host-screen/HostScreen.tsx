@@ -14,6 +14,7 @@ export const HostScreen = memo(function HostScreen({
     state.showWorkspaceOptions ||
     state.showNewWorktree ||
     state.confirmRemoveHost ||
+    state.sharedLinksOpen ||
     [state.actionTarget, actions.deleteFailure, actions.archiveTrustRequest].some(Boolean)
   useEffect(() => {
     onCovered?.(covered)

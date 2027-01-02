@@ -81,6 +81,7 @@ export function useHostScreenState(
   const [actionTarget, setActionTarget] = useState<Worktree | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<Worktree | null>(null)
   const [confirmRemoveHost, setConfirmRemoveHost] = useState(false)
+  const [sharedLinksOpen, setSharedLinksOpen] = useState(false)
   const [showNewWorktree, setShowNewWorktree] = useState(false)
   const setNewWorktreeVisible = useCallback((visible: boolean) => setShowNewWorktree(visible), [])
   const [sleptIds, setSleptIds] = useState<Set<string>>(new Set())
@@ -134,6 +135,7 @@ export function useHostScreenState(
     setSearch,
     setServerNotice,
     setServerWorkspaces,
+    setSharedLinksOpen,
     setShowWorkspaceOptions,
     setShowPinnedInGroups,
     setSleptIds,
@@ -141,6 +143,7 @@ export function useHostScreenState(
     setWorktreesLoaded,
     setWritesSeen,
     showNewWorktree,
+    sharedLinksOpen,
     showWorkspaceOptions,
     showPinnedInGroups,
     setView,

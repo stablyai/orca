@@ -131,6 +131,9 @@ export function useHostScreenController({
   const [newBotHostId, setNewBotHostId] = useState<ExecutionHostId | null>(null)
   // Close sidebar-owned sheets if the sidebar collapses (e.g. flattening out of book posture).
   if (hidden) {
+    if (state.sharedLinksOpen) {
+      state.setSharedLinksOpen(false)
+    }
     if (state.showWorkspaceOptions) {
       state.setShowWorkspaceOptions(false)
     }
