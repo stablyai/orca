@@ -13,6 +13,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
+import { AppStateViewContext, type AppStateView } from '@/store/retained-views/app-state-view'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
@@ -221,3 +222,11 @@ export const ThreadListWorkspaceRow = memo(function ThreadListWorkspaceRow({
     named(<Icon className="size-full" />)
   )
 })
+
+/** Hidden rows keep their last drawing. */
+export const DrawnRows = memo(
+  function DrawnRows({ view, children }: { view: AppStateView | null; children: ReactNode }) {
+    return <AppStateViewContext.Provider value={view}>{children}</AppStateViewContext.Provider>
+  },
+  (previous, next) => next.view !== null && previous.view === next.view
+)

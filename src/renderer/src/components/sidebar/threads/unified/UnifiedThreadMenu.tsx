@@ -30,7 +30,7 @@ import {
   isSidebarThreadPinned,
   toggleSidebarThreadPin
 } from './pinned-threads'
-import { useUnifiedThreads, type UnifiedThreadActions } from './unified-threads-store'
+import { getUnifiedThreadRecords, type UnifiedThreadActions } from './unified-threads-store'
 import { ThreadStartWslHostMenuItem } from './ThreadStartWslHostMenuItem'
 import { readTerminalBell } from './read-terminal-bell'
 import { captureThreadMenuTarget } from './thread-menu-target'
@@ -68,6 +68,10 @@ export function UnifiedThreadMenu({
     onOpenChange?.(next)
   }
   const select = (action: () => void) => () => target?.run(action)
+  const pinned =
+    !archived &&
+    !thread.saved &&
+    isSidebarThreadPinned(thread, getPinnedThreadKeys(), getUnifiedThreadRecords())
   // Only activity events and a terminal's bell carry read state. A snoozed thread shows none.
   const markable =
     !archived &&
@@ -131,26 +135,10 @@ export function UnifiedThreadMenu({
         ))}
         {!archived && !thread.saved ? (
           <ContextMenuItem
-            onSelect={select(() =>
-              toggleSidebarThreadPin(thread, useUnifiedThreads.getState().records)
-            )}
+            onSelect={select(() => toggleSidebarThreadPin(thread, getUnifiedThreadRecords()))}
           >
-            {isSidebarThreadPinned(
-              thread,
-              getPinnedThreadKeys(),
-              useUnifiedThreads.getState().records
-            ) ? (
-              <PinOff />
-            ) : (
-              <Pin />
-            )}
-            {isSidebarThreadPinned(
-              thread,
-              getPinnedThreadKeys(),
-              useUnifiedThreads.getState().records
-            )
-              ? t('threads.unpin', 'Unpin thread')
-              : t('threads.pin', 'Pin thread')}
+            {pinned ? <PinOff /> : <Pin />}
+            {pinned ? t('threads.unpin', 'Unpin thread') : t('threads.pin', 'Pin thread')}
           </ContextMenuItem>
         ) : null}
         {markable ? (

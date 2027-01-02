@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { recomputeOn } from '@/lib/recompute-on'
 import { useShallow } from '@/store/shallow'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
@@ -92,31 +93,40 @@ export function useThreadListRows(
   useEffect(() => {
     migratePinnedThreads(active, records)
   }, [active, pinnedKeys, records])
-  const visibleActive = useMemo(() => {
-    void liveThreads
-    return filtering
-      ? filterListedThreads(active.map(refreshRow), query, unreadOnly, filterOptions)
-      : active
-  }, [active, filterOptions, filtering, liveThreads, query, refreshRow, unreadOnly])
-  const visibleSnoozed = useMemo(() => {
-    if (!filtering) {
-      return snoozed
-    }
-    void liveThreads
-    const matched = filterListedThreads(
-      snoozed.rows().map(refreshRow),
-      query,
-      unreadOnly,
-      filterOptions
-    )
-    return { ...snoozed, length: matched.length, visible: matched, rows: () => matched }
-  }, [filterOptions, filtering, liveThreads, query, refreshRow, snoozed, unreadOnly])
-  const visibleArchived = useMemo(() => {
-    void liveThreads
-    return filtering
-      ? filterListedThreads(archived.map(refreshRow), query, unreadOnly, filterOptions)
-      : archived
-  }, [archived, filterOptions, filtering, liveThreads, query, refreshRow, unreadOnly])
+  const visibleActive = useMemo(
+    () =>
+      recomputeOn([liveThreads], () =>
+        filtering
+          ? filterListedThreads(active.map(refreshRow), query, unreadOnly, filterOptions)
+          : active
+      ),
+    [active, filterOptions, filtering, liveThreads, query, refreshRow, unreadOnly]
+  )
+  const visibleSnoozed = useMemo(
+    () =>
+      recomputeOn([liveThreads], () => {
+        if (!filtering) {
+          return snoozed
+        }
+        const matched = filterListedThreads(
+          snoozed.rows().map(refreshRow),
+          query,
+          unreadOnly,
+          filterOptions
+        )
+        return { ...snoozed, length: matched.length, visible: matched, rows: () => matched }
+      }),
+    [filterOptions, filtering, liveThreads, query, refreshRow, snoozed, unreadOnly]
+  )
+  const visibleArchived = useMemo(
+    () =>
+      recomputeOn([liveThreads], () =>
+        filtering
+          ? filterListedThreads(archived.map(refreshRow), query, unreadOnly, filterOptions)
+          : archived
+      ),
+    [archived, filterOptions, filtering, liveThreads, query, refreshRow, unreadOnly]
+  )
   const lanes = useThreadListLanes(threadGroupBy, repoMap, visibleActive, shownWorkspaces)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const toggleMore = (key: string): void =>

@@ -1,12 +1,10 @@
 import {
-  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useState,
-  type ComponentProps,
-  type ReactNode
+  type ComponentProps
 } from 'react'
 import { createPortal } from 'react-dom'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
@@ -55,6 +53,7 @@ import { ThreadListFilterBar, ThreadListNoMatchesLine } from './ThreadListFilter
 import { UnifiedThreadGroupHeader } from './UnifiedThreadGroupHeader'
 import { UnifiedThreadRow } from './UnifiedThreadRow'
 import {
+  DrawnRows,
   THREAD_LIST_HEADING_HEIGHT_PX,
   ThreadListEmptyLine,
   ThreadListMoreLine,
@@ -129,14 +128,6 @@ export default function UnifiedThreadList({
     </>
   )
 }
-
-/** Hidden rows keep their last drawing. */
-const DrawnRows = memo(
-  function DrawnRows({ view, children }: { view: AppStateView | null; children: ReactNode }) {
-    return <AppStateViewContext.Provider value={view}>{children}</AppStateViewContext.Provider>
-  },
-  (previous, next) => next.view !== null && previous.view === next.view
-)
 
 // oxlint-disable-next-line max-lines-per-function -- one virtualized list whose rows, reveal and shortcuts share an order.
 function Threads({

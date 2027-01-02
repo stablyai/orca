@@ -32,6 +32,7 @@ import { ThreadRowTime } from './ThreadRowTime'
 import { UnifiedThreadMenu } from './UnifiedThreadMenu'
 import {
   currentThread,
+  getUnifiedThreadRecords,
   inWorkspaceOf,
   subscribeThreadRow,
   useUnifiedThreads,
@@ -146,8 +147,7 @@ export function UnifiedThreadRow({
       {mark ? <ThreadMarkState mark={mark} /> : null}
     </ThreadMarkSwap>
   )
-  const isPinned =
-    pinned || isSidebarThreadPinned(thread, pinnedKeys, useUnifiedThreads.getState().records)
+  const isPinned = pinned || isSidebarThreadPinned(thread, pinnedKeys, getUnifiedThreadRecords())
   const waitingWorkers = !archived && !snoozed ? (thread.waitingWorkers ?? []) : []
   const waitingPill =
     waitingWorkers.length > 0 ? (
@@ -165,7 +165,8 @@ export function UnifiedThreadRow({
                 name: waitingWorkers[0].paneTitle || waitingWorkers[0].tab.title
               })
             : t('threads.workersWaiting', '{{count}} workers waiting', {
-                count: waitingWorkers.length
+                count: waitingWorkers.length,
+                defaultValue_one: '{{count}} worker waiting'
               })}
         </span>
       </button>
@@ -208,9 +209,7 @@ export function UnifiedThreadRow({
                     snoozed={snoozed}
                     snoozable={snoozable}
                     pinned={isPinned}
-                    onTogglePin={() =>
-                      toggleSidebarThreadPin(thread, useUnifiedThreads.getState().records)
-                    }
+                    onTogglePin={() => toggleSidebarThreadPin(thread, getUnifiedThreadRecords())}
                     running={busy}
                     woke={mark === 'woke'}
                     actions={actions}
