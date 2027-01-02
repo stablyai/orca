@@ -1,16 +1,21 @@
 import { shallow } from '@/store/shallow'
 import { workItemsCacheKey } from '@/store/github/cache/cache-identity'
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
+import type { ClassifiedError } from '#shared/errors/classified-error'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
+  canonicalExecutionHostId,
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { getTaskSourceCacheScope } from '#shared/work-items/task-source-context'
 import type {
   CacheEntry,
   WorkItemsCacheError,
   WorkItemsCacheSources
 } from '@/store/github/cache/cache-model'
+import type { GitHubWorkItemsFailedRepo } from '@/store/github/github-slice-contract'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import {
   taskPageWorkItemKey,
@@ -22,6 +27,7 @@ import {
 type TaskPageRepoCacheInput = {
   id: string
   path: string
+  displayName?: string
   executionHostId?: string | null
   connectionId?: string | null
   sourceCacheScope?: string | null
@@ -35,6 +41,7 @@ export type TaskPageRepoCacheRowInput = Repo &
 export type TaskPageRepoSourceState = {
   repoId: string
   repoPath: string
+  repoLabel: string
   /** The row's host: a twin's two rows share repoId and can share repoPath. */
   hostId: ExecutionHostId
   sourceKey: string
@@ -142,12 +149,127 @@ export function buildTaskPageRepoSourceState(
     return {
       repoId: repo.id,
       repoPath: repo.path,
+      repoLabel: repo.displayName || repo.path,
       hostId: getRepoExecutionHostId(repo),
       sourceKey: taskPageRepoSourceKey(repo),
       sources: entry?.sources ?? null,
       error: entry?.error ?? null
     }
   })
+}
+
+export type TaskPageFailedSourceRepo = {
+  repoId: string
+  sourceKey: string
+  label: string
+  message: string
+  errorType: ClassifiedError['type']
+}
+
+function canonicalHost(hostId: ExecutionHostId): ExecutionHostId {
+  return canonicalExecutionHostId(hostId) ?? hostId
+}
+
+function matchFailedRepoToSourceState(
+  repos: readonly (TaskPageRepoCacheInput & { displayName?: string })[],
+  stateBySourceKey: ReadonlyMap<string, TaskPageRepoSourceState>,
+  failed: GitHubWorkItemsFailedRepo
+): {
+  repo: TaskPageRepoCacheInput & { displayName?: string }
+  state: TaskPageRepoSourceState
+} | null {
+  const candidates: {
+    repo: TaskPageRepoCacheInput & { displayName?: string }
+    state: TaskPageRepoSourceState
+  }[] = []
+  for (const repo of repos) {
+    if (repo.id !== failed.repoId) {
+      continue
+    }
+    const state = stateBySourceKey.get(taskPageRepoSourceKey(repo))
+    if (state) {
+      candidates.push({ repo, state })
+    }
+  }
+  if (candidates.length === 0) {
+    return null
+  }
+  if (failed.sourceContext?.provider === 'github') {
+    const failedScope = getTaskSourceCacheScope(failed.sourceContext)
+    const exactScopeMatch = candidates.find(({ repo }) => repo.sourceCacheScope === failedScope)
+    if (exactScopeMatch) {
+      return exactScopeMatch
+    }
+  }
+  const hasExplicitHost = Boolean(failed.sourceContext?.hostId || failed.executionHostId)
+  if (hasExplicitHost) {
+    const failedHost = canonicalHost(
+      failed.sourceContext?.hostId ??
+        getRepoExecutionHostId({ executionHostId: failed.executionHostId })
+    )
+    const hostMatches = candidates.filter(({ state }) => canonicalHost(state.hostId) === failedHost)
+    if (hostMatches.length > 0) {
+      return (
+        hostMatches.find(({ state }) => state.repoPath === failed.path) ?? hostMatches[0] ?? null
+      )
+    }
+    return null
+  }
+  const pathMatch = candidates.find(({ state }) => state.repoPath === failed.path)
+  if (pathMatch) {
+    return pathMatch
+  }
+  const localMatch = candidates.find(({ state }) => state.hostId === LOCAL_EXECUTION_HOST_ID)
+  return localMatch ?? (candidates.length === 1 ? (candidates[0] ?? null) : null)
+}
+
+/** Match fetch-level repo failures to selected repos, deduplicating repos already covered by cached errors. */
+export function resolveTaskPageFailedSourceRepos(
+  repos: readonly (TaskPageRepoCacheInput & { displayName?: string })[],
+  sourceState: readonly TaskPageRepoSourceState[],
+  failedRepos: readonly GitHubWorkItemsFailedRepo[]
+): {
+  failedCount: number
+  failedSourceRepos: TaskPageFailedSourceRepo[]
+} {
+  if (failedRepos.length === 0) {
+    return { failedCount: 0, failedSourceRepos: [] }
+  }
+  const stateBySourceKey = new Map<string, TaskPageRepoSourceState>()
+  const erroredSourceKeys = new Set<string>()
+  for (const state of sourceState) {
+    stateBySourceKey.set(state.sourceKey, state)
+    if (state.error) {
+      erroredSourceKeys.add(state.sourceKey)
+    }
+  }
+  const matchedSourceKeys = new Set<string>()
+  const failedSourceRepos: TaskPageFailedSourceRepo[] = []
+  for (const failed of failedRepos) {
+    const matched = matchFailedRepoToSourceState(repos, stateBySourceKey, failed)
+    if (!matched) {
+      continue
+    }
+    const { repo, state } = matched
+    if (matchedSourceKeys.has(state.sourceKey)) {
+      continue
+    }
+    matchedSourceKeys.add(state.sourceKey)
+    if (erroredSourceKeys.has(state.sourceKey)) {
+      continue
+    }
+    failedSourceRepos.push({
+      repoId: state.repoId,
+      sourceKey: state.sourceKey,
+      label: repo.displayName || state.repoPath,
+      message: failed.message,
+      errorType: failed.errorType
+    })
+  }
+  return {
+    failedCount: matchedSourceKeys.size,
+    failedSourceRepos
+  }
 }
 
 export type TaskPageUnresolvedSourceRepo = {

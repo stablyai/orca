@@ -56,6 +56,16 @@ export type GitHubWorkItemRepoArg = {
   hostUnreachable?: boolean
 }
 
+/** Per-repo failure detail returned by `fetchWorkItemsAcrossRepos` without polluting `workItemsCache`. */
+export type GitHubWorkItemsFailedRepo = {
+  repoId: string
+  path: string
+  executionHostId?: string | null
+  sourceContext?: TaskSourceContext | null
+  message: string
+  errorType: ClassifiedError['type']
+}
+
 export type GitHubSlice = {
   githubSourceCollections: GitHubSourceCollections
   githubTaskCache: GitHubTaskRecordCache
@@ -237,7 +247,7 @@ export type GitHubSlice = {
     query: string,
     options?: FetchOptions
   ) => Promise<readonly GitHubWorkItem[] | undefined>
-  /** Fan out across repos with stale-cache fallback; failedCount counts only failures without data. githubUnavailable means all eligible GitHub sources failed reachability, even if stale results remain. */
+  /** Fan out across repos with stale-cache fallback; failedCount matches failedRepos.length and counts only failures without data. githubUnavailable means all eligible GitHub sources failed reachability, even if stale results remain. */
   fetchWorkItemsAcrossRepos: (
     repos: GitHubWorkItemRepoArg[],
     perRepoLimit: number,
@@ -248,6 +258,7 @@ export type GitHubSlice = {
     | {
         items: GitHubWorkItem[]
         failedCount: number
+        failedRepos: GitHubWorkItemsFailedRepo[]
         githubUnavailable: boolean
         requestFailureCount?: number
       }

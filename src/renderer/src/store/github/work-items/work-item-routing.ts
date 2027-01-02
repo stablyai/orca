@@ -25,6 +25,7 @@ import {
   ipcOrRuntimeTargetForHostId
 } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ClassifiedError } from '#shared/errors/classified-error'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { workItemsCacheKey, workItemsInflightRequestKey } from '../cache/cache-identity'
 import type { Attempt } from '../sources/source-preference-ownership'
@@ -285,4 +286,21 @@ export function isGitHubUnavailableWorkItemsError(error: unknown): boolean {
   }
   const message = errorMessage(error)
   return classifyGitHubUnavailable(message) !== null
+}
+
+export function classifyWorkItemsFetchFailure(
+  error: unknown
+): Pick<ClassifiedError, 'type' | 'message'> {
+  const message = errorMessage(error).trim() || 'Failed to load GitHub work.'
+  if (error instanceof RuntimeRpcCallError && error.code !== 'runtime_error') {
+    return { type: 'network_error', message }
+  }
+  const unavailableKind = classifyGitHubUnavailable(message)
+  if (unavailableKind === 'rate_limited') {
+    return { type: 'rate_limited', message }
+  }
+  if (unavailableKind !== null) {
+    return { type: 'network_error', message }
+  }
+  return { type: 'unknown', message }
 }
