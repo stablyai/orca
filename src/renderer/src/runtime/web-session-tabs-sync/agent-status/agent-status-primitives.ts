@@ -109,6 +109,19 @@ export function isClientOwnedAgentStatus(
   )
 }
 
+/** Unmount releases ownership, but host omission cannot retire a fresh client blocker while its surface lives. */
+export function isUnresolvedClientAgentStatus(
+  existing: AgentStatusEntry | undefined,
+  now: number
+): existing is AgentStatusEntry {
+  return (
+    existing !== undefined &&
+    (existing.state === 'waiting' || existing.state === 'blocked') &&
+    existing.mirroredEvidenceReceivedAt === undefined &&
+    isAgentStatusFresh(existing, now)
+  )
+}
+
 /** When host and client compete, stale client status yields to host; ownership alone still protects against host omission. */
 function isFencedClientAgentStatus(
   paneKey: string,

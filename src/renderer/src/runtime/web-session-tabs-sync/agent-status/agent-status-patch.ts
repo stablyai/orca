@@ -26,12 +26,14 @@ import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../share
 import {
   isClientOwnedAgentStatus,
   isMirroredAgentStatusOwnedBy,
+  isUnresolvedClientAgentStatus,
   clientAgentStatusFencesHost,
   hostCompletionPredatesClient,
   hostAgentStatusPiercesClientAuthority,
   isMirroredAgentPaneKeyForTabs,
   agentPaneKeysForTabs,
-  remapHostAgentStatus
+  remapHostAgentStatus,
+  toMirroredPaneKey
 } from './agent-status-primitives'
 import {
   retirePaneLaunchNote,
@@ -82,11 +84,6 @@ export function buildMirroredAgentStatusPatch(
     return null
   }
 
-  const survivingSleepingPaneKeys = new Set(
-    terminalSurfaceTabs.map(
-      (surface) => `${toWebTerminalSurfaceTabId(surface.parentTabId)}:${surface.leafId}`
-    )
-  )
   let retainedSurfaceByHostTabAndPrunedLeafId:
     | Map<string, ReadonlyMap<string, RuntimeMobileSessionTerminalClientTab>>
     | undefined
@@ -100,11 +97,17 @@ export function buildMirroredAgentStatusPatch(
     }
   }
   const mirroredFromHostId = toRuntimeExecutionHostId(environmentId)
+  const publishedPaneKeys = new Set<string>()
   const nextByPaneKey = new Map<string, AgentStatusEntry>()
   for (const surface of terminalSurfaceTabs) {
     const retainedSurface = retainedSurfaceByHostTabAndPrunedLeafId
       ?.get(surface.parentTabId)
       ?.get(surface.leafId)
+    const effectiveLeafId = retainedSurface?.leafId ?? surface.leafId
+    publishedPaneKeys.add(
+      toMirroredPaneKey(surface, effectiveLeafId) ??
+        `${toWebTerminalSurfaceTabId(surface.parentTabId)}:${effectiveLeafId}`
+    )
     const hostEntry = remapHostAgentStatus(surface, worktreeId, retainedSurface)
     if (!hostEntry) {
       continue
@@ -217,14 +220,15 @@ export function buildMirroredAgentStatusPatch(
     if (nextByPaneKey.has(paneKey)) {
       continue
     }
-    if (
-      state.agentStatusByPaneKey.get(paneKey)?.paneSleep &&
-      survivingSleepingPaneKeys.has(paneKey)
-    ) {
+    if (existing.paneSleep && publishedPaneKeys.has(paneKey)) {
       continue
     }
     // Host omission cannot prove OSC-driven exit. Retain owned rows through staleness so wake decays them like local panes instead of erasing them (STA-3107).
-    if (isClientOwnedAgentStatus(paneKey, state.agentStatusByPaneKey.get(paneKey))) {
+    if (isClientOwnedAgentStatus(paneKey, existing)) {
+      continue
+    }
+    // Unmount releases ownership, but host omission cannot retire a fresh client blocker while its surface lives (#22445).
+    if (publishedPaneKeys.has(paneKey) && isUnresolvedClientAgentStatus(existing, now)) {
       continue
     }
     nextAgentStatusByPaneKey = nextAgentStatusByPaneKey.replace([[paneKey, null]])
