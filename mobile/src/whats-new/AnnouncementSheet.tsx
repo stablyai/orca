@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react'
 import { Image, Pressable, useWindowDimensions, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { runOnJS } from 'react-native-reanimated'
-import { SHEET_FLOAT_GAP } from '../components/bottom-drawer/bottom-drawer-constants'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -135,7 +134,7 @@ function useHeroSize(wordsHeight: number): { width: number; height: number; scal
   const screen = useWindowDimensions()
   const insets = useWindowSafeAreaInsets()
   const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
-  const across = screen.width - insets.left - insets.right - SHEET_FLOAT_GAP * 2
+  const across = screen.width - insets.left - insets.right
   const width = isWideLayout ? Math.min(across, modalMaxWidth) : across
   const room = screen.height - insets.top - insets.bottom - spacing.lg * 2 - wordsHeight
   const height = Math.min(room, (STAGE_HEIGHT * Math.min(width, 460)) / STAGE_WIDTH)
@@ -147,8 +146,8 @@ function useHeroSize(wordsHeight: number): { width: number; height: number; scal
 const stylesSheet = themedStyleSheet(() => ({
   hero: {
     overflow: 'hidden',
-    borderTopLeftRadius: radii.sheet,
-    borderTopRightRadius: radii.sheet,
+    borderTopLeftRadius: radii.floating,
+    borderTopRightRadius: radii.floating,
     backgroundColor: '#0b1530'
   },
   art: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },

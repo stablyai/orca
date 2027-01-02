@@ -29,11 +29,13 @@ import {
 } from './codex-structured-session-state'
 import * as ev from './codex-structured-provider-events'
 import { createCodexStructuredNotificationRetry } from './codex-structured-notification-retry'
+import type { CodexAcquisitionEvent } from '../acquisition/codex-structured-acquisition-window'
 import { acquireCodexStructuredSession } from '../acquisition/codex-structured-session-acquire'
 import * as requestEndWait from '../turns/codex-request-end-wait'
 import { changeCodexThreadGoalWithSettings } from '../threads/codex-structured-thread-goal'
 import {
   listCodexThreadBackgroundTerminals,
+  recheckIdleCodexBackgroundCommands,
   runCodexBackgroundWorkProbes
 } from '../background-work/codex-background-terminals'
 import * as backgroundStops from '../background-work/codex-background-task-stops'
@@ -151,7 +153,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   private deliver(
     acquisition: CodexAcquisitionAttempt['window'],
     sessionId: string,
-    event: () => unknown,
+    event: CodexAcquisitionEvent,
     retainedBytes?: number
   ): void {
     if (acquisition.buffer(event, retainedBytes)) {
@@ -204,6 +206,11 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     this.sessions.get(sessionId)?.backgroundTasks.state
 
   relayOpenWork = backgroundStops.codexRelayOpenWork(this.sessions)
+  reconcileStaleChildWork: NonNullable<SessionAdapter['reconcileStaleChildWork']> = (sessionId) => {
+    recheckIdleCodexBackgroundCommands(this.sessions, sessionId, this.deps)
+    // The answer comes later; until then the command still counts as open work.
+    return false
+  }
   keptLaunchOutgrown: NonNullable<SessionAdapter['keptLaunchOutgrown']> = (id, outdated, owes) =>
     codexSessionLaunchOutgrown(
       this.sessions.get(id),

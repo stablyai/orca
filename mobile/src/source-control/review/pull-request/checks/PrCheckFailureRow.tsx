@@ -137,6 +137,7 @@ export function PrCheckFailureRow({
           }}
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
+          aria-expanded={open}
           accessibilityLabel={check.name}
         >
           <View style={styles.leading}>
@@ -213,10 +214,10 @@ export function PrCheckFailureRow({
           {actionable && fixShown ? (
             <MobilePendingButton
               label={fixLabel}
-              icon={<Sparkles size={17} color={colors.onAccent} strokeWidth={2.2} />}
+              icon={<Sparkles size={17} color={colors.bgBase} strokeWidth={2.2} />}
               style={styles.fix}
               labelStyle={styles.fixLabel}
-              spinnerColor={colors.onAccent}
+              spinnerColor={colors.bgBase}
               pending={fixBusy}
               disabled={!fixAvailable}
               onPress={onFix}
@@ -303,10 +304,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
-    borderRadius: radii.button,
-    backgroundColor: colors.accentBlue
+    borderRadius: radii.control,
+    backgroundColor: colors.surfaceBright
   },
-  fixLabel: { ...type.button, color: colors.onAccent },
+  fixLabel: { ...type.button, color: colors.bgBase },
   error: {
     borderLeftWidth: 2,
     borderLeftColor: colors.statusRed,

@@ -13,10 +13,11 @@ import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
 import { getGitHubLabelColor } from '../../../../shared/github/work-items/label-colors'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../shared/quick-open/quick-open-path-search'
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 
 export type PickerOption = { key: string; primary: string; secondary?: string; color?: string }
 
@@ -70,12 +71,11 @@ export function filterPullRequestPickerOptions(
   if (!matchQuery) {
     return options
   }
-  const q = toComposedSearchQuery(matchQuery)
-  return options.filter(
-    (o) =>
-      includesComposedSearchText(o.primary.toLowerCase(), q) ||
-      includesComposedSearchText((o.secondary ?? '').toLowerCase(), q)
-  )
+  const searchWords = toSearchWords(matchQuery)
+  return options.filter((o) => {
+    const text = foldSearchText(`${o.primary}\n${o.secondary ?? ''}`)
+    return searchWords.every((word) => includesComposedSearchText(text, word))
+  })
 }
 
 function pickerFallbackText(
@@ -110,6 +110,39 @@ function pickerFallbackText(
     )
   }
   return error ?? emptyText ?? t('auto.components.github.PRFilterPickers.noMatches', 'No matches')
+}
+
+function PickerStatusMessage(props: {
+  hasItems: boolean
+  hasMatches: boolean
+  customValue: string | null
+  loading: boolean
+  queryTooLarge: boolean
+  error: string | null
+  emptyText?: string
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  // Why: cmdk hides CommandEmpty whenever Clear, @me, Unassigned, or a typed value is mounted.
+  if (
+    !props.hasItems ||
+    (!props.loading &&
+      !props.queryTooLarge &&
+      !props.error &&
+      (props.hasMatches || props.customValue))
+  ) {
+    return null
+  }
+  const message = pickerFallbackText({ ...props, customValue: null }, t)
+  return (
+    <div
+      data-slot="command-empty"
+      cmdk-empty=""
+      role="presentation"
+      className="px-3 py-2 text-xs text-muted-foreground wrap-anywhere"
+    >
+      {message}
+    </div>
+  )
 }
 
 // Allow external authors/reviewers missing from the collaborator-only assignable-user list.
@@ -229,6 +262,15 @@ export function SingleSelectList({
           )
         })}
       </CommandList>
+      <PickerStatusMessage
+        hasItems={Boolean(customValue || activeValue || filtered.length > 0)}
+        hasMatches={filtered.length > 0}
+        customValue={customValue}
+        loading={loading}
+        queryTooLarge={queryTooLarge}
+        error={error}
+        emptyText={emptyText}
+      />
     </Command>
   )
 }
@@ -323,6 +365,15 @@ export function MultiSelectList({
           )
         })}
       </CommandList>
+      <PickerStatusMessage
+        hasItems={Boolean(customValue || selected.length > 0 || filtered.length > 0)}
+        hasMatches={filtered.length > 0}
+        customValue={customValue}
+        loading={loading}
+        queryTooLarge={queryTooLarge}
+        error={error}
+        emptyText={emptyText}
+      />
     </Command>
   )
 }

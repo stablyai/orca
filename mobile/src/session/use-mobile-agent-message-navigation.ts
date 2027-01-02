@@ -2,6 +2,10 @@ import type { MobileSessionGroups } from './mobile-session-groups'
 import { useCallback, useMemo, useRef } from 'react'
 import type { ToastContent } from '../components/feedback/toast-content'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
+import {
+  mobileAgentHostKey,
+  UNRESOLVED_MOBILE_AGENT_HOST
+} from '../agents/mobile-agent-host-context'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
@@ -17,6 +21,7 @@ import {
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
 import { openMobileWorkerSession } from './native-chat/agent-session/open-mobile-worker-session'
+import { dropLaunchedSelection } from './tabs/pending-session-selection'
 
 export type MobileAgentMessageNavigationScope = Pick<
   MobileSessionGroups,
@@ -68,6 +73,7 @@ export function useMobileAgentMessageNavigation(
               .map((message) => message.messageId)
           : []
       const key = JSON.stringify([generation, sender.party, messageIds])
+      dropLaunchedSelection(pendingSelectionRef)
       if (visit.attempt?.key === key) {
         return
       }
@@ -90,7 +96,11 @@ export function useMobileAgentMessageNavigation(
         client?.getGeneration?.() === generation &&
         selectedSessionTabIdRef.current === selected &&
         pendingSelectionRef.current === pending
-      const failure = (outcome: StructuredSessionOpenFailure, redirected = false) => {
+      const failure = (
+        outcome: StructuredSessionOpenFailure,
+        redirected = false,
+        failureHostScope?: string
+      ) => {
         if (current()) {
           showToast(
             {
@@ -99,7 +109,11 @@ export function useMobileAgentMessageNavigation(
                 sender.name ?? '',
                 outcome.surface,
                 outcome.workspaceKind,
-                redirected ? undefined : hostUpdate.message
+                redirected ? undefined : hostUpdate.message,
+                failureHostScope ??
+                  (redirected
+                    ? UNRESOLVED_MOBILE_AGENT_HOST
+                    : (client?.getHostScope?.() ?? mobileAgentHostKey(hostId, executionHost)))
               ),
               // Only an update reopens it: the shared notice's Update.
               action: !redirected && outcome.reason === 'unsupported' ? hostUpdate.action : null
@@ -150,7 +164,7 @@ export function useMobileAgentMessageNavigation(
             )
           )
         } else {
-          failure(result.failure, result.redirected)
+          failure(result.failure, result.redirected, result.hostScope)
         }
       })()
         .catch((error) => failure(structuredSessionOpenFailure(error)))
