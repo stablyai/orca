@@ -28,14 +28,19 @@ export function createStructuredAgentSessionOlderPageLoader({
   let olderPage: { shouldStop: () => boolean; promise: Promise<NativeChatOlderPageResult> } | null =
     null
   return (bound) => {
-    if (!target || (bound && bound.generation !== getSnapshot().olderHistoryGeneration)) {
+    if (
+      !target ||
+      (bound?.generation !== undefined && bound.generation !== getSnapshot().olderHistoryGeneration)
+    ) {
       return Promise.resolve('superseded')
     }
     // Share concurrent page requests so another caller’s refusal cannot look like exhaustion.
     if (olderPage && !olderPage.shouldStop()) {
       return olderPage.promise
     }
-    const shouldStop = captureHistoryReadGuard()
+    const guard = captureHistoryReadGuard()
+    const callerStop = bound?.shouldStop
+    const shouldStop = callerStop ? () => guard() || callerStop() : guard
     if (shouldStop()) {
       return Promise.resolve('superseded')
     }
