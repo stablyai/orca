@@ -1,15 +1,18 @@
-import { memo, type ReactNode } from 'react'
+import { memo, useContext, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
+import { LitRow } from '../../components/list/LitRow'
 import { usePressReadAhead } from '../../hooks/use-press-read-ahead'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { PickedRowContext } from '../../layout/list-beside'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useTitleLine } from '../../theme/use-title-line'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { taskKindLabel } from '../item-detail/mobile-tasks-item-comments'
 import { taskStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
+import { taskItemIdentity } from '../item-detail/github-task-identity'
 import { taskItemStateGlyph } from '../item-detail/mobile-tasks-item-state-glyph'
 import { useTaskAge } from '../item-detail/use-task-age'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
@@ -39,8 +42,10 @@ export const TaskListRow = memo(function TaskListRow(props: {
   const { section, details } = props
   const line = taskRowLine(item, { workspace, section, details }, t, colors)
   const priority = taskPriority(item)
+  const picked = useContext(PickedRowContext)
   return (
     <TaskRow
+      lit={item.provider !== 'gitlabTodo' && picked === taskItemIdentity(item)}
       glyph={taskItemStateGlyph(item, colors)}
       title={item.title}
       spoken={[
@@ -68,6 +73,8 @@ export const TaskListRow = memo(function TaskListRow(props: {
 
 /** A row shaped like the Sessions rows, for a task or a board's own card. */
 export function TaskRow(props: {
+  /** Its page stands beside the list. */
+  lit?: boolean
   glyph: ReturnType<typeof taskItemStateGlyph>
   title: string
   /** What the glyph and the mark show, in words. */
@@ -91,11 +98,13 @@ export function TaskRow(props: {
       accessibilityLabel={[props.title, ...props.spoken, line.lead?.text, line.text, age]
         .filter(Boolean)
         .join(', ')}
+      aria-current={props.lit || undefined}
       {...pressReadAhead}
       disabled={!props.onPress}
       onPress={props.onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
+      {props.lit ? <LitRow /> : null}
       <View style={[styles.lane, titleLine]}>
         <glyph.icon size={18} color={glyph.color} strokeWidth={2} />
       </View>

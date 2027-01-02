@@ -3,7 +3,7 @@ import { getLinkBubblePosition } from './RichMarkdownLinkBubble'
 import { isLinkEditorShortcut } from './rich-markdown-link-editor-shortcut'
 import type { LinkBubbleState } from './RichMarkdownLinkBubble'
 import {
-  createEditableMarkdownLinkBubble,
+  createNewMarkdownLinkBubble,
   getRichMarkdownSelectionLinkBubble
 } from './rich-markdown-selected-link-actions'
 
@@ -46,7 +46,7 @@ export function handleRichMarkdownLinkShortcut({
   }
   const position = getLinkBubblePosition(editor, root)
   if (position) {
-    setLinkBubble(createEditableMarkdownLinkBubble('', position))
+    setLinkBubble(createNewMarkdownLinkBubble(editor, position))
     setEditing(true)
   }
   return true

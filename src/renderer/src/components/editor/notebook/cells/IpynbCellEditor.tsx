@@ -1,3 +1,4 @@
+import { MONACO_BASE_OPTIONS } from '@/components/editor/monaco/monaco-base-options'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Components } from 'react-markdown'
 import type { editor } from 'monaco-editor'
@@ -67,6 +68,8 @@ type IpynbCellSourceProps = {
   source: string
   editing: IpynbEditingCell | null
   editorRef: RefObject<editor.IStandaloneCodeEditor | null>
+  /** The open editor's caret and scroll just before its cell last changed. */
+  viewStateRef: RefObject<editor.ICodeEditorViewState | null>
   onActivate: () => void
   onDeactivate: () => void
   onChange: (source: string) => void
@@ -122,7 +125,8 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
       {editing ? (
         <IpynbSourceEditor
           {...props}
-          press={press}
+          // Why: with a caret to restore, this press is an old one, from another cell at this position.
+          press={editing.viewState ? null : press}
           onEscape={() => {
             leftByEscapeRef.current = true
             onDeactivate()
@@ -219,6 +223,7 @@ function IpynbSourceEditor({
   source,
   editing,
   editorRef,
+  viewStateRef,
   press,
   onDeactivate,
   onEscape,
@@ -251,6 +256,14 @@ function IpynbSourceEditor({
     monaco.editor.setTheme(monacoTheme)
   }, [monacoTheme])
 
+  // Why: declared first, so its cleanup runs before the editor is disposed or takes another cell's text.
+  useLayoutEffect(
+    () => () => {
+      viewStateRef.current = editorRef.current?.saveViewState() ?? null
+    },
+    [cell, editorRef, viewStateRef]
+  )
+
   // Create before paint to avoid placeholders and guessed caret geometry; retain the model and undo history across external reloads.
   useLayoutEffect(() => {
     const container = containerRef.current
@@ -271,7 +284,7 @@ function IpynbSourceEditor({
     // Notebook sources use \n, but on Windows Monaco starts text without line breaks on CRLF.
     model.setEOL(monaco.editor.EndOfLineSequence.LF)
     const editorInstance = monaco.editor.create(container, {
-      dropIntoEditor: { enabled: false },
+      ...MONACO_BASE_OPTIONS,
       model,
       readOnly: !cell.editable,
       automaticLayout: true,
@@ -369,16 +382,23 @@ function IpynbSourceEditor({
       }
     })
     // Escape closes an open widget first; only a bare Escape leaves the cell.
-    // Monaco's commands fire in every editor and outlive this one, so match the editor too.
-    editorInstance.addCommand(
-      monaco.KeyCode.Escape,
-      () => callbacksRef.current.onEscape(),
-      `editorId == '${editorInstance.getId()}' && !suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible`
-    )
+    // editor.addCommand can't be removed and keeps the closed editor alive. These fire in every editor, so match this one.
+    const leaveCellCommandId = `orca.leaveNotebookCell.${editorInstance.getId()}`
+    const leaveCellCommand = monaco.editor.addCommand({
+      id: leaveCellCommandId,
+      run: () => callbacksRef.current.onEscape()
+    })
+    const leaveCellKeybinding = monaco.editor.addKeybindingRule({
+      keybinding: monaco.KeyCode.Escape,
+      command: leaveCellCommandId,
+      when: `editorId == '${editorInstance.getId()}' && !suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible`
+    })
     const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
     return () => {
       window.removeEventListener('focus', deactivateUnlessFocusReturned)
       cleanupFindShortcut()
+      leaveCellKeybinding.dispose()
+      leaveCellCommand.dispose()
       editorInstance.dispose()
       model.dispose()
       editorRef.current = null

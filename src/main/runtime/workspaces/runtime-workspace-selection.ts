@@ -5,6 +5,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { WORKSPACE_ON_OTHER_RUNTIME } from '#shared/remote-runtime/protocol/preflight-runtime-capabilities'
 import { wslDistroHoldMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
@@ -84,6 +85,11 @@ export class RuntimeWorkspaceSelection {
     }
     const connectionId = getRepoSshConnectionId(workspace)
     if (checkPath) {
+      // Every chat, worker and terminal that starts here asks for its folder first.
+      const bots = this.host.getStore()?.getBots() ?? []
+      if (botOfHomeWorkspace(bots, folderWorkspaceKey(workspace.id))?.deleting) {
+        throw new Error('bot_not_found')
+      }
       const readStatus = () =>
         getResolvedFolderWorkspacePathStatus(workspace, getRepoExecutionHostId(workspace))
       if (options.wslUserAct) {

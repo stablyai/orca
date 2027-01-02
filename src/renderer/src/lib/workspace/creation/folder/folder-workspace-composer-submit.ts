@@ -20,7 +20,11 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useAppStore } from '@/store/index'
 import type { SubmitFolderWorkspaceCreateParams } from './folder-workspace-composer-submit-input'
-import { planFolderWorkspaceLaunch } from './folder-workspace-launch-planning'
+import {
+  planFolderWorkspaceLaunch,
+  readFolderWorkspaceLaunchTarget,
+  requestFolderWorkspaceLaunchPreferences
+} from './folder-workspace-launch-planning'
 import {
   openCreatedFolderWorkspace,
   startCreatedFolderWorkspaceInBackground
@@ -46,9 +50,12 @@ export async function submitFolderWorkspaceCreate(
     lastAutoName: params.lastAutoName,
     linkedWorkItem
   })
-  const launch = await planFolderWorkspaceLaunch(
-    params.noteIsPrompt ? { ...params, linkedWorkItem: null } : params
-  )
+  const launchParams = params.noteIsPrompt ? { ...params, linkedWorkItem: null } : params
+  const launchTarget = readFolderWorkspaceLaunchTarget(launchParams)
+  const preferencesRequest = requestFolderWorkspaceLaunchPreferences(launchParams)
+  const preferences = preferencesRequest && (await preferencesRequest)
+  // Only the host's answer may be awaited: a later wait would create from an outdated plan.
+  const launch = planFolderWorkspaceLaunch(launchParams, launchTarget, preferences)
   // Planning can wait for a paired host's settings, and creating also runs setup.
   if (params.isCancelled?.()) {
     throw new DOMException('Folder workspace create cancelled', 'AbortError')

@@ -22,7 +22,6 @@ export function useNativeChatScrollMargin({
   const sizerElementRef = useRef<HTMLDivElement | null>(null)
   const [scrollMargin, setScrollMargin] = useState(0)
   const measuredScrollMargin = useRef(0)
-  const measuredFreeSpace = useRef(0)
   /** Whether the older-history row showed at the last margin read; null before the first. */
   const hadOlderRow = useRef<boolean | null>(null)
   // Measure actual in-flow predecessors; stale margins misplace every row, so older-history controls stay out of flow.
@@ -44,18 +43,13 @@ export function useNativeChatScrollMargin({
     if (offset === measuredScrollMargin.current) {
       return
     }
-    // The free space above a short page is compensated where it changes, not with the row.
-    const column = sizer?.parentElement
-    const freeSpace = (column && Number.parseFloat(getComputedStyle(column).marginTop)) || 0
-    const freeSpaceChange = freeSpace - measuredFreeSpace.current
-    measuredFreeSpace.current = freeSpace
     if (rowToggled && container.scrollTop > 0) {
       const previous = container.scrollTop
       // Near the end the shrink has already clamped scrollTop; start from the offset the virtualizer meant.
       const atEnd = previous >= container.scrollHeight - container.clientHeight - UNSEEN_SCROLL_PX
       const meant = scrollOffset.current?.() ?? previous
       const base = atEnd ? Math.max(previous, meant) : previous
-      container.scrollTop = base + offset - measuredScrollMargin.current - freeSpaceChange
+      container.scrollTop = base + offset - measuredScrollMargin.current
       if (container.scrollTop !== previous) {
         programmaticScrollMarks.mark(container.scrollTop)
       }

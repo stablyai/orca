@@ -1,8 +1,10 @@
 import { botCodedText } from '#shared/bots/core/bot-failure-copy'
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { useBotActivity } from '@/components/bots/work/use-bot-activity'
 import { lookNow } from '@/components/bots/automations/bot-up-next-actions'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { formatAutomationDateTime } from '@/components/automations/automation-page-parts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -27,6 +29,7 @@ import {
   type UpNextState
 } from '#shared/bots/look-around/bot-look-around'
 import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
+import { SettingsControlsOffContext } from '@/components/bots/settings-view/BotSettingsRows'
 import { Switch } from '@/components/ui/switch'
 import { everyLabel } from '@/components/bots/automations/bot-upcoming-copy'
 import { lookAroundLine } from '@/components/bots/settings-view/bot-settings-row-states'
@@ -75,6 +78,8 @@ export function BotLookAroundSection({
   update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const controlsOff = useContext(SettingsControlsOffContext)
+  const { revision, statuses } = useHostAgentCatalogRevision(bot.hostId)
   const setting = botLookAround(bot)
   const { upNext } = useBotActivity(bot)
   const [focus, setFocus] = useState(setting.focus)
@@ -135,13 +140,18 @@ export function BotLookAroundSection({
             description={t(
               'settings.bots.lookAround.everyDescription',
               'Each look uses your {{agent}} plan, like a short chat.',
-              { agent: botAgentLabel(bot.agent) }
+              {
+                agent: recomputeOn([revision, statuses], () =>
+                  botAgentLabel(bot.agent, bot.hostId, statuses)
+                )
+              }
             )}
             control={
               <Select
+                disabled={controlsOff}
                 value={setting.every}
                 onValueChange={(value) => {
-                  if (isEvery(value)) {
+                  if (!controlsOff && isEvery(value)) {
                     change({ every: value })
                   }
                 }}
@@ -202,38 +212,41 @@ export function BotLookAroundSection({
               )}
             </p>
           </div>
-          <SettingsRow
-            label={t('settings.bots.lookAround.lastLooked', 'Last looked')}
-            description={
-              <>
-                {lastLookedText(state, upNext?.items.length ?? 0)}
-                {state?.error ? (
-                  <>
-                    <br />
-                    {botCodedText(state.error, state.failure, t)}
-                  </>
-                ) : null}
-                <br />
-                {t(
-                  'settings.bots.lookAround.whileRunning',
-                  'Orca must be running on this computer.',
-                  { name: bot.name }
-                )}
-              </>
-            }
-            control={
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={state?.running === true || bot.paused}
-                onClick={() => void lookNow(bot)}
-              >
-                {state?.running
-                  ? t('settings.bots.lookAround.looking', 'Looking…')
-                  : t('bots.upNext.lookNow', 'Look now')}
-              </Button>
-            }
-          />
+          {/* A teammate isn't told how the last look went; they start one from the bot's Home. */}
+          {bot.shareViewer ? null : (
+            <SettingsRow
+              label={t('settings.bots.lookAround.lastLooked', 'Last looked')}
+              description={
+                <>
+                  {lastLookedText(state, upNext?.items.length ?? 0)}
+                  {state?.error ? (
+                    <>
+                      <br />
+                      {botCodedText(state.error, state.failure, t)}
+                    </>
+                  ) : null}
+                  <br />
+                  {t(
+                    'settings.bots.lookAround.whileRunning',
+                    'Orca must be running on this computer.',
+                    { name: bot.name }
+                  )}
+                </>
+              }
+              control={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={state?.running === true || bot.paused}
+                  onClick={() => void lookNow(bot)}
+                >
+                  {state?.running
+                    ? t('settings.bots.lookAround.looking', 'Looking…')
+                    : t('bots.upNext.lookNow', 'Look now')}
+                </Button>
+              }
+            />
+          )}
         </>
       ) : null}
     </section>

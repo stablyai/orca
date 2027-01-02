@@ -55,6 +55,7 @@ class WorkerDockFeed {
   private retry: ReturnType<typeof setTimeout> | undefined
   private aging: ReturnType<typeof setTimeout> | undefined
   private generation = 0
+  private lostRevision = false
   private active = false
   private clockOffsetMs = 0
   get unused(): boolean {
@@ -95,8 +96,16 @@ class WorkerDockFeed {
     available: boolean,
     retryingInitialStartup = false
   ): void {
-    if (snapshot && this.state.snapshot && snapshot.revision < this.state.snapshot.revision) {
+    if (
+      snapshot &&
+      !this.lostRevision &&
+      this.state.snapshot &&
+      snapshot.revision < this.state.snapshot.revision
+    ) {
       return
+    }
+    if (snapshot && snapshot !== this.state.snapshot) {
+      this.lostRevision = false
     }
     // Hosts predating currentOnly still include settled entries in the same snapshot.
     if (snapshot && !snapshot.currentOnly) {
@@ -147,7 +156,7 @@ class WorkerDockFeed {
         }
       }
     }
-    this.live = this.active
+    this.live = this.active && !this.lostRevision
     this.state = {
       snapshot: snapshot ?? this.state.snapshot,
       available,
@@ -167,7 +176,7 @@ class WorkerDockFeed {
     this.retry = undefined
     this.active = true
     this.live = false
-    const generation = ++this.generation
+    let generation = ++this.generation
     const live = () => generation === this.generation && this.listeners.size > 0
     const lose = (error?: unknown) => {
       if (!live()) {
@@ -205,6 +214,14 @@ class WorkerDockFeed {
           } else {
             lose({ code: 'invalid_runtime_response' })
           }
+        },
+        onLost: () => {
+          if (!live()) {
+            return
+          }
+          generation = ++this.generation
+          this.lostRevision = true
+          this.publish(null, false)
         },
         onError: lose,
         onClose: lose

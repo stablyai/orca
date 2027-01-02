@@ -30,7 +30,7 @@ import {
 } from '../new-workspace/composer/composer-lazy-dialogs'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWorkspaceComposerCard'
-import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
+import { restoreAgentSettingsInvoker } from '@/components/agent/settings-dialog/restore-agent-settings-invoker'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useComposerHostedAddProject } from '../new-workspace/project-selection/use-composer-hosted-add-project'
 import { useComposerState } from '@/hooks/useComposerState'
@@ -130,7 +130,14 @@ function useComposerLaunch(
     startInChat
   })
   const agent = useComposerQuickAgent(cardProps, modalData, noProject)
-  const { quickAgent, readAgentPick, pickerDraft, readPickerInputs, launchSelection } = agent
+  const {
+    quickAgent,
+    readAgentPick,
+    pickerDraft,
+    readPickerInputs,
+    rememberPick,
+    launchSelection
+  } = agent
   const hostUpdate = useStartPageHostUpdate({
     enabled: renderPage !== undefined,
     hostId: noProject.selected
@@ -172,9 +179,9 @@ function useComposerLaunch(
   const { startsThread, terminalCommand, readCreateOptions, readResume } = page
   const addProject = useComposerHostedAddProject({
     nameInputRef,
-    selectAddedProjectRepo: useLatestHandler((repoId) => {
+    selectAddedProjectRepo: useLatestHandler((repoId, hostId) => {
       noProject.choose(false)
-      selectAddedProjectRepo(repoId)
+      selectAddedProjectRepo(repoId, hostId)
     }),
     selectAddedProjectGroup: useLatestHandler((groupId) => {
       noProject.choose(false)
@@ -218,6 +225,7 @@ function useComposerLaunch(
       setupOnly: quickAgent === null && !terminalCommand,
       ...(terminalCommand ? { terminalCommand } : {}),
       launchChoice: launchSelection.choice,
+      preferChat: launchSelection.wantsChat,
       ...createOptions,
       openForm,
       onLegacyPreparationFailure: (error) => {
@@ -247,16 +255,23 @@ function useComposerLaunch(
     quickAgent,
     terminalCommand,
     launchSelection.choice,
+    launchSelection.wantsChat,
     submitQuick,
     readPickerInputs,
     readCreateOptions,
     isSubmissionCancelled,
     readResume
   ])
+  const start = startsThread ? page.start : createNow
   const submission = useCreateAfterEmojiShortcodes(
     cardProps,
     createDisabled,
-    startsThread ? page.start : createNow,
+    useCallback(async () => {
+      if (!createDisabled && !page.talksToContact) {
+        rememberPick(page.chatModel)
+      }
+      await start()
+    }, [createDisabled, page.chatModel, page.talksToContact, rememberPick, start]),
     modalData.prefilledNameShortcodes,
     () => {
       const sent = taskBox?.submitted?.current

@@ -17,11 +17,13 @@ export function GitGraphDetails({
   item,
   commitActions,
   actions,
+  scrollElement,
   onParent
 }: {
   item: GitHistoryItem
   commitActions?: ReactNode
   actions: ReturnType<typeof useGitHistoryCommitActions>
+  scrollElement: HTMLElement | null
   onParent: (id: string) => void
 }) {
   const t = useTranslate()
@@ -46,9 +48,10 @@ export function GitGraphDetails({
       live = false
     }
   }, [item, loadFiles])
-  const body = item.message.startsWith(item.subject)
-    ? item.message.slice(item.subject.length).trim()
-    : item.message
+  const message = item.message.trimStart()
+  const body = message.startsWith(item.subject)
+    ? message.slice(item.subject.length).trim()
+    : message
   return (
     <div>
       <div className="space-y-3 p-4">
@@ -94,6 +97,7 @@ export function GitGraphDetails({
       </div>
       <GitHistoryCommitFiles
         state={files}
+        scrollElement={scrollElement}
         onOpenFile={(entry, event) => actions.openCommitFile(item, entry, event)}
       />
     </div>

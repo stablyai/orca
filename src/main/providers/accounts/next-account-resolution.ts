@@ -35,7 +35,7 @@ import {
 } from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
-import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
+import { claudeRecoveryLogin, hasCodexSubscription, type LoginCheck } from './next-account-sign-in'
 import {
   classifyCooldownSkipRoom,
   logNoAccountOnce,
@@ -125,8 +125,26 @@ export function usageRejectsLogin(
 export const classifyAccountUsage = (r: AR, a: AA, w: MW, n: number) =>
   evalClaude(r, a, w, n, STALE_THRESHOLD_MS).status
 
+function isHydratedNonSpentReading(
+  demand: order.AccountQuotaDemand,
+  latest: AccountReading,
+  auth: AccountAuthentication,
+  now: number
+): boolean {
+  if (!latest?.usageMetadata?.hydrated) {
+    return false
+  }
+  const opts = { auth, staleMs: STALE_THRESHOLD_MS }
+  return order.evaluatePayerDemand(demand, latest, now, opts).status !== 'spent'
+}
+
 export type NextHostAccountResolution =
-  | { candidate: AccountCandidate; renewed?: string[] }
+  | {
+      candidate: AccountCandidate
+      renewed?: string[]
+      /** Usage ids to read before trusting this pick, set only when nobody is known to have room. */
+      unread?: ReadonlySet<string>
+    }
   | {
       reason: AutomaticAccountSwitchSkipReason
       /** Why each later account was passed over, for the log. */
@@ -195,14 +213,19 @@ export async function resolveNextHostAccount(input: {
     paused: false
   }
   const skipped: SkippedAccountCandidate[] = []
-  const skip = (account: { id: string }, reason: SkippedAccountCandidate['reason']) => {
-    skipped.push({ id: account.id, reason })
+  const skip = (
+    account: { id: string },
+    reason: SkippedAccountCandidate['reason'],
+    checkLogin?: LoginCheck
+  ) => {
+    skipped.push({ id: account.id, reason, ...(checkLogin && { checkLogin }) })
     flags[reason] = true
   }
 
-  type Login = { home: string; covered: boolean; checkLogin?: () => Promise<boolean> }
+  type Login = { home: string; covered: boolean; checkLogin: LoginCheck }
   // Unknown usage waits until every account known to have room has been tried.
   const unknown: {
+    key: string
     account: (typeof candidates)[number]
     login: Login
     latest: AccountReading
@@ -212,8 +235,9 @@ export async function resolveNextHostAccount(input: {
     login: Login,
     latest: AccountReading
   ): Promise<NextHostAccountResolution | undefined> => {
-    if (usageRejectsLogin(latest, account, now) || (await login.checkLogin?.()) !== true) {
-      skip(account, 'notSignedIn')
+    const signedIn = !usageRejectsLogin(latest, account, now) && (await login.checkLogin())
+    if (!signedIn) {
+      skip(account, signedIn === undefined ? 'couldNotCheck' : 'notSignedIn')
       return undefined
     }
     if (!input.skipHistoryCheck) {
@@ -306,6 +330,7 @@ export async function resolveNextHostAccount(input: {
       if (
         !latest ||
         now - latest.updatedAt > STALE_THRESHOLD_MS ||
+        isHydratedNonSpentReading(demand, latest, account, now) ||
         payers.some((payer) => {
           const marks = payer && cooldownIndex.get(codec.cooldownPayerMapKey(payer))
           return marks?.some(
@@ -317,12 +342,13 @@ export async function resolveNextHostAccount(input: {
       ) {
         unread.add(candidateKey)
       }
-      skip(account, 'coolingDown')
+      const signedOut = !withoutPlan && usageRejectsLogin(latest, account, now)
+      skip(account, 'coolingDown', signedOut ? () => Promise.resolve(false) : login.checkLogin)
       coolingDown.push({ payers, reading: usage === 'spent' ? latest : null })
       continue
     }
     if (usage === 'unknown') {
-      unknown.push({ account, login, latest })
+      unknown.push({ key: candidateKey, account, login, latest })
       continue
     }
     const picked = await admit(account, login, latest)
@@ -330,9 +356,20 @@ export async function resolveNextHostAccount(input: {
       return picked
     }
   }
-  for (const { account, login, latest } of unknown) {
+  for (const [index, { account, login, latest }] of unknown.entries()) {
     input.assertCurrent?.()
     const picked = await admit(account, login, latest)
+    if (picked && 'candidate' in picked) {
+      if (
+        latest?.status === 'ok' &&
+        !latest.usageMetadata?.hydrated &&
+        now - latest.updatedAt <= STALE_THRESHOLD_MS
+      ) {
+        return picked
+      }
+      unknown.slice(index).forEach(({ key }) => unread.add(key))
+      return { ...picked, unread }
+    }
     if (picked) {
       return picked
     }
@@ -351,6 +388,28 @@ export async function resolveNextHostAccount(input: {
       : undefined
   const details = skipped.length ? { skipped, ...(unread.size && { unread }) } : {}
   return { reason, ...details, ...(cooldownRoom ? { cooldownRoom } : {}) }
+}
+
+/** A reset can't help when every cooling-down account is also signed out. Changes the reason only,
+ *  and reads logins until one works, so call it once nothing could be picked. */
+export async function recheckCoolingDownLogins(
+  next: NextHostAccountResolution
+): Promise<NextHostAccountResolution> {
+  if (!('reason' in next) || next.reason !== 'all-cooling-down' || !next.skipped) {
+    return next
+  }
+  const skipped: SkippedAccountCandidate[] = []
+  for (const entry of next.skipped) {
+    if (entry.reason !== 'coolingDown') {
+      skipped.push(entry)
+    } else if ((await entry.checkLogin?.()) === false) {
+      skipped.push({ id: entry.id, reason: 'notSignedIn' })
+    } else {
+      return next
+    }
+  }
+  const flags = Object.fromEntries(skipped.map(({ reason }) => [reason, true]))
+  return { reason: pickAutomaticSwitchSkipReason(flags), skipped }
 }
 
 /** `resolveNextHostAccount`, logging why no account could take over. */

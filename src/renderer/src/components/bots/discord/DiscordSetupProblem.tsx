@@ -2,7 +2,7 @@
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { refreshBotDiscord } from '@/lib/bot-discord-state'
+import { refreshBotDiscord } from '@/lib/bots/connectors/bot-discord-state'
 import type { Bot } from '#shared/bot-types'
 import { BOT_DISCORD_OFF } from '#shared/connector-bot-discord-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'

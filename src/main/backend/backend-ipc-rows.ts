@@ -43,7 +43,7 @@ import { installBackendWindowBroadcast } from './backend-window-broadcast'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
 import { installBackendWindowRelays } from './backend-window-relays'
-import { installBackendWslReask } from './backend-wsl-reask'
+import { installBackendWslReask } from './backend-wsl-reask-ipc-registration'
 import type { BackendExposedCoreServices } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
 
@@ -162,6 +162,10 @@ export async function registerBackendIpcRows(
       ? createBackendLimitsWindowSync(services.accountServices.rateLimits, hostSend)
       : undefined
   })
+  if (process.platform === 'win32' || import.meta.env.MODE === 'e2e') {
+    const { registerBackendWslMoves } = await import('./backend-wsl-move-ipc-registration')
+    registerBackendWslMoves(options, relays.moveWindows)
+  }
   senderCleanups.push(relays.onSenderCleanup)
   registerCleanup(relays.dispose)
   relays.afterFirstWindow(registerBackendStarNag(options, relays.starNagWindows))

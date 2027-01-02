@@ -30,7 +30,7 @@ Add `"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schem
 | `engines.orca` | string | yes | 1.4.160 | Oldest Orca release this plugin runs on, as `>=x.y.z`. Raise it to the newest "Since" of any field you use; a format 2 manifest needs at least `>=1.4.245`, because older Orca cannot read format 2. Example: `">=1.4.245"` |
 | `main` | string | no | 1.4.160 | Node entry run in an out-of-process plugin worker: a `.js`/`.mjs` module, or a `.ts`/`.mts` module that Orca transpiles when it loads (needs `engines.orca` `>=1.4.246`). Requires the `trusted-worker` execution profile, and is required by it, by `contributes.events`, by `contributes.hooks` and by any command without an `action`. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"dist/main.mjs"` |
 | `contributes` | object | no | 1.4.160 | What the plugin adds to Orca. Every point defaults to empty. |
-| `contributes.panels` | [PanelContribution](#panelcontribution)[] | no | 1.4.160 | Sidebar panels. At most 64. |
+| `contributes.panels` | [PanelContribution](#panelcontribution)[] | no | 1.4.160 | Sidebar panels and full pages. At most 64. |
 | `contributes.commands` | [CommandContribution](#commandcontribution)[] | no | 1.4.160 | Command palette entries. At most 256. |
 | `contributes.events` | [EventContribution](#eventcontribution)[] | no | 1.4.160 | Events delivered to the plugin worker. At most 5. |
 | `contributes.hooks` | [HookContribution](#hookcontribution)[] | no | 1.4.248 | Hooks the worker runs before or after Orca acts; Orca waits only on plugins that list one. At most 8. |
@@ -47,7 +47,7 @@ Add `"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schem
 | `contributes.settings` | [SettingContribution](#settingcontribution)[] | no | 1.4.246 | Settings Orca shows under the plugin in Settings; code reads them with `settings.get` (`settings:own`). At most 64. |
 | `contributes.statusBarItems` | [StatusBarItemContribution](#statusbaritemcontribution)[] | no | 1.4.248 | Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled. At most 8. |
 | `contributes.mcpServers` | [McpServerContribution](#mcpservercontribution)[] | no | 1.4.276 | MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16. |
-| `contributes.chatApps` | [ChatAppContribution](#chatappcontribution)[] | no | 1.4.330 | Chat apps the worker connects, listed under Connectors. At most 8. Experimental: the format can still change. |
+| `contributes.chatApps` | [ChatAppContribution](#chatappcontribution)[] | no | 1.4.331 | Chat apps the worker connects, listed under Connectors. At most 8. Experimental: the format can still change. |
 | `contributes.agentHarnesses` | any[] | no | 1.4.245 | Reserved for coding-agent harness definitions; must be empty until their format is defined. |
 | `contributes.skills` | any[] | no | 1.4.245 | Reserved for agent skills; must be empty until their format is defined. |
 | `contributes.taskSources` | any[] | no | 1.4.245 | Reserved for task sources; must be empty until their format is defined. |
@@ -62,7 +62,7 @@ Add `"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schem
 
 ## PanelContribution
 
-A sidebar panel. Requires the `sandboxed-ui` execution profile or higher.
+A sidebar panel or a full page. Requires the `sandboxed-ui` execution profile or higher.
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
@@ -72,6 +72,7 @@ A sidebar panel. Requires the `sandboxed-ui` execution profile or higher.
 | `entry` | string | yes | 1.4.160 | What the panel runs: an HTML page for `ui: "html"`, a `.js`/`.mjs` module for `ui: "components"`. Either may instead be a `.ts`/`.tsx`/`.mts`/`.jsx` file, which Orca transpiles when it loads (needs `engines.orca` `>=1.4.246`; an `html` panel then gets a generated page around it). It is trusted code: install panels you trust. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"dist/panel.html"` |
 | `ui` | `"html"` \| `"components"` | no | 1.4.246 | How the panel draws its UI. `html` (default) shows `entry` as a web page in an isolated frame; `components` runs `entry` as a hidden module and Orca draws the component tree it returns with its own controls. Example: `"components"` |
 | `whenHidden` | `"close"` \| `"keep"` | no | 1.4.291 | What happens to the panel page while it is hidden (another sidebar tab is picked, or the sidebar is closed). `close` (default) closes the page; it loads again when the panel is shown. `keep` keeps the page running, so it comes back without reloading, with its scroll position and inputs. Only `html` panels keep a page: a `components` panel ignores `keep`, with a warning. `keep` is a hint, not a promise: Orca keeps only a few hidden pages and still closes one to make room for another, after it stays hidden for a long time, or when the plugin changes, is disabled or its page crashes. A closed page gets no notice, so save as you go. Do not rely on `document.visibilityState`, `visibilitychange` or slowed timers to learn that the panel is hidden: a kept page may see none of them and keep running at full speed, so keep its background work light. A kept page holds its memory the whole time, so use `keep` only when a reload loses something people care about. Example: `"keep"` |
+| `placement` | `"sidebar"` \| `"page"` | no | 1.4.330 | Where the panel opens. `sidebar` (default) is a tab in the right sidebar; `page` is a full-width page in the main window, with an icon Orca adds to its navigation and an entry in Back and Forward. A plugin can have one page. A page closes when the person leaves it, so `whenHidden` has no effect on it. Example: `"page"` |
 
 ## CommandContribution
 
@@ -252,10 +253,10 @@ A chat app the worker connects to Orca. Requires `main` and the `trusted-worker`
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
-| `id` | string | yes | 1.4.330 | Chat app id, unique in this plugin; `orca.chat.register` names it. Example: `"my-app"` |
-| `name` | string | yes | 1.4.330 | Name shown under Connectors. Example: `"My App"` |
-| `chatApi` | `"trial-2"` | yes | 1.4.330 | Version of the `orca/chat` types the plugin is written for. |
-| `fields` | [ChatAppField](#chatappfield)[] | no | 1.4.330 | What a person types in to connect. At most 16. |
+| `id` | string | yes | 1.4.331 | Chat app id, unique in this plugin; `orca.chat.register` names it. Example: `"my-app"` |
+| `name` | string | yes | 1.4.331 | Name shown under Connectors. Example: `"My App"` |
+| `chatApi` | `"trial-2"` | yes | 1.4.331 | Version of the `orca/chat` types the plugin is written for. |
+| `fields` | [ChatAppField](#chatappfield)[] | no | 1.4.331 | What a person types in to connect. At most 16. |
 
 ## ChatAppField
 
@@ -263,10 +264,10 @@ One box a person fills in to connect a chat app.
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
-| `key` | string | yes | 1.4.330 | Key under which the plugin reads the value. Example: `"token"` |
-| `title` | string | yes | 1.4.330 | Label of the box. Example: `"Access token"` |
-| `description` | string | no | 1.4.330 | Help text shown under the label. |
-| `secret` | boolean | no | 1.4.330 | Hide what is typed, for tokens and passwords. |
+| `key` | string | yes | 1.4.331 | Key under which the plugin reads the value. Example: `"token"` |
+| `title` | string | yes | 1.4.331 | Label of the box. Example: `"Access token"` |
+| `description` | string | no | 1.4.331 | Help text shown under the label. |
+| `secret` | boolean | no | 1.4.331 | Hide what is typed, for tokens and passwords. |
 
 ## Capability
 

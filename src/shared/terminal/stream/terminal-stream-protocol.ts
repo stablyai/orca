@@ -131,7 +131,8 @@ export function writeTerminalStreamFrameId(bytes: Uint8Array, streamId: number):
 }
 
 const TEXT_ENCODER = new TextEncoder()
-const TEXT_DECODER = new TextDecoder()
+// Keeps a leading U+FEFF: it is terminal text, and the host counts it in `seq`.
+const TEXT_DECODER = new TextDecoder('utf-8', { ignoreBOM: true })
 
 export function encodeTerminalStreamJson(value: unknown): Uint8Array {
   return TEXT_ENCODER.encode(JSON.stringify(value))

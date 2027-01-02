@@ -10,6 +10,14 @@ type Write = {
 
 export class ProviderStdioWriteQueue {
   private readonly queue: Write[] = []
+  private idle?: PromiseWithResolvers<void>
+  get pendingWrite(): Promise<void> | undefined {
+    if (!this.active) {
+      return undefined
+    }
+    this.idle ??= Promise.withResolvers<void>()
+    return this.idle.promise
+  }
   private bytes = 0
   private active?: Write
   private terminalError?: Error
@@ -75,6 +83,8 @@ export class ProviderStdioWriteQueue {
       write.reject(error)
     }
     this.bytes = 0
+    this.idle?.resolve()
+    this.idle = undefined
   }
 
   private flush(): void {
@@ -83,6 +93,8 @@ export class ProviderStdioWriteQueue {
     }
     const write = this.queue.shift()
     if (!write) {
+      this.idle?.resolve()
+      this.idle = undefined
       return
     }
     this.active = write

@@ -134,6 +134,7 @@ function makeFakeWindow(
     id: id * 10,
     mainFrame,
     isDestroyed: () => destroyed,
+    getType: () => 'window',
     getURL: () => 'http://localhost:5173/index.html',
     isLoadingMainFrame: () => false,
     send: vi.fn()

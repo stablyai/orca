@@ -1,35 +1,47 @@
+import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
+import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
+  modelJumpTarget,
   AgentModelPickerSearchTrailing,
   AgentModelPickerSection,
   AgentModelPickerSkeleton,
   type AgentModelPickerSectionContent as Section,
   type AgentModelPickerRow as Row
 } from './AgentModelPickerSection'
-import { agentModelCard, agentModelCardRow } from './AgentModelPickerCard'
-import { AgentModelPickerRail } from './AgentModelPickerRail'
-import { AgentModelPickerSetupDock } from './AgentModelPickerSetupDock'
-import { AgentPickerRowIcon } from './AgentPickerRowIcon'
-import { usePointerHeadedToSetup, useSetupFitsBeside } from './agent-model-setup-beside'
-import { agentPickBlocked } from './AgentLaunchOpenIn'
-import { ownDraft, rememberDraft } from './agent-model-own-draft'
+import { agentModelCard, agentModelCardRow } from './model-picker/AgentModelPickerCard'
+import { AgentModelPickerRail } from './model-picker/AgentModelPickerRail'
+import { AgentModelPickerSetupDock } from './model-picker/AgentModelPickerSetupDock'
+import { AgentPickerRowIcon } from './model-picker/AgentPickerRowIcon'
+import {
+  usePointerHeadedToSetup,
+  useSetupFitsBeside
+} from './model-picker/agent-model-setup-beside'
+import { agentPickBlocked } from './launch-setup/AgentLaunchOpenIn'
+import { ownDraft, rememberDraft } from './model-picker/agent-model-own-draft'
 import { agentModelHomeSections, type AgentModelIdentity } from './agent-model-home-sections'
-import { customChatSections, splitCustomChatChoices } from './agent-model-custom-chat-sections'
-import { agentModelSearchSections } from './agent-model-search-rows'
+import {
+  customChatSections,
+  splitCustomChatChoices
+} from './model-picker/agent-model-custom-chat-sections'
+import { agentModelSearchSections } from './model-picker/agent-model-search-rows'
 import { agentStartDetail } from './agent-model-start-detail'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
 import { AGENT_SETTINGS_CHOICE, type AgentPickerChoice } from './agent-picker-search-rows'
-import { tabThroughModelPicker, useDismissModelPickerOutside } from './agent-model-picker-focus'
-import { useAgentModelListScroll } from './use-agent-model-list-scroll'
+import {
+  tabThroughModelPicker,
+  useDismissModelPickerOutside
+} from './model-picker/agent-model-picker-focus'
+import { useAgentModelListScroll } from './model-picker/use-agent-model-list-scroll'
 import type { AgentModelJump } from './use-agent-model-rail'
-import { isTypedCharacterKey } from './use-agent-launch-picker-typed-query'
+import { handleModelPickerKey, ownsModelPickerKey } from './model-picker/agent-model-picker-keys'
 import { movesHighlight, usePickerHighlight } from './use-picker-highlight'
-import { useGroupedAgents } from './use-picker-grouped-agents'
-import { agentPickerRowDraft, usePickerRowDraft } from './use-picker-row-draft'
+import { useGroupedAgents } from './model-picker/use-picker-grouped-agents'
+import { agentPickerRowDraft, usePickerRowDraft } from './model-picker/use-picker-row-draft'
 import type { AgentLaunchPickerDropdownPick } from './AgentLaunchPickerDropdown'
 import {
   agentPickerListsModels,
@@ -92,6 +104,8 @@ export function AgentModelPicker({
   // A searched row names a level, which editing its setup replaces.
   const [edited, setEdited] = useState<string>()
   const beside = useSetupFitsBeside()
+  const [keyboardNavigation, setKeyboardNavigation] = useState(false)
+  const stepEffort = useRef<StepEffort>(null)
   const setupPanel = useRef<HTMLDivElement>(null)
   const shownRow = useRef<HTMLDivElement>(null)
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -234,7 +248,7 @@ export function AgentModelPicker({
     (key) => rows.some((row) => row.key === key && row.toggles && !row.setup)
   )
   const [cardSide, setCardSide] = useState<'left' | 'right'>('right')
-  const shown = agentModelCardRow(rows, highlight, beside)
+  const shown = agentModelCardRow(rows, highlight, beside || keyboardNavigation)
   const shownEntry = shown?.disabled ? undefined : shown?.setup?.entry
   const shownPatch =
     shown?.setup?.patch !== undefined && !shown.current && shown.key !== edited
@@ -255,18 +269,13 @@ export function AgentModelPicker({
     leaving.current = setTimeout(() => highlight.move(undefined), LEAVE_MS)
   }
   const search = (next: string): void => {
+    setKeyboardNavigation(false)
     setQuery(next)
     setEdited(undefined)
     scroll.restart()
   }
-  /** False inside a menu the card opened, whose keys only bubble through here. */
   const isOurs = (target: EventTarget): boolean =>
-    target instanceof Node &&
-    Boolean(
-      root.current?.contains(target) ||
-      // A click on the card's text focuses its popover, around the card.
-      setupPanel.current?.closest('[data-slot="popover-content"]')?.contains(target)
-    )
+    ownsModelPickerKey(target, root.current, setupPanel.current)
   const focusSearch = (): void =>
     root.current?.querySelector<HTMLElement>('[cmdk-input]')?.focus({ preventScroll: true })
   const scroll = useAgentModelListScroll(
@@ -295,7 +304,14 @@ export function AgentModelPicker({
   const jump = useLatestHandler((to: AgentModelJump) => {
     clearTimeout(leaving.current)
     scroll.browse()
-    highlight.move(to.isRow ? to.key : undefined)
+    const line = modelJumpTarget(sections, to)
+    const key = line?.opened ?? line?.key
+    if (to.isRow && line?.toggles === 'closed') {
+      line.onSelect(false)
+    } else {
+      highlight.move(key)
+    }
+    return key
   })
   const fold = ({ key, onFold }: Section): void => {
     scroll.backToHeading(key)
@@ -327,6 +343,9 @@ export function AgentModelPicker({
     // Only the user's own scroll lights rows, not one a key causes.
     scroll.rest(null)
     if (movesHighlight(event)) {
+      if (event.target instanceof HTMLInputElement) {
+        setKeyboardNavigation(!isCommandInputCaretKey(event) && !isImeOwnedKeyboardEvent(event))
+      }
       clearTimeout(leaving.current)
       // From "Show fewer", so the next Enter picks the lit row rather than folding.
       if (event.target instanceof HTMLButtonElement && list.current?.contains(event.target)) {
@@ -346,26 +365,15 @@ export function AgentModelPicker({
     if (isImeOwnedKeyboardEvent(event) || !isOurs(event.target)) {
       return
     }
-    const { target } = event
-    if (event.key === 'Escape' && query) {
-      search('')
-      focusSearch()
-    } else if (
-      event.key === 'Enter' &&
-      target instanceof HTMLElement &&
-      target.matches('[role="slider"]')
-    ) {
-      event.preventDefault()
-      onClose()
-    } else if (
-      !(target instanceof HTMLInputElement) &&
-      isTypedCharacterKey(event) &&
-      /\S/.test(event.key)
-    ) {
-      event.preventDefault()
-      search(query + event.key)
-      focusSearch()
-    }
+    handleModelPickerKey(event, {
+      query,
+      search,
+      focusSearch,
+      onClose,
+      keyboardNavigation,
+      stepEffort: shown?.key === highlight.lit ? stepEffort.current : null,
+      onStep: () => clearTimeout(leaving.current)
+    })
   }
   const settings = choices.find((choice) => choice.id === AGENT_SETTINGS_CHOICE)
   const searchLabel = plainChoices.some((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
@@ -394,13 +402,12 @@ export function AgentModelPicker({
             return
           }
           const row = event.target instanceof Element && event.target.closest('[cmdk-item]')
-          // The card is about to change models, so keys must stop acting on it.
-          if (
-            row &&
-            row !== shownRow.current &&
-            setupPanel.current?.contains(document.activeElement)
-          ) {
-            focusSearch()
+          if (row && row !== shownRow.current && row.getAttribute('aria-disabled') !== 'true') {
+            setKeyboardNavigation(false)
+            // The card is about to change models, so keys must stop acting on it.
+            if (setupPanel.current?.contains(document.activeElement)) {
+              focusSearch()
+            }
           }
           highlight.command.onPointerMoveCapture()
         }}
@@ -483,6 +490,7 @@ export function AgentModelPicker({
           row: shown,
           titled: beside,
           panelRef: setupPanel,
+          stepEffortRef: stepEffort,
           entry: shownEntry,
           draft: shownDraft,
           draftScope,

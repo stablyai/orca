@@ -546,3 +546,68 @@ it('requires a closed reason for every missed terminal continuation', () => {
   expect(schema.safeParse(recovered).success).toBe(true)
   expect(schema.safeParse({ ...recovered, reason: 'foreground_other' }).success).toBe(false)
 })
+
+it('automatic move warns for unsent text when the stop gate refuses with unsent_input', async () => {
+  const held: string[] = []
+  const mover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => true,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => null,
+    readUnsentText: async () => false,
+    onHeldForUnsentText: (_provider, pane) => held.push(pane.paneKey),
+    restartAgentPaneInPlace: async () => ({ ok: false, reason: 'unsent_input' })
+  })
+  const adapter: AutomaticSwitchTerminalAdapter = {
+    agents: ['claude'],
+    resumes: true,
+    hostAccount: () => 'b',
+    panes: async () => [],
+    paneAccount: () => 'a',
+    paneStillMoves: async () => true
+  }
+  const pane = makePane('p1', 't1:l1', 's1')
+  expect(await mover.movePane('claude', adapter, pane)).toEqual({
+    moved: false,
+    reason: 'unsent_input'
+  })
+  expect(held).toEqual(['t1:l1'])
+})
+
+it('tells the window when the stop gate held a background Claude for its prompt editor', async () => {
+  const { run, change } = claudeMoveFixture()
+  const { moves } = run([['pty-a', '01', 'sess-a']])
+  vi.spyOn(moves['restarts'], 'restart').mockResolvedValue({ ok: false, reason: 'unsent_input' })
+  const held = vi.spyOn(moves['host'], 'tellWindowPaneHeld')
+  await moves.move(change('restart'))
+  await vi.waitFor(() => expect(held).toHaveBeenCalledWith('pty-a', 'wt-1'))
+})
+
+it('lists a custom Claude row by its harness once its hook preset is none, never one with its own login', () => {
+  const agents: CustomCliAgentConfig[] = [
+    { id: 'claude-opus', name: 'Opus', command: 'claude', args: [] },
+    {
+      id: 'claude-gateway',
+      name: 'Gateway',
+      command: 'claude',
+      args: [],
+      env: { ANTHROPIC_AUTH_TOKEN: 'gateway-token' }
+    },
+    { id: 'claude-wrapper', name: 'Wrapper', command: 'claude-glm', args: [] }
+  ]
+  syncCustomCliProcessConfigs(agents.map((agent) => ({ ...agent, hookPreset: 'none' })))
+  try {
+    const { run } = claudeMoveFixture()
+    const { moves, entries } = run([
+      ['pty-opus', '01', 'sess-opus'],
+      ['pty-gateway', '02', 'sess-gateway'],
+      ['pty-wrapper', '03', 'sess-wrapper']
+    ])
+    for (const [index, { id }] of agents.entries()) {
+      entries[index]!.pty.launchConfig = null
+      Object.assign(entries[index]!.row, { agentType: id, harness: 'claude' })
+    }
+    expect(moves.listPanes().map(({ session }) => session?.id)).toEqual(['sess-opus'])
+  } finally {
+    syncCustomCliProcessConfigs([])
+  }
+})

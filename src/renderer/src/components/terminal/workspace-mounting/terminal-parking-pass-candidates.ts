@@ -14,6 +14,7 @@ import {
 import { getTerminalParkingPolicyOverrides } from '../../terminal-pane/parking/instrumentation/terminal-parking-e2e-overrides'
 import { invalidateTerminalParkingInputs } from '@/store/terminals/parking/terminal-parking-input-events'
 import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
+import { hasUndeliveredTerminalInput } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { getHeldTerminalPrewarmWorktrees } from '../worktree-prewarm/terminal-worktree-prewarm'
 import { isTerminalActivationSpawnSettled } from '../../terminal-pane/parking/retention/settled-activation-spawn'
 import { useAppStore } from '../../../store/index'
@@ -113,6 +114,9 @@ export function collectTerminalParkingPassCandidates(
     const hasActivityTerminalPortal = activityTerminalPortals.some(
       (portal) => portal.worktreeId === worktreeId
     )
+    const terminalTabs = tabsByWorktree[worktreeId] ?? []
+    const hasUndeliveredInput =
+      !isVisible && terminalTabs.some((tab) => hasUndeliveredTerminalInput(tab.id, worktreeId))
     if (shouldMeasureHiddenWorktree) {
       measuringTerminalWorktreeIdsRef.current.add(worktreeId)
     } else {
@@ -129,11 +133,10 @@ export function collectTerminalParkingPassCandidates(
       terminalWorktreeParkCooldownUntilRef.current.delete(worktreeId)
     } else if (
       !shouldMeasureHiddenWorktree &&
-      !terminalWorktreeHiddenSinceRef.current.has(worktreeId)
+      (hasUndeliveredInput || !terminalWorktreeHiddenSinceRef.current.has(worktreeId))
     ) {
       terminalWorktreeHiddenSinceRef.current.set(worktreeId, nowMs)
     }
-    const terminalTabs = tabsByWorktree[worktreeId] ?? []
     const candidate = {
       worktreeId,
       terminalTabs,
@@ -166,9 +169,12 @@ export function collectTerminalParkingPassCandidates(
       hiddenSinceMs: candidate.hiddenSinceMs,
       parkCooldownUntilMs: candidate.parkCooldownUntilMs,
       ordinaryParkingCovers: covered && canPark(null),
-      hasPendingSpawnWork: terminalTabs.some((tab) =>
-        hasPendingRetentionSpawnWork(tab, pendingStartupByTabId, storeState)
-      )
+      hasPendingSpawnWork:
+        // Another workspace's pass may rank this row before its own recheck runs.
+        hasUndeliveredInput ||
+        terminalTabs.some((tab) =>
+          hasPendingRetentionSpawnWork(tab, pendingStartupByTabId, storeState)
+        )
     }
     const previousBudget = owner.budget.get(worktreeId)
     const phase = [

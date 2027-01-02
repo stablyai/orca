@@ -6,6 +6,7 @@ import {
   type ConnectorSource,
   type ExternalConversationLink
 } from '../../connectors/external-conversation-link'
+import { stripLeadingWaitPrefix } from '../../automations/automation-wait-label'
 import type { BotListWait } from '../automations/bot-list-waits'
 import { newestBotActivity } from './bot-row-activity'
 import type { BotWorkspaceLiveCounts } from './bot-sidebar-workspaces'
@@ -17,6 +18,8 @@ import { bareHourReadsAsTime } from '../../i18n/bare-hour'
 export type BotRowPlace = { source: ConnectorSource | null; label: string }
 
 export type BotRowLine =
+  /** It is on its way to another computer, and this says how that stands. */
+  | { kind: 'moving'; text: string }
   | { kind: 'paused' }
   /** A paired server's agents wait for the owner to let them message its agents. */
   | { kind: 'permissionNeeded' }
@@ -73,6 +76,7 @@ export type BotRowLineReader<R> = {
 }
 
 export type BotRowLineInput<R> = {
+  moving?: string | null
   paused: boolean
   /** It shows a paired server's prompt in its Home chat. */
   pairedServerAsk?: boolean
@@ -114,6 +118,9 @@ export function selectBotRowLine<R>(
   input: BotRowLineInput<R>,
   read: BotRowLineReader<R>
 ): BotRowLine | null {
+  if (input.moving) {
+    return { kind: 'moving', text: input.moving }
+  }
   if (input.paused) {
     return { kind: 'paused' }
   }
@@ -268,6 +275,8 @@ export function botRowLineText(
   waitTime: (by: number) => string
 ): string {
   switch (line.kind) {
+    case 'moving':
+      return line.text
     case 'paused':
       return t('bots.row.paused', 'Paused')
     case 'permissionNeeded':
@@ -289,7 +298,8 @@ export function botRowLineText(
       if (line.more > 0) {
         return t('bots.row.waitingCount', 'Waiting on {{count}} events', { count: line.more + 1 })
       }
-      const { label, by } = line.wait
+      const label = stripLeadingWaitPrefix(line.wait.label)
+      const { by } = line.wait
       return by === undefined
         ? t('bots.row.waitingFor', 'Waiting for {{label}}', { label })
         : t('bots.row.waitingForUntil', 'Waiting for {{label}} · until {{time}}', {

@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
 
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { HostedReviewLinkKey } from '#shared/worktree/hosted-review/hosted-review-links'
 import { openGitHubPRLinkModal } from '../../hosted-review/provider-actions/github-pr-link-modal'
@@ -156,13 +157,17 @@ export function useChecksPanelReviewLinkActions(
         if (!isActionCurrent()) {
           return
         }
-        const saved = appStoreActions.getKnownWorktreeById(activeWorktreeId, activeWorktree.hostId)
+        const repoOwnerExecutionHostId = getRepoExecutionHostId(repo)
+        const saved = appStoreActions.getKnownWorktreeById(
+          activeWorktreeId,
+          repoOwnerExecutionHostId
+        )
         if (!saved || (saved.linkedGitLabMR ?? null) === (activeWorktree.linkedGitLabMR ?? null)) {
           return
         }
         await fetchHostedReviewForBranch(repo.path, branch, {
           repoId: repo.id,
-          repoOwnerExecutionHostId: activeWorktree.hostId,
+          repoOwnerExecutionHostId,
           linkedGitHubPR: saved.linkedPR ?? null,
           linkedGitLabMR: saved.linkedGitLabMR ?? null,
           linkedBitbucketPR: saved.linkedBitbucketPR ?? null,

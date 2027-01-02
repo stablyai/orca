@@ -7,6 +7,7 @@ import {
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { isPairingRefusedReason } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { getHostHealthBadgeLabel } from './worktree-host-health'
 
 export function serverHostHealth(host: MobileRelayHost): ExecutionHostHealth {
@@ -33,6 +34,10 @@ export function serverHostHealthLabel(host: MobileRelayHost, t: Translate): stri
   }
   if (host.vmState !== undefined && host.relay !== 'ready') {
     return getHostHealthBadgeLabel(getExecutionHostVmStateHealth(host.vmState), t, host.vmState)
+  }
+  // Why: an update fixes neither a refused pairing nor a different server.
+  if (isPairingRefusedReason(host.blockedReason)) {
+    return getHostHealthBadgeLabel('error', t)
   }
   return undefined
 }
