@@ -155,6 +155,7 @@
     },
     "loadingActivity": "正在載入活動…",
     "loadingBots": "正在載入 bots…",
+    "loadingThreads": "正在載入討論串…",
     "createProject": {
       "errors": {
         "nameEmpty": "名稱不可為空白",
@@ -472,8 +473,7 @@
         "backTitle": "隨時可以切換回來",
         "settingPath": "設定 › 實驗性 › 統一側邊欄",
         "close": "關閉",
-        "failed": "無法儲存新的側邊欄設定。請再試一次。",
-        "laterTitle": "隨時可以試用討論串檢視"
+        "failed": "無法儲存新的側邊欄設定。請再試一次。"
       }
     },
     "agentElsewhere": "在 {{workspace}} 中"
@@ -6647,7 +6647,6 @@
         "48565a32bc": "重試下載",
         "933c6fdf5b": "啟用並重新啟動",
         "1339b82cee": "HTTP/2 下載被阻止",
-        "7274ef6e59": "關閉提示",
         "a726967bd3": "關閉",
         "e944c2de43": "更新驗證被阻止",
         "5b309b19f3": "更新未安裝",
@@ -16351,7 +16350,7 @@
           "notServing": "Orca 無法確認 {{host}} 上的 Orca 伺服器是否有回應。",
           "programMissing": "Orca 伺服器未在 {{host}} 上執行，因為其檔案遺失或無法讀取。連線即可重新安裝。",
           "hostDiskFull": "Orca 伺服器未在 {{host}} 上執行，因為該主機的磁碟已滿。請釋放空間，然後重新連線。",
-          "hostNoWrite": "Orca 伺服器未在 {{host}} 上執行，因為 Orca 無法寫入該主機上的 Orca 資料夾。請授予您的帳號寫入權限。如果伺服器沒有自動啟動，請重新連線。",
+          "hostNoWrite": "Orca 伺服器未在 {{host}} 上執行，因為 Orca 無法寫入該主機上的 Orca 資料夾。請授予你的帳戶寫入權限。如果伺服器沒有自動啟動，請重新連線。",
           "hostNewer": "正在執行的 Orca 伺服器版本比此應用程式新，會保留該版本。",
           "failureDetails": "詳情",
           "cause": {
@@ -16890,6 +16889,8 @@
         "PluginContributionActionPanel": {
           "open": "開啟面板",
           "openName": "開啟面板：{{value0}}",
+          "openPage": "開啟頁面",
+          "openPageName": "開啟頁面：{{value0}}",
           "needsWorkspace": "需要開啟的工作區"
         },
         "PluginContributionActionSyntax": {
@@ -16939,7 +16940,7 @@
           "typeIconTheme": "檔案圖示主題",
           "typeSyntax": "語法醒目提示",
           "typeInstructions": "代理程式指示",
-          "typePanel": "側邊欄面板",
+          "typePanel": "面板",
           "typeWorker": "背景程式碼",
           "adds": "為 Orca 新增",
           "replaces": "取代你的「{{value0}}」快速鍵",
@@ -16951,6 +16952,7 @@
           "retry": "重試",
           "customEditor": "編輯器",
           "panel": "側邊欄面板",
+          "page": "整頁",
           "recipe": "虛擬機器環境範本",
           "mcpServer": "MCP 伺服器",
           "chatApp": "聊天應用程式",
@@ -23090,6 +23092,7 @@
       "ZoomOverlay": {
         "uiZoom": "介面縮放",
         "editorZoom": "編輯器縮放",
+        "chatZoom": "聊天縮放",
         "terminalZoom": "終端機縮放"
       },
       "issueCopy": {
@@ -23770,11 +23773,12 @@
         "startNoAnswerStep": "請檢查它是否負載過高，然後重新傳送你的訊息。",
         "startNoAnswerHint": "如果是 Linux，可能是其使用者服務 (systemd) 沒有回應。",
         "startServiceRestarted": "此聊天啟動時，Orca 的背景服務重新啟動了。",
+        "startModelProviderMissing": "{{agent}} 找不到此聊天的模型供應商。請將其重新加入 config.toml，或開始新的聊天。",
         "startServerLog": "更多資訊請查看該電腦上 Orca 資料目錄中的伺服器記錄 logs/orcad.trace.ndjson。",
         "mcpServerFailed": "{{server}} MCP 伺服器連線失敗。請重新連線或將其移除。",
         "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 「Codex CLI 登入」的資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該指令，再重試此聊天。",
         "autoPermissionUnavailable": "{{agent}} 在此電腦或帳戶上不提供「替我核准」。請選擇其他權限，然後重新傳送你的訊息。",
-        "conversationOpenElsewhere": "另一個 Codex 視窗、終端機或聊天已開啟此對話。請先在該處關閉，然後再試一次。",
+        "conversationOpenElsewhere": "此聊天已在其他應用程式、終端機或聊天中開啟。請先在該處關閉，然後再試一次。",
         "conversationHeldByOrcaServer": "Orca 自己的 Codex 伺服器仍佔用此對話。請關閉其他 Codex 聊天，等待約兩分鐘後再試一次。",
         "sessionSignInChanged": "登入設定已變更，因此此聊天會在新的 Antigravity 對話中繼續。",
         "sessionModels": "Antigravity 可用的模型與此聊天先前的對話不符，因此會在新對話中繼續。",
@@ -25203,7 +25207,7 @@
       "fork": {
         "action": "從此回覆建立分支",
         "lockedAction": "建立聊天分支",
-        "lockedHint": "或者從最後一則回覆建立分支，然後在新聊天中傳送你的訊息。",
+        "lockedHint": "此聊天已在其他應用程式、終端機或聊天中開啟。請在該處關閉，或建立分支。",
         "pending": "正在從此聊天建立分支…",
         "checking": "正在檢查是否能從此聊天建立分支…",
         "tooltip": "從此回覆建立分支。新聊天將包含此回合結束前的完整回覆。",
@@ -25648,7 +25652,7 @@
         "notConnected": "未連線",
         "pairedComputer": "已配對的電腦",
         "waitingForYou": "等待你處理",
-        "waitingOn": "正在等待 {{computer}} 核准"
+        "waitingForApproval": "正在等待核准"
       },
       "dock": {
         "label": "訊息框和提示"
@@ -25873,6 +25877,7 @@
       "botRequest": {
         "notSentTo": "未傳送給",
         "asked": "已詢問",
+        "answered": "已回答",
         "handedTo": "已交給",
         "paused": "{{bot}} 已暫停。",
         "botsOff": "Bots 已關閉。",
@@ -27974,6 +27979,7 @@
       "cta": "啟用工作階段搜尋"
     },
     "eyebrowNew": "新功能",
+    "showMe": "看看",
     "eyebrowTip": "提示",
     "orcaCli": {
       "title": "讓代理程式透過 Orca CLI 操控 Orca",
@@ -28486,6 +28492,10 @@
     "stalledDetail": "Orca 在當機後重新載入視窗，但始終未能完成載入。",
     "crashLoopDetail": "Orca 已連續嘗試復原 {{recoveryCount}} 次，仍未成功。",
     "driverFallback": "若仍無法解決，通常是顯示卡驅動程式造成。",
+    "childrenEndedDetail": "安全性軟體或開啟 Orca 的應用程式可能正在終止 Orca 的處理程序。",
+    "childrenEndedRestart": "請重新啟動 Orca。如果仍無法解決，請結束 Orca，再從「開始」功能表開啟。重新啟動會關閉所有 Orca 視窗。",
+    "childrenEndedRestartFailed": "無法重新啟動 Orca。請結束 Orca，再從「開始」功能表開啟。",
+    "childrenEndedReopen": "請結束 Orca，再從「開始」功能表開啟。",
     "genericDetail": "通常與顯示卡驅動程式或安裝有關。請重新載入以重試，或結束並重新啟動 Orca。",
     "title": "Orca 持續載入失敗",
     "stalledMessage": "App 視窗在當機後重新載入時停止回應。",
@@ -29435,8 +29445,19 @@
       "switch": "切換",
       "usageOnly": "僅用量",
       "openBrowser": "開啟瀏覽器",
-      "approveAccess": "授權後，Orca 會自動新增此帳戶。",
-      "googleCode": "輸入 Google 提供的代碼"
+      "approveAccess": "授權後，Orca 會自動新增此帳戶。"
+    },
+    "googleSignIn": {
+      "title": "登入 Antigravity",
+      "openDetail": "使用 Google 登入，然後貼上 Google 提供的授權碼。",
+      "continue": "使用 Google 帳戶繼續",
+      "opening": "正在開啟 Google…",
+      "pasteTitle": "貼上授權碼",
+      "pasteDetail": "登入後，Google 會顯示授權碼。",
+      "verifyDetail": "Antigravity 正在檢查你的授權碼。",
+      "openAgain": "重新開啟 Google",
+      "failedTitle": "登入未完成",
+      "retry": "再試一次"
     },
     "usage": {
       "otherAccount": "其他帳戶"
@@ -32545,6 +32566,7 @@
         "expired": "代碼已過期。",
         "denied": "登入已在 GitHub 上取消。",
         "failed": "無法連線至 GitHub。",
+        "notSaved": "Orca 無法儲存帳戶。",
         "open": "開啟 GitHub",
         "newCode": "取得新代碼",
         "copyCode": "複製代碼",
@@ -35275,6 +35297,8 @@
       "openFileFailed": "無法開啟 {{name}} 的資料夾。",
       "accountChecking": "檢查中…",
       "noHome": "無法在這裡開啟 {{name}} 的靈魂與記憶。它們會留在其資料夾 {{path}} 中。",
+      "noHomeShared": "無法在這裡開啟 {{name}} 的靈魂與記憶。",
+      "notYours": "你無法變更 {{name}} 的設定。",
       "unreadOffline": "{{host}} 恢復連線後即可開啟 {{file}}。",
       "itemsStale": {
         "days": "{{days}} 天",
@@ -35420,7 +35444,7 @@
       "deleteUnfinished": "這個 bot 的其中一個聊天無法刪除。請再次刪除 bot 以完成。"
     },
     "google": {
-      "cleanupUnconfirmed": "已刪除機器人。主機上可能仍保留部分 Google 設定資料。",
+      "cleanupUnconfirmed": "已刪除 bot。主機上可能仍保留部分 Google 設定資料。",
       "turnOn": {
         "title": "要為 {{name}} 開啟 Google 嗎？",
         "confirm": "啟用"
@@ -36237,7 +36261,7 @@
         "copyPermissions": "複製權限",
         "permissions": "在<strong>權限管理</strong>的<strong>批次匯入/匯出權限</strong>中貼上。",
         "keysTitle": "貼上金鑰",
-        "keys": "在<strong>憑證與基礎資訊</strong>中複製。僅儲存在{{host}}上。",
+        "keys": "在<strong>憑證與基礎資訊</strong>中複製。僅儲存在 {{host}} 上。",
         "eventsTitle": "接收訊息",
         "copyEvent": "複製事件",
         "events": "在<strong>事件與回呼</strong>中選擇<strong>使用長連線接收事件</strong>，然後<strong>驗證</strong>並<strong>儲存</strong>。在<strong>新增事件</strong>中搜尋 <strong>{{event}}</strong>。",
@@ -36623,7 +36647,8 @@
       "everyone": "所有擁有 {{name}} 的人",
       "note": "他們可以閱讀全部內容並在其中發言。",
       "share": "分享聊天",
-      "failed": "無法變更此聊天的分享對象"
+      "failed": "無法變更此聊天的分享對象",
+      "ended": "「{{title}}」已不再與你分享。"
     }
   },
   "plugins": {
@@ -37193,6 +37218,12 @@
       "workerOwed": "仍有編排工作在等待此聊天",
       "home": "無法刪除受管理代理程式的主聊天"
     }
+  },
+  "pluginPages": {
+    "toolbar": "外掛頁面",
+    "more": "更多外掛頁面",
+    "moveOutOfMore": "移出「更多」",
+    "description": "{{name}} 外掛頁面"
   },
   "perfNotices": {
     "orcaChatHistory": {

@@ -32,6 +32,7 @@ import {
 import { useNativeChatTranscriptRowContext } from './conversation/slots/use-native-chat-transcript-row-context'
 import {
   nativeChatLiveBarHoldsLine,
+  nativeChatMessageFollowsRun,
   splitNativeChatSlotsWaitingBehindLiveTurn
 } from './conversation/slots/native-chat-transcript-slot-selection'
 import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
@@ -68,7 +69,10 @@ import {
   readerGestureDirection,
   type ReaderGesture
 } from './viewport/scroll/native-chat-autoscroll'
-import { useNativeChatReaderScrollInput } from './viewport/scroll/native-chat-reader-scroll-input'
+import {
+  handleHistoryScrollIntent,
+  useNativeChatReaderScrollInput
+} from './viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
 
 import { useNativeChatTurnDiffs } from './tools/diffs/use-native-chat-turn-diffs'
@@ -356,18 +360,29 @@ export function NativeChatMessageList({
     }
   })
   const { askForOlder } = historyRetention
+  const { onTopScrollIntent } = olderHistory
   const onReaderScroll = useCallback(
-    (gesture?: ReaderGesture) => {
+    (gesture?: ReaderGesture): boolean => {
       navigation.beginNavigation(gesture === undefined)
       transcriptScroll.recordReaderScroll()
-      if (gesture && readerGestureDirection(gesture) !== 1) {
-        askForOlder()
-      } else if (gesture && !transcriptScroll.isFollowingEnd() && transcriptScroll.readerAtEnd()) {
+      const handled = handleHistoryScrollIntent(
+        gesture,
+        scrollRef.current,
+        askForOlder,
+        onTopScrollIntent
+      )
+      if (
+        gesture &&
+        readerGestureDirection(gesture) === 1 &&
+        !transcriptScroll.isFollowingEnd() &&
+        transcriptScroll.readerAtEnd()
+      ) {
         // A downward gesture after a clamp may have no pixels left to scroll.
         transcriptScroll.scrollToBottom()
       }
+      return handled
     },
-    [navigation, transcriptScroll, askForOlder]
+    [navigation, transcriptScroll, askForOlder, onTopScrollIntent]
   )
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,
@@ -403,7 +418,11 @@ export function NativeChatMessageList({
     onScrollMessageToTop: scrollMessageToTop,
     onRevealDiff: navigation.revealDiff
   })
-  const rowContext = useMemo(() => ({ ...sharedRowContext, barLine }), [sharedRowContext, barLine])
+  const settleTrailingRun = transcript.drawsQuietLine && nativeChatMessageFollowsRun(slots)
+  const rowContext = useMemo(
+    () => ({ ...sharedRowContext, barLine, settleTrailingRun }),
+    [sharedRowContext, barLine, settleTrailingRun]
+  )
 
   const list = (
     <NativeChatBotHomeScope kickoff={botHome} isVisible={isVisible}>

@@ -189,6 +189,13 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     },
     [capturePresentation, cardAction, run]
   )
+  const admitRemove = useCallback(
+    (messageId: string) => {
+      const action = cardAction(messageId, capturePresentation())
+      return () => deleteQueuedMessageCard(action)
+    },
+    [capturePresentation, cardAction]
+  )
 
   const editing = useStructuredAgentSessionQueuedEdit({
     transport: args.editTransport,
@@ -197,7 +204,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     submissions,
     composerScopeKey: args.composerScopeKey,
     promptOpen: args.hasPendingPrompt,
-    remove
+    remove,
+    admitRemove
   })
   const editingMessageId = editing.editor?.messageId
   const mail = useStructuredAgentSessionWaitingAgentMail({
