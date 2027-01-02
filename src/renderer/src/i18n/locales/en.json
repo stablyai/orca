@@ -24843,6 +24843,7 @@
         "steerHint": "Send now, while the agent keeps working",
         "interrupt": "Interrupt & send",
         "interruptHint": "Stop the agent's current turn and send this message now",
+        "interruptFailed": "The agent hasn't stopped yet. Your message goes next.",
         "sendHint": "Send this message now",
         "delete": "Delete",
         "moveChanged": "The queue changed before this move. Try dragging the message again.",

@@ -45,6 +45,8 @@ export type NativeChatStructuredComposerTransport = {
   sendFollowUp?: NativeChatSendFollowUp
   /** Sending into the running turn cancels it first: mid-turn steer controls read Interrupt & send. */
   steerInterrupts?: boolean
+  /** A draft can end the running turn and go next: the composer offers Interrupt & send. */
+  interruptsForMessage?: boolean
   /** `onSent` fires once a conversation command leaves for the host, before its reply. */
   dispatchCommand: (
     text: string,

@@ -24824,6 +24824,7 @@
         "steerHint": "在代理程式工作時立即傳送",
         "interrupt": "中斷並傳送",
         "interruptHint": "停止代理程式目前的回合，並立即傳送這則訊息",
+        "interruptFailed": "代理程式尚未停止。您的訊息將是下一則。",
         "sendHint": "立即傳送此訊息",
         "delete": "刪除",
         "moveChanged": "佇列在移動前已變更。請重新拖曳訊息。",

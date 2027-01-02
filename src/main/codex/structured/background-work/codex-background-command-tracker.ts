@@ -70,9 +70,13 @@ export class CodexBackgroundCommandTracker {
    *  code-mode cell's approval still pending, which no list names yet. */
   private readonly unproven = new Set<string>()
 
+  /** The newest item the chat's own thread started. */
+  private lastStep: { turnId: string | null; commandId: string | undefined } | undefined
+
   constructor(private readonly primaryThreadId: string) {}
 
   observe(event: CodexBackgroundTaskEvent): CodexBackgroundCommandChange | null {
+    this.noteStep(event)
     const parsed = this.parse(event)
     if (!parsed || this.settled.has(parsed.key)) {
       return null
@@ -253,6 +257,33 @@ export class CodexBackgroundCommandTracker {
     return [...this.commands.values()].flatMap(({ threadId, backgrounded, task, processId }) =>
       backgrounded && processId !== undefined && named.has(task.id) ? [{ threadId, processId }] : []
     )
+  }
+
+  /** The command `turnId` of the chat's own thread waits on: the last thing that turn started. Any
+   *  later step proves it moved on, and Codex reports no wait on an earlier command, so that one is
+   *  spared. A subagent's command never counts. An approved one may not know its process yet. */
+  awaitedCommand(turnId: string): Pick<Command, 'threadId' | 'itemId' | 'processId'> | undefined {
+    const step = this.lastStep
+    if (step?.turnId !== turnId || step.commandId === undefined) {
+      return undefined
+    }
+    const command = this.commands.get(this.commandKey(this.primaryThreadId, step.commandId))
+    // A reused item ID keeps the earlier turn's command, which this turn does not wait on.
+    return command?.turnId === turnId && !command.idReused ? command : undefined
+  }
+
+  private noteStep(event: CodexBackgroundTaskEvent): void {
+    if (event.method !== 'item/started' || event.threadId !== this.primaryThreadId) {
+      return
+    }
+    const item = readCodexThreadItem(readRecord(event.params).item)
+    // The person's own message is no step of the agent.
+    if (item?.type !== 'userMessage') {
+      this.lastStep = {
+        turnId: readCodexTurnId(event.params),
+        commandId: item?.type === 'commandExecution' ? item.id : undefined
+      }
+    }
   }
 
   /** Live processes, including foreground tools that are absent from the strip. */

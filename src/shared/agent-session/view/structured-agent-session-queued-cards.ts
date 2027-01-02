@@ -100,6 +100,10 @@ export function queuedMessageCardContent(
 /** Agents whose adapter can end just the running turn (`interruptTurn`). */
 const TURN_INTERRUPT_AGENTS: ReadonlySet<string> = new Set(['claude', 'codex'])
 
+/** Whether a person can end the running turn for a message. */
+export const agentInterruptsForMessage = (agent: string): boolean =>
+  TURN_INTERRUPT_AGENTS.has(agent)
+
 type QueuedMessageCardSession = {
   queuePaused?: boolean
   agentWorking?: boolean

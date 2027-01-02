@@ -47,9 +47,9 @@ export const STOP_COMMAND_RECEIPT: MutationCommandReceipt<AgentSessionCancelResu
 }
 
 export function stopFailedRefusal(
-  ctx: Pick<AgentSessionTurnContext, 'agent'>
+  ctx: Partial<Pick<AgentSessionTurnContext, 'agent'>>
 ): AgentSessionWireRefusal {
-  const agent = isTuiAgent(ctx.agent) ? ctx.agent : undefined
+  const agent = ctx.agent !== undefined && isTuiAgent(ctx.agent) ? ctx.agent : undefined
   const words = agentSessionFailureSentence(
     { kind: 'stopFailed' },
     'row',

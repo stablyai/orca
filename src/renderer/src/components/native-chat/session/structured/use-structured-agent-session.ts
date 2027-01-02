@@ -48,6 +48,10 @@ import { useSharedBotHeldMessages } from './delivery/shared-bot-held-messages'
 import { hostStatesTurnScopes } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { queuedMessagesBlockRewind } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { useStructuredAgentSessionRewind } from '../../messages/actions/use-structured-agent-session-rewind'
+import {
+  interruptingSend,
+  useInterruptableTurnId
+} from './delivery/use-structured-agent-session-interrupt-send'
 import { useStructuredAgentSessionTranscript } from './use-structured-agent-session-transcript'
 import { readStreamedTranscript } from './read/streamed-reply-hold'
 
@@ -255,6 +259,14 @@ export function useStructuredAgentSession(
     isWorking,
     chatAgent: agent,
     steerInterrupts: options.sessionSupport.steerInterrupts,
+    interruptableTurnId: useInterruptableTurnId(target, agent, {
+      queues: queueCapability === 'supported',
+      isWorking,
+      hasPendingPrompt: prompts.length > 0,
+      pursuesGoal: threadGoal?.goal?.status === 'active',
+      stopping: stopControl.stopping,
+      turnId: transportState.turnId
+    }),
     stopping: stopControl.stopping,
     transcriptShown: messages.length > 0,
     // Hidden from the transcript, a queue send on its way reads as sending among the cards.
@@ -339,7 +351,7 @@ export function useStructuredAgentSession(
     sendsHeld: sends.held,
     /** The journal's rows for sent messages, which carry a rejected message's whole fact. */
     submissions: transcript.submissions,
-    send,
+    send: interruptingSend(send, queuedController.interruptWith),
     isWorking,
     sendsWait: transportState.sendsWait,
     queueSendsNext: transportState.queueSendsNext,

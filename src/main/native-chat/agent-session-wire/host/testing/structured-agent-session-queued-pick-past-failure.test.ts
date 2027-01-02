@@ -11,6 +11,7 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -155,3 +156,90 @@ it.each(['interrupted', 'failed'] as const)(
     expect(dispatched(current, 'continue on Codex')).toHaveLength(1)
   }
 )
+
+it.each(['taken', 'refused'] as const)(
+  'a forced message goes next, once, ahead of waiting messages that keep their order; interrupt %s',
+  async (interrupt) => {
+    const current = await claudeChat()
+    const working = await current.workingSend()
+    await current.settleAccepted(working, 'working')
+    await providerTurn(working, 'running')
+    await queue(current, 'first waiting')
+    await queue(current, 'second waiting')
+    const forced = await queue(current, 'forced through')
+    if (interrupt === 'refused') {
+      current.interruptTurn.mockResolvedValueOnce({ cancelled: false, refusal: {} })
+    }
+
+    const turnId = `turn-of-${working}`
+    const fields = { messageId: forced, interruptTurnId: turnId }
+    const press = hostTestOperationId()
+    const send = () =>
+      current.host.queued.queuedMessageSend(QUEUED_RIG_CALLER, {
+        envelope: current.envelope(fields, 'agentSession.queuedMessageSend', press),
+        ...fields
+      })
+    expect(await send()).toMatchObject({ ok: interrupt === 'taken' })
+    // A lost reply's retry interrupts nothing more.
+    await send()
+    expect(current.interruptTurn).toHaveBeenCalledTimes(1)
+    expect(current.interruptTurn.mock.calls[0]![0]).toMatchObject({
+      turnId,
+      endsCommand: true
+    })
+    // It waits for the turn to end rather than joining the one being interrupted.
+    await drained(current)
+    expect(dispatched(current, 'forced through')).toHaveLength(0)
+
+    await providerTurn(working, 'interrupted')
+    await eventually(() => expect(dispatched(current, 'forced through')).toHaveLength(1))
+    expect(dispatched(current, 'first waiting')).toHaveLength(0)
+    expect(await current.queuePause()).toBeNull()
+    const left = await journal().queuedMessages.nextInputCard()
+    expect(JSON.stringify(left?.body)).toContain('first waiting')
+  }
+)
+
+it('a forced message never ends a later turn than the one the person saw', async () => {
+  const current = await claudeChat()
+  const working = await current.workingSend()
+  await current.settleAccepted(working, 'working')
+  await providerTurn(working, 'running')
+  const forced = await queue(current, 'forced through')
+  const fields = { messageId: forced, interruptTurnId: 'turn-that-ended' }
+  const press = hostTestOperationId()
+  const sent = await current.host.queued.queuedMessageSend(QUEUED_RIG_CALLER, {
+    envelope: current.envelope(fields, 'agentSession.queuedMessageSend', press),
+    ...fields
+  })
+  expect(sent).toMatchObject({ ok: true })
+  expect(current.interruptTurn).not.toHaveBeenCalled()
+})
+
+it('a forced message passes an earlier one that someone is editing', async () => {
+  const current = await claudeChat()
+  const working = await current.workingSend()
+  await current.settleAccepted(working, 'working')
+  await providerTurn(working, 'running')
+  const edited = await queue(current, 'being edited')
+  const forced = await queue(current, 'forced through')
+  const row = await journal().queuedMessages.get(edited)
+  await current.host.queued.queuedMessageEditHold(
+    { callerKey: 'window-2' },
+    {
+      sessionId: SESSION,
+      messageId: edited,
+      editId: hostTestOperationId(),
+      action: 'acquire',
+      expectedBodyFingerprint: row!.fingerprint
+    }
+  )
+  const fields = { messageId: forced, interruptTurnId: `turn-of-${working}` }
+  await current.host.queued.queuedMessageSend(QUEUED_RIG_CALLER, {
+    envelope: current.envelope(fields, 'agentSession.queuedMessageSend', hostTestOperationId()),
+    ...fields
+  })
+  await providerTurn(working, 'interrupted')
+  await eventually(() => expect(dispatched(current, 'forced through')).toHaveLength(1))
+  expect(dispatched(current, 'being edited')).toHaveLength(0)
+})

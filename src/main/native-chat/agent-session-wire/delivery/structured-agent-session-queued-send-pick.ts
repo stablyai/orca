@@ -28,6 +28,7 @@ import {
 } from '../operations/structured-agent-session-provider-switch-commit'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
+import { stopFailedRefusal } from '../operations/structured-agent-session-stop-acceptance'
 import {
   interruptStructuredSessionTurn,
   structuredSessionSupportsTurnInterrupt
@@ -222,6 +223,8 @@ export async function prepareQueuedSendDispatch(args: {
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
   journal: SqlAgentSessionJournal
   submissionId: string
+  /** The turn the person asked to end for this card. */
+  interruptTurnId?: string
 }): Promise<
   | { kind: 'refused'; refusal: AgentSessionWireRefusal }
   | { kind: 'wait'; card: QueuedMessageRow; interruptTurnId: string | null }
@@ -240,6 +243,19 @@ export async function prepareQueuedSendDispatch(args: {
     : null
   if (refusal) {
     return { kind: 'refused', refusal }
+  }
+  // Another turn than the one the person saw is never ended: the card then goes as any Send does.
+  const turnId = args.interruptTurnId
+  if (turnId && turnId === work.activeTurnId() && !picksOtherAgent && !returned) {
+    const { store, adapter } = context.deps
+    if (!structuredSessionSupportsTurnInterrupt(store, adapter, sessionId)) {
+      return { kind: 'refused', refusal: stopFailedRefusal({ agent: record?.provider }) }
+    }
+    return {
+      kind: 'wait',
+      card: await leadQueueWithCard(journal, row),
+      interruptTurnId: turnId
+    }
   }
   const { kind, options, targetSelection } = await queuedCardFit(
     context,
@@ -285,6 +301,21 @@ export async function prepareQueuedSendDispatch(args: {
   return { kind: 'send', options, targetSelection, switchesAgent: picksOtherAgent }
 }
 
+/** Releases the card's hold and puts it first; kept a queued card, it never joins the turn about to end. */
+async function leadQueueWithCard(
+  { queuedMessages }: Pick<SqlAgentSessionJournal, 'queuedMessages'>,
+  row: QueuedMessageRow
+): Promise<QueuedMessageRow> {
+  const { messageId } = row
+  const card = (await queuedMessages.steerWhenReady(messageId, true)) ?? row
+  // By place, not by what may go now: a card being edited would otherwise keep its place ahead.
+  const first = (await queuedMessages.list()).find(({ state }) => state === 'waiting')
+  if (first && first.messageId !== messageId) {
+    await queuedMessages.move({ messageId, beforeMessageId: first.messageId })
+  }
+  return card
+}
+
 /** The running turn a pick may end: only when the drain would hand this card over next. */
 async function turnToInterrupt(
   journal: Pick<SqlAgentSessionJournal, 'queuedMessages'>,
@@ -299,27 +330,31 @@ async function turnToInterrupt(
   return next?.messageId === row.messageId ? work.activeTurnId() : null
 }
 
-/** A turn-only interrupt writes no Stop, so no pause holds the pick once the turn ends. */
-export function interruptTurnForPick(
+/** A turn-only interrupt writes no Stop, so no pause holds the card once the turn ends. False when
+ *  the agent kept its turn. */
+export async function interruptTurnForPick(
   context: StructuredAgentSessionMutationContext,
   sessionId: string,
-  turnId: string | null
-): void {
+  turnId: string | null,
+  endsCommand?: true
+): Promise<boolean> {
   const { store, adapter, logger } = context.deps
   if (turnId === null || !structuredSessionSupportsTurnInterrupt(store, adapter, sessionId)) {
-    return
+    return true
   }
-  void interruptStructuredSessionTurn({
+  return interruptStructuredSessionTurn({
     sessions: context.sessions,
     adapter,
     // The turn is named, so its current work is never read.
     currentWork: async () => null,
     sessionId,
-    turnId
+    turnId,
+    endsCommand
   }).then(
     // Refused, the card keeps its place and its button, and still goes when the turn ends.
     (outcome) => {
-      if (!outcome.cancelled && !outcome.refusal?.turnNotRunning) {
+      const ended = outcome.cancelled || outcome.refusal?.turnNotRunning === true
+      if (!ended) {
         logger.warn('the agent refused to interrupt its turn for a picked card', {
           scope: 'queued-send',
           sessionId,
@@ -327,13 +362,16 @@ export function interruptTurnForPick(
           turnMayOpen: outcome.refusal?.turnMayOpen === true
         })
       }
+      return ended
     },
-    (error: unknown) =>
+    (error: unknown) => {
       logger.warn('interrupting the turn for a picked card failed', {
         scope: 'queued-send',
         sessionId,
         // The name only: a provider's exit message can carry its output.
         error: error instanceof Error ? error.name : typeof error
       })
+      return false
+    }
   )
 }

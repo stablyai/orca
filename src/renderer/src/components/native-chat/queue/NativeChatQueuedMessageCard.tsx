@@ -1,3 +1,4 @@
+import { NativeChatInterruptSendButton } from '@/components/native-chat/composer/controls/NativeChatInterruptSendButton'
 import { QueuedMessageImageCount } from '@/components/native-chat/queue/NativeChatQueuedMessageImageCount'
 import {
   NativeChatReplyQuoteChip,
@@ -114,6 +115,7 @@ export function NativeChatQueuedMessageCard({
   pending = null,
   stopCommands,
   onSteer,
+  onInterrupt,
   onDelete,
   onEdit,
   editor,
@@ -142,6 +144,8 @@ export function NativeChatQueuedMessageCard({
   /** Set on the switch that only this chat's background commands hold. */
   stopCommands?: React.ComponentProps<typeof QueuedMessageStopCommands>
   onSteer: () => void
+  /** Ends the running turn and sends this card next; absent where Steer is all there is. */
+  onInterrupt?: () => void
   onDelete: () => void
   /** Absent when the host cannot edit in place: the card then offers no Edit at all. */
   onEdit?: () => void
@@ -337,6 +341,14 @@ export function NativeChatQueuedMessageCard({
               expanded={expanded}
               controls={expanded ? textId : undefined}
               onToggle={() => setExpanded(!expanded)}
+            />
+          ) : null}
+          {onInterrupt && !returned && sendNow.action === 'steer' ? (
+            <NativeChatInterruptSendButton
+              queued
+              disabled={steerHeld || busy}
+              pending={pending === 'interrupt'}
+              onPress={onInterrupt}
             />
           ) : null}
           {/* Every row keeps its own Steer at rest, since each sends that one message. A command

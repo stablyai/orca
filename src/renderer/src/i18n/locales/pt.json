@@ -26148,6 +26148,7 @@
         "steerHint": "Enviar agora, enquanto o agente continua trabalhando",
         "interrupt": "Interromper e enviar",
         "interruptHint": "Parar o turno atual do agente e enviar esta mensagem agora",
+        "interruptFailed": "O agente ainda não parou. Sua mensagem será a próxima.",
         "sendHint": "Enviar esta mensagem agora",
         "delete": "Excluir",
         "editMessage": "Editar mensagem",

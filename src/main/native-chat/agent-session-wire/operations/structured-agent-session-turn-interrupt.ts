@@ -23,6 +23,7 @@ export async function interruptStructuredSessionTurn(input: {
   sessionId: string
   turnId?: string
   acknowledgedTurnId?: string
+  endsCommand?: true
 }): Promise<AgentSessionCancelOutcome> {
   const { sessions, adapter, currentWork, sessionId, turnId, acknowledgedTurnId } = input
   const session = sessions.get(sessionId)
@@ -41,5 +42,10 @@ export async function interruptStructuredSessionTurn(input: {
   if (acknowledgedTurnId === resolvedTurnId) {
     return { cancelled: true, turnId: resolvedTurnId }
   }
-  return adapter.interruptTurn({ sessionId, turnId: resolvedTurnId, fence: child.fence })
+  return adapter.interruptTurn({
+    sessionId,
+    turnId: resolvedTurnId,
+    fence: child.fence,
+    ...(input.endsCommand ? { endsCommand: true } : {})
+  })
 }

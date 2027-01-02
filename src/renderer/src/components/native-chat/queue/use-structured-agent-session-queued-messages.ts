@@ -45,6 +45,7 @@ type OptionalQueueControls =
   | 'mailSteerInterrupts'
   | 'idleQueue'
   | 'sendAll'
+  | 'interruptWith'
   | 'executionHostId'
 export type StructuredAgentSessionQueuedMessagesController = Omit<
   QueueController,
@@ -54,7 +55,13 @@ export type StructuredAgentSessionQueuedMessagesController = Omit<
     pause: { reason: string } | null
   }
 
-export type QueuedMessagesPendingAction = 'send' | 'delete' | 'resume' | 'clear' | 'sendAll'
+export type QueuedMessagesPendingAction =
+  | 'send'
+  | 'interrupt'
+  | 'delete'
+  | 'resume'
+  | 'clear'
+  | 'sendAll'
 
 const NO_SENDS: readonly StructuredAgentSessionPendingSend[] = []
 const CLEAR_DELETE_CONCURRENCY = 8
@@ -83,6 +90,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   chatAgent?: string
   nextWhileMonitoring?: string | null
   steerInterrupts: boolean
+  /** The turn a person can end now to have a message go next. */
+  interruptableTurnId?: string | null
   stopping: boolean
   /** The pane draws a transcript, where other agents' waiting mail is drawn. */
   transcriptShown: boolean
@@ -95,7 +104,15 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   editTransport: QueuedEditTransport
 }) {
   const { admit, capturePresentation, isWorking, queuePause, steerInterrupts } = args
-  const { chatAgent, enabled, mutate, nextWhileMonitoring, sending = NO_SENDS, submissions } = args
+  const {
+    chatAgent,
+    enabled,
+    interruptableTurnId,
+    mutate,
+    nextWhileMonitoring,
+    sending = NO_SENDS,
+    submissions
+  } = args
   const {
     sessionId,
     sendFingerprintCapable = false,
@@ -180,6 +197,17 @@ export function useStructuredAgentSessionQueuedMessages(args: {
       await run([messageId], 'send', () => sendQueuedMessageCard(cardAction(messageId, isCurrent)))
     },
     [capturePresentation, cardAction, run]
+  )
+  const interruptWith = useCallback(
+    async (messageId: string): Promise<void> => {
+      const isCurrent = capturePresentation()
+      // Fixed at the press: a later turn is not the one the person chose to end.
+      const interruptTurnId = interruptableTurnId ?? undefined
+      await run([messageId], 'interrupt', () =>
+        sendQueuedMessageCard({ ...cardAction(messageId, isCurrent), interruptTurnId })
+      )
+    },
+    [capturePresentation, cardAction, interruptableTurnId, run]
   )
   const remove = useCallback(
     async (messageId: string): Promise<void> => {
@@ -363,6 +391,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     queuePending,
     pending,
     steer,
+    interruptWith: interruptableTurnId ? interruptWith : undefined,
     remove,
     edit,
     editNewest,
