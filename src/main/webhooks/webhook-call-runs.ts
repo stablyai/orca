@@ -120,10 +120,11 @@ export class WebhookCallRuns {
     return taken
   }
 
-  /** Offers every call not yet run again, as after a restart. */
+  /** Offers every call that waits with no try of its own ahead, as after a restart. */
   resume(): void {
     for (const call of this.deps.ledger.calls()) {
-      if (isUnoffered(call)) {
+      const isTried = this.timers.has(call.callId) || this.processing.has(call.callId)
+      if (isUnoffered(call) && !isTried) {
         this.later(call.callId, Math.max(0, (call.retryAt ?? 0) - this.now()))
       }
     }

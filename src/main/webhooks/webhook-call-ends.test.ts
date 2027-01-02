@@ -7,7 +7,7 @@ import { ConnectorDeliveryAcks } from '../connector-cloud/connector-delivery-ack
 import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'
 import { DeliverAgainError } from '../connector-cloud/connector-deliver-again'
 import { WebhookCallEnds } from './webhook-call-ends'
-import { webhookCloudCalls } from './webhook-cloud-routes'
+import { webhookCloudCalls, type WebhookCloudCalls } from './webhook-cloud-routes'
 import { WebhookHostLedger, type LedgerCallState } from './webhook-host-ledger'
 import { StoredLedger } from './webhook-host-ledger-schemas'
 import { WebhookHostService } from './webhook-host-service'
@@ -80,6 +80,22 @@ const said = (name: string, how: string) => ({
   result: { outcome: 'refused', reason: `call_${how}` }
 })
 
+const host = (account: () => string | null, routes?: WebhookCloudCalls) =>
+  new WebhookHostService({
+    userDataPath: folder,
+    account,
+    cloud: () => null,
+    routes,
+    automations: { list: () => [], runs: () => [], setTriggers: () => {}, remove: () => {} },
+    botFolder: () => null,
+    botFolders: () => [],
+    botExists: () => false,
+    newerAgentBotIds: () => new Set(),
+    bot: () => undefined,
+    notifyOwner: () => {},
+    runForEvent: async () => null
+  })
+
 it('says it again after a restart until the cloud has taken it', async () => {
   const before = launch(false)
   before.hello()
@@ -145,19 +161,7 @@ it('drops calls past retention for an account that signs in after the start', as
 
   vi.setSystemTime(9 * day)
   let account: string | null = null
-  const service = new WebhookHostService({
-    userDataPath: folder,
-    account: () => account,
-    cloud: () => null,
-    automations: { list: () => [], runs: () => [], setTriggers: () => {}, remove: () => {} },
-    botFolder: () => null,
-    botFolders: () => [],
-    botExists: () => false,
-    newerAgentBotIds: () => new Set(),
-    bot: () => undefined,
-    notifyOwner: () => {},
-    runForEvent: async () => null
-  })
+  const service = host(() => account)
   await service.start()
   account = 'ada'
   const { acks, sent } = launch()
@@ -184,25 +188,12 @@ it.skipIf(process.platform === 'win32')(
 
     const offered: string[] = []
     let account: string | null = null
-    const service = new WebhookHostService({
-      userDataPath: folder,
-      account: () => account,
-      cloud: () => null,
-      routes: {
-        ...webhookCloudCalls(() => null),
-        envelope: (id) => {
-          offered.push(id)
-          return null
-        }
-      },
-      automations: { list: () => [], runs: () => [], setTriggers: () => {}, remove: () => {} },
-      botFolder: () => null,
-      botFolders: () => [],
-      botExists: () => false,
-      newerAgentBotIds: () => new Set(),
-      bot: () => undefined,
-      notifyOwner: () => {},
-      runForEvent: async () => null
+    const service = host(() => account, {
+      ...webhookCloudCalls(() => null),
+      envelope: (id) => {
+        offered.push(id)
+        return null
+      }
     })
     await service.start()
     // Signing in only now is the harder case: the start's pass saw no ledger to read.

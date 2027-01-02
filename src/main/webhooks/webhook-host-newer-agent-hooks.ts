@@ -18,8 +18,6 @@ export class NewerAgentHooks<H extends FiledHook> {
   private ledgerText: string | null = null
   /** The file was there, and its hooks could not be read. */
   unreadable = false
-  /** That was the disk failing, not the content, so another read may work. */
-  unread = false
 
   constructor(
     private readonly userDataPath: string,
@@ -46,9 +44,7 @@ export class NewerAgentHooks<H extends FiledHook> {
   }
 
   private read(account: string): H[] {
-    const failedBefore = this.unread
     this.unreadable = false
-    this.unread = false
     try {
       const parsed = z
         .object({ account: z.string(), hooks: z.array(this.hookSchema) })
@@ -57,11 +53,11 @@ export class NewerAgentHooks<H extends FiledHook> {
       return parsed.success && parsed.data.account === account ? parsed.data.hooks : []
     } catch (error) {
       if (!isFileMissing(error)) {
-        this.unreadable = true
-        this.unread = !(error instanceof SyntaxError)
-        if (!failedBefore) {
-          console.warn(`[webhooks] ${NEWER_AGENT_HOOKS_FILE} was unreadable`, error)
+        if (!(error instanceof SyntaxError)) {
+          throw error
         }
+        this.unreadable = true
+        console.warn(`[webhooks] ${NEWER_AGENT_HOOKS_FILE} was unreadable; starting a new one`)
       }
       return []
     }
