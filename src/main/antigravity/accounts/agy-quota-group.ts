@@ -17,6 +17,14 @@ import { pickAutomaticSwitchSkipReason } from '../../providers/accounts/automati
 
 export type AgyQuotaGroup = 'gemini' | '3p' | 'all'
 
+/** A limit agy reported for one saved account, with the reset agy gave. */
+export type AgyQuotaRefusal = {
+  accountId: string
+  group: Exclude<AgyQuotaGroup, 'all'>
+  resetsAt: number
+  turnEndedAt: number
+}
+
 /** Maps an Antigravity model id to its shared quota group; unknown models cool all groups. */
 export const agyQuotaGroup = (model?: string): AgyQuotaGroup => {
   const id = model?.trim()

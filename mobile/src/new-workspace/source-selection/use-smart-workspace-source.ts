@@ -110,12 +110,27 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
   const fan = scopeResult?.fan ?? EMPTY_FAN
   const queryResult = scopeResult?.query === query.trim() ? scopeResult : null
   const paste = queryResult?.paste ?? EMPTY_PASTE
-  const dismissedPasteRef = useRef<string>('')
+  const dismissedPasteRef = useRef<{
+    client: RpcClient | null
+    repoId: string | null
+    query: string
+  } | null>(null)
   const repoSlugCacheRef = useRef<
     Map<string, { owner: string; repo: string; host?: string } | null>
   >(new Map())
 
   useEffect(() => {
+    const trimmed = query.trim()
+    if (!enabled) {
+      dismissedPasteRef.current = null
+    } else if (
+      dismissedPasteRef.current &&
+      (dismissedPasteRef.current.client !== client ||
+        dismissedPasteRef.current.repoId !== repoId ||
+        dismissedPasteRef.current.query !== trimmed)
+    ) {
+      dismissedPasteRef.current = null
+    }
     if (!client || !enabled || mode === 'text') {
       setResult(null)
       setLoading(false)
@@ -146,7 +161,15 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
           if (stale) {
             return
           }
-          setResult({ ...next, client, mode, repoId, query: query.trim() })
+          const dismissed = dismissedPasteRef.current
+          const crossRepoPrompt =
+            dismissed &&
+            dismissed.client === client &&
+            dismissed.repoId === repoId &&
+            dismissed.query === trimmed
+              ? null
+              : next.crossRepoPrompt
+          setResult({ ...next, crossRepoPrompt, client, mode, repoId, query: trimmed })
           setLoading(false)
         })
         .catch(() => {
@@ -201,9 +224,9 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
   )
 
   const dismissCrossRepoPrompt = useCallback(() => {
-    dismissedPasteRef.current = query.trim()
+    dismissedPasteRef.current = { client, repoId, query: query.trim() }
     setResult((previous) => previous && { ...previous, crossRepoPrompt: null })
-  }, [query])
+  }, [client, query, repoId])
 
   return {
     rows,
@@ -300,7 +323,9 @@ async function runSmartSearch(args: {
   jiraSiteId: JiraSiteSelection | null | undefined
   jiraSites: readonly JiraSite[]
   repos: readonly PasteRepoCandidate[]
-  dismissedPasteRef: { current: string }
+  dismissedPasteRef: {
+    current: { client: RpcClient | null; repoId: string | null; query: string } | null
+  }
   repoSlugCache: Map<string, { owner: string; repo: string; host?: string } | null>
 }): Promise<{
   fan: SmartFanOutResult
@@ -320,8 +345,13 @@ async function runSmartSearch(args: {
     return { fan: EMPTY_FAN, paste, crossRepoPrompt: null }
   }
 
-  const intent =
-    mode === 'branches' || dismissedPasteRef.current === query.trim() ? null : args.intent
+  const dismissed = dismissedPasteRef.current
+  const isDismissed =
+    dismissed !== null &&
+    dismissed.client === client &&
+    dismissed.repoId === repoId &&
+    dismissed.query === query.trim()
+  const intent = mode === 'branches' || isDismissed ? null : args.intent
   // Exact paste lookup and provider search use independent endpoints; run together to avoid a second round-trip delay.
   const [fan, pasteLookup] = await Promise.all([
     fanOutSmartSearch(args),

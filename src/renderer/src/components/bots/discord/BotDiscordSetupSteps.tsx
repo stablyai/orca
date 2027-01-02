@@ -5,7 +5,7 @@ import { DiscordIcon } from '@/components/icons/DiscordIcon'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { DiscordAwait } from '@/lib/bot-discord-state'
+import type { DiscordAwait } from '@/lib/bots/connectors/bot-discord-state'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import {
   connectorBrowserChoices,

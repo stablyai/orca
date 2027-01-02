@@ -97,7 +97,7 @@ export async function handOverSteersAheadOfSend(
       continue
     }
     try {
-      deps.assertQueuedMessageAllowed?.(ctx.sessionId, card.messageId)
+      deps.assertQueuedMessageAllowed?.(ctx.sessionId, card.messageId, card.body.typedBy)
     } catch (error) {
       if (error instanceof QueuedMessageAdmissionUnavailableError) {
         return

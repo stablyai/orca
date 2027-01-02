@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { ExternalLink, RefreshCw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import ProjectPicker from '../picker/ProjectPicker'
@@ -245,13 +246,15 @@ function ProjectSearchInput({
             event.currentTarget.blur()
           }
         }}
-        onBlur={() => {
-          if (dirty) {
-            apply(value)
-          } else {
-            setDraft(null)
-          }
-        }}
+        onBlur={(event) =>
+          runOnFieldLeave(event.currentTarget, () => {
+            if (dirty) {
+              apply(value)
+            } else {
+              setDraft(null)
+            }
+          })
+        }
         placeholder={viewFilter || searchLabel}
         title={
           viewFilter

@@ -30,7 +30,7 @@ export function buildUpdatePRBodyParams(
   draft: string,
   current: string
 ): UpdatePRBodyParams | null {
-  return draft.trim() === current.trim() ? null : { prNumber, body: draft.trim() }
+  return draft === current ? null : { prNumber, body: draft }
 }
 
 // Save resolves after its reread, so only the latest edit may close the editor: a newer keystroke, Save or

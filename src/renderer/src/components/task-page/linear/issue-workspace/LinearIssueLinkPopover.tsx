@@ -40,10 +40,13 @@ export function LinearIssueLinkPopover({
       return
     }
     const target = link?.target
-    close()
-    if (target && editor.state.doc.eq(target.doc)) {
-      editor.chain().setTextSelection({ from: target.from, to: target.to }).run()
-      applyRichMarkdownLinkSave(editor, href)
+    if (!target || !editor.state.doc.eq(target.doc)) {
+      close()
+      return
+    }
+    editor.chain().setTextSelection({ from: target.from, to: target.to }).run()
+    if (applyRichMarkdownLinkSave(editor, href)) {
+      close()
     }
   }
   return (

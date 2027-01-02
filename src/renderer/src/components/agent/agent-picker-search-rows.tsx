@@ -1,5 +1,8 @@
 import { useEffect, type ReactNode, type Ref } from 'react'
-import { customChatFoldedWordsMatch, type CustomChatPicker } from './custom-chat-picker'
+import {
+  customChatFoldedWordsMatch,
+  type CustomChatPicker
+} from './picker-catalog/custom-chat-picker'
 import { Check } from 'lucide-react'
 import { nativeChatModelDuplicateNameDetails } from '#shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'

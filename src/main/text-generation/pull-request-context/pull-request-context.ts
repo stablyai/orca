@@ -17,7 +17,7 @@ type GitExec = (
   options?: { maxBuffer?: number; timeout?: number; timeoutMs?: number }
 ) => Promise<{ stdout: string; stderr?: string }>
 
-export type PullRequestContextInput = {
+type PullRequestContextInput = {
   base: string
   currentTitle: string
   currentBody: string

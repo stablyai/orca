@@ -25,6 +25,12 @@ import { useAiVaultAssociationObservation } from '../scanning/ai-vault-associati
 import { aiVaultSearchHitToSession } from './ai-vault-search-session'
 import { terminalSessionsNamed } from '@/lib/agent-session/history/session-names/terminal-session-name-search'
 
+export type AiVaultSearchSend = (
+  request: AiVaultSearchRequest,
+  scope: ExecutionHostScope,
+  isWanted: () => boolean
+) => Promise<AiVaultSearchResponse>
+
 type SearchIdentity = {
   request: AiVaultSearchRequest | null
   scope: ExecutionHostScope | null
@@ -49,7 +55,9 @@ export function useAiVaultSearch(
   request: AiVaultSearchRequest | null,
   scope: ExecutionHostScope | null,
   policyKey: string,
-  debounceMs = 250
+  debounceMs = 250,
+  /** Sends one page if it is still wanted then; memoize it, since a new one searches again. */
+  send?: AiVaultSearchSend
 ) {
   const associations = useAiVaultAssociationObservation(request ? scope : null)
   const [page, setPage] = useState<SearchPage | null>(null)
@@ -69,6 +77,8 @@ export function useAiVaultSearch(
     let pending = false
     let followUp = false
     let started = false
+    const searchSessions: AiVaultSearchSend = send ?? window.api.aiVault.searchSessions
+    const isWanted = (): boolean => !cancelled
     async function run(cursor?: string) {
       if (pending || cancelled || !request || !scope) {
         return
@@ -82,14 +92,14 @@ export function useAiVaultSearch(
         previous?.identity === identity ? { ...previous, error: false, loading: true } : previous
       )
       try {
-        let response = await window.api.aiVault.searchSessions({ ...request, cursor }, scope)
+        let response = await searchSessions({ ...request, cursor }, scope, isWanted)
         let append = Boolean(cursor)
         if (!isCurrent()) {
           return
         }
         if (response.kind === 'stale-cursor') {
           append = false
-          response = await window.api.aiVault.searchSessions(request, scope)
+          response = await searchSessions(request, scope, isWanted)
         }
         if (!isCurrent()) {
           return
@@ -150,7 +160,7 @@ export function useAiVaultSearch(
       loadPage.current = null
       clearTimeout(timer)
     }
-  }, [identity, associations, debounceMs])
+  }, [identity, associations, debounceMs, send])
 
   // Leaving search drops its hits so returning cannot revive another request's results or cursor.
   if (page && !(request && scope)) {

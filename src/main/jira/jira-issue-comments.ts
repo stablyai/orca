@@ -8,7 +8,7 @@ import {
 } from '#shared/jira/jira-attachment-image'
 import { acquire, release } from './request-queue'
 import { apiBasePath, jiraRequest, type JiraClientForSite } from './authenticated-request'
-import { clearToken, getClients, isAuthError } from './client'
+import { getClients, isAuthError } from './client'
 import {
   adfToMarkdownText,
   collectAdfMediaAttrs,
@@ -148,7 +148,6 @@ export async function getIssueComments(
     mediaRequest = await collectCommentMediaRequest(entry, key, comments, mediaFormat)
   } catch (error) {
     if (isAuthError(error)) {
-      await clearToken(entry)
       throw error
     }
     console.warn('[jira] getIssueComments failed:', error)

@@ -7,6 +7,7 @@ export type IntegrationCredentialService =
   | 'Google'
   | 'Telegram'
   | 'Lark'
+  | 'GitHub'
   | 'chat app'
 
 export function credentialDecryptionMessage(service: IntegrationCredentialService): string {
