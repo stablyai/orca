@@ -97,6 +97,73 @@ async function scanManagedHome(
   return { kind: 'checked' }
 }
 
+/** What earlier scans found for this exact login and token; another one starts over. */
+function scanCacheFor(
+  router: ClaudeProfileRouter,
+  systemLogin: ClaudeFolderLogin,
+  token: string,
+  refreshTokenHash: string | undefined
+): ScanCache {
+  const tokenHash = createHash('sha256')
+    .update(token)
+    .update('\0')
+    .update(refreshTokenHash ?? '')
+    .digest('hex')
+  const key = JSON.stringify([
+    tokenHash,
+    systemLogin.email.toLowerCase(),
+    systemLogin.organizationUuid ?? ''
+  ])
+  if (scanCache?.router !== router || scanCache.key !== key) {
+    scanCache = { router, key, match: null, homes: new Map(), pendingHomes: new Map() }
+  }
+  return scanCache
+}
+
+function isSettledHome(cache: ScanCache, home: string): boolean {
+  const existing = cache.homes.get(home)
+  return existing !== undefined && (existing.status === 'checked' || existing.retryAt > Date.now())
+}
+
+/** Joins the scan already running for `home`, or starts one that records its outcome. */
+function pendingHomeScan(
+  cache: ScanCache,
+  home: string,
+  systemLogin: ClaudeFolderLogin,
+  systemCredentials: Pick<ClaudeOAuthCredentialReadResult, 'token' | 'refreshTokenHash'>
+): Promise<HomeScanOutcome> {
+  const running = cache.pendingHomes.get(home)
+  if (running) {
+    return running
+  }
+  const retryLater = (): void => {
+    cache.homes.set(home, {
+      status: 'unavailable',
+      retryAt: Date.now() + UNAVAILABLE_HOME_RETRY_MS
+    })
+  }
+  const pending = scanManagedHome(home, cache.router.userHome, systemLogin, systemCredentials).then(
+    (outcome) => {
+      cache.pendingHomes.delete(home)
+      if (outcome.kind === 'match') {
+        cache.match = { email: outcome.email, home }
+      } else if (outcome.kind === 'unavailable') {
+        retryLater()
+      } else {
+        cache.homes.set(home, { status: 'checked' })
+      }
+      return outcome
+    },
+    () => {
+      cache.pendingHomes.delete(home)
+      retryLater()
+      return { kind: 'unavailable' } as const
+    }
+  )
+  cache.pendingHomes.set(home, pending)
+  return pending
+}
+
 /**
  * Legacy copy-based switching could leave a managed account's token inside System default while
  * `.claude.json` still names another email. Detect exact token duplication locally (zero HTTP calls).
@@ -127,20 +194,12 @@ export async function findCopiedSystemDefaultMismatch(
   if (!homes || signal?.aborted || homes.length === 0) {
     return null
   }
-  const tokenHash = createHash('sha256')
-    .update(systemCredentials.token)
-    .update('\0')
-    .update(systemCredentials.refreshTokenHash ?? '')
-    .digest('hex')
-  const key = JSON.stringify([
-    tokenHash,
-    systemLogin.email.toLowerCase(),
-    systemLogin.organizationUuid ?? ''
-  ])
-  if (scanCache?.router !== router || scanCache.key !== key) {
-    scanCache = { router, key, match: null, homes: new Map(), pendingHomes: new Map() }
-  }
-  const cache = scanCache
+  const cache = scanCacheFor(
+    router,
+    systemLogin,
+    systemCredentials.token,
+    systemCredentials.refreshTokenHash
+  )
   const homeSet = new Set(homes)
   for (const cachedHome of cache.homes.keys()) {
     if (!homeSet.has(cachedHome)) {
@@ -163,38 +222,10 @@ export async function findCopiedSystemDefaultMismatch(
     if (matched) {
       return matched
     }
-    const existing = cache.homes.get(home)
-    if (existing && (existing.status === 'checked' || existing.retryAt > Date.now())) {
+    if (isSettledHome(cache, home)) {
       continue
     }
-    let pending = cache.pendingHomes.get(home)
-    if (!pending) {
-      pending = scanManagedHome(home, router.userHome, systemLogin, systemCredentials).then(
-        (outcome) => {
-          cache.pendingHomes.delete(home)
-          if (outcome.kind === 'match') {
-            cache.match = { email: outcome.email, home }
-          } else if (outcome.kind === 'unavailable') {
-            cache.homes.set(home, {
-              status: 'unavailable',
-              retryAt: Date.now() + UNAVAILABLE_HOME_RETRY_MS
-            })
-          } else {
-            cache.homes.set(home, { status: 'checked' })
-          }
-          return outcome
-        },
-        () => {
-          cache.pendingHomes.delete(home)
-          cache.homes.set(home, {
-            status: 'unavailable',
-            retryAt: Date.now() + UNAVAILABLE_HOME_RETRY_MS
-          })
-          return { kind: 'unavailable' } as const
-        }
-      )
-      cache.pendingHomes.set(home, pending)
-    }
+    const pending = pendingHomeScan(cache, home, systemLogin, systemCredentials)
     const outcome = await awaitUnlessAborted(pending, signal)
     if (!outcome || signal?.aborted) {
       return null

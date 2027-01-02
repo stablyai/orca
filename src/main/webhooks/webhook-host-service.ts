@@ -69,7 +69,7 @@ export type WebhookHostServiceDeps = {
   botExists: (botId: string) => boolean
   /** Bots on agents the previous release can't read; their hooks stay out of the ledger file it reads. */
   newerAgentBotIds: () => ReadonlySet<string>
-  /** Bots whose move here is decided, and that are not saved yet. */
+  /** Bots that are here only with what they bring or left: on their way here and not saved yet, or gone. */
   comingBotIds?: () => ReadonlySet<string>
   bot: (botId: string) => Bot | undefined
   /** The bot's "couldn't finish" notification, on this computer and paired phones; never an agent turn. */
@@ -128,7 +128,10 @@ export class WebhookHostService {
     })
     this.sweep = new WebhookRecoverySweep({
       ledger: this.ledger,
-      settleRuns: () => this.runs.sweep(),
+      settleRuns: () => {
+        this.runs.resume()
+        this.ends.reportAll()
+      },
       reconcileHooks: () => void this.hooks.reconcile(),
       botFolders: deps.botFolders
     })
@@ -142,7 +145,6 @@ export class WebhookHostService {
   /** One recovery pass now, resolved once done; the sweep timer runs only while something is left to recover. */
   start(): Promise<void> {
     this.ledger.refile()
-    this.runs.resume()
     void this.hooks.reconcile()
     return this.sweep.start()
   }
@@ -184,15 +186,13 @@ export class WebhookHostService {
   }
 
   /** Keeps them for a bot whose folder is `home` here. Nothing acts on them until it is saved. */
-  putMoved(sent: unknown, home: string): void {
+  putMoved(sent: unknown, home: string, moveId: string): void {
     const { hooks, calls } = MovedWebhooks.parse(sent)
-    this.ledger.putMoved({
-      hooks,
-      calls: calls.map((call) => ({
-        ...call,
-        ...(call.file ? { file: webhookCallFileIn(home, call.callId) } : {})
-      }))
-    })
+    const here = calls.map((call) => ({
+      ...call,
+      ...(call.file ? { file: webhookCallFileIn(home, call.callId) } : {})
+    }))
+    this.ledger.putMoved({ hooks, calls: here }, moveId)
   }
 
   /** A bot that moved here is saved: its calls that still wait start. */
@@ -271,9 +271,11 @@ export class WebhookHostService {
   }
 
   receive(delivery: TriggerDelivery, event: AutomationRunEvent): boolean {
-    const taken = this.runs.receive(delivery, event)
-    this.sweep.arm()
-    return taken
+    try {
+      return this.runs.receive(delivery, event)
+    } finally {
+      this.sweep.arm()
+    }
   }
 
   // Each of these changes what is left to recover, so the sweep timer follows.

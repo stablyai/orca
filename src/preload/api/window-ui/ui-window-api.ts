@@ -82,6 +82,7 @@ export type UiWindowApi = {
   setAgentShortcutContext: (context: AgentShortcutContext | null) => void
   setShortcutRecorderFocused: (focused: boolean) => void
   setSandboxedFrameFocused: (focused: boolean) => void
+  setHasActiveWorkspace: (active: boolean) => void
   onRichMarkdownContextCommand: (
     callback: (payload: RichMarkdownContextMenuCommandPayload) => void
   ) => () => void

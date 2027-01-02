@@ -51,8 +51,13 @@ import {
 } from './worktree-removal-gitdir-identity'
 import { hasLinkedWorktreeSubmoduleStore } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { assertGitCanRemoveMarker } from './symlinked-git-marker'
-import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
-import { ensureCheckoutDeletable } from '../../filesystem/undeletable-folder'
+import {
+  removeWorktreeLinkedPaths,
+  restoreWorktreeLinkedPaths,
+  type RemovedWorktreeLink
+} from '../linked-paths/worktree-symlinks'
+import { ensureCheckoutDeletable, readMountPoints } from '../../filesystem/undeletable-folder'
+import { worktreeRemovalLifetime } from './worktree-removal-lifetime'
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
 import {
   assertNoNestedRegisteredWorktree,
@@ -114,6 +119,7 @@ export async function runRegisteredArchiveHook(args: {
   const markerOptions = { ...localOptions, recognizeAnnexLink: true }
   const accepted = args.checkoutGuard ?? (await captureAcceptedCheckoutGuard(path, markerOptions))
   const result = await runHook('archive', path, repo, undefined, localOptions, {
+    requireStoppedOnTimeout: args.allowFailure,
     identity: { worktreeId: args.worktreeId },
     hooks: args.hooks,
     projectStore: args.projectStore,
@@ -173,6 +179,8 @@ export function removalPreflightError(
   return options.beforeArchiveHook ? new WorktreePreflightRefusal(message) : new Error(message)
 }
 
+type RemovalGate = { finish: (removed: boolean) => Promise<void> }
+
 /** Null when the checkout and its Git row are already gone, e.g. the archive hook removed them. */
 export async function prepareRegisteredLocalWorktreeRemoval(args: {
   repo: Repo
@@ -184,9 +192,10 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
   canSkipLocked?: boolean
-  verifyCompanions?: () => Promise<void>
-  /** Runs once the checkout guard is taken, so what it accepts stays pinned until deletion. */
-  beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => Promise<void>
+  verifyCompanions?: (mounts?: Promise<string[]>) => Promise<void>
+  /** The mount list this delete already read for its companions. */
+  mounts?: Promise<string[]>
+  beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
   /** Only directly after listing, before any hook, filesystem access or wait. */
   prelistedWorktrees?: readonly GitWorktreeInfo[]
 }): Promise<{
@@ -197,10 +206,13 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   markerMissing: boolean
   verifyUnlocked: () => Promise<void>
   removeLinkedPaths: () => Promise<void>
+  /** Puts unlinked paths back before the gate reopens a kept checkout. A delete stopped by a quit resumes, so its links stay out. */
+  restoreLinksOnRefusal: (gate: RemovalGate) => RemovalGate
 } | null> {
   const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
   const discardSubmoduleWork = force && args.discardSubmoduleWork === true
-  await args.verifyCompanions?.()
+  const mounts = args.mounts ?? readMountPoints()
+  await args.verifyCompanions?.(mounts)
   const canonicalWorktreePath = registeredWorktree.path
   const rootId =
     process.platform === 'darwin' ? await readFinderCleanupRootId(canonicalWorktreePath) : undefined
@@ -212,6 +224,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     localOptions,
     hasLocalOptions,
     accepted: args.checkoutGuard,
+    mounts,
     prelistedWorktrees: args.prelistedWorktrees
   })
   const refreshed = findRegisteredDeletableWorktree(
@@ -235,7 +248,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       `Worktree registration changed during deletion: ${canonicalWorktreePath}. Retry deletion.`
     )
   }
-  await args.beforeUnlockCheck?.(refreshed)
+  args.beforeUnlockCheck?.(refreshed)
   // After a hook has run, even a lock refusal must report failure instead of a clean skip.
   assertPreflightUnlocked(refreshed, force, args.canSkipLocked)
   const guard = reads.guard()
@@ -260,11 +273,16 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       discardSubmoduleWork,
       forcedCheck
     )
+  // Without a marker only the Git entry goes; files stay, so their folders cannot block it.
+  const deletesFiles = !guard.markerOptions.forbidAnyMarker
   try {
+    // Before Git, whose status would wait on a drive that no longer answers.
+    if (deletesFiles) {
+      await ensureCheckoutDeletable(canonicalWorktreePath, { mounts, skipFolders: true })
+    }
     await preflight(guard.markerOptions, reads.forcedCheck)
-    // Without a marker only the Git entry goes; files stay, so their folders cannot block it.
-    if (!guard.markerOptions.forbidAnyMarker) {
-      await ensureCheckoutDeletable(canonicalWorktreePath)
+    if (deletesFiles) {
+      await ensureCheckoutDeletable(canonicalWorktreePath, { mounts })
     }
   } catch (error) {
     throw removalPreflightError(error, canonicalWorktreePath, {
@@ -272,6 +290,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       beforeArchiveHook: args.canSkipLocked
     })
   }
+  let removedLinks: RemovedWorktreeLink[] = []
   return {
     refreshed,
     guard,
@@ -352,8 +371,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
         }
       }
     },
-    removeLinkedPaths: () =>
-      removeVerifiedWorktreeLinkedPaths(
+    removeLinkedPaths: async () => {
+      removedLinks = await removeVerifiedWorktreeLinkedPaths(
         canonicalWorktreePath,
         force ? linkedPaths : ignoredLinkedPaths,
         guard,
@@ -361,6 +380,24 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
         localOptions,
         force ? undefined : repo
       )
+    },
+    restoreLinksOnRefusal: (gate) => ({
+      finish: async (removed) => {
+        if (
+          !removed &&
+          removedLinks.length > 0 &&
+          !worktreeRemovalLifetime.signal.aborted &&
+          (await isAcceptedMarkerStillPresent(
+            canonicalWorktreePath,
+            guard.gitdir,
+            localOptions
+          ).catch(() => false))
+        ) {
+          await restoreWorktreeLinkedPaths(removedLinks)
+        }
+        await gate.finish(removed)
+      }
+    })
   }
 }
 
@@ -372,7 +409,7 @@ async function removeVerifiedWorktreeLinkedPaths(
   markerMissing: boolean,
   localOptions: LocalProjectWorktreeGitOptions,
   removalRepo?: Repo
-): Promise<void> {
+): Promise<RemovedWorktreeLink[]> {
   if (
     !markerMissing &&
     !guard.markerOptions.forbidAnyMarker &&
@@ -391,7 +428,8 @@ async function removeVerifiedWorktreeLinkedPaths(
         ...localOptions,
         removalRepo
       })
-      await removeWorktreeLinkedPaths(canonicalWorktreePath, current)
+      return removeWorktreeLinkedPaths(canonicalWorktreePath, current)
     }
   }
+  return []
 }

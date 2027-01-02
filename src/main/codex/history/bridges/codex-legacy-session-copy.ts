@@ -82,32 +82,27 @@ export function protectLegacySessionCopy(args: {
   })
 }
 
-async function swap(
-  args: Parameters<typeof swapLegacySessionCopy>[0],
-  copyPath: string
-): Promise<LegacySessionCopySwap> {
-  const markerPath = legacySessionCopyMarkerPath(args.managedHome, args.relativePath)
-  let marker = await readFile(markerPath, 'utf-8').then(parseLegacyCopiedSessionMarker, () => null)
-  if (!marker || marker.kept) {
-    return 'none'
+type SwapPaths = { copyPath: string; markerPath: string; sourcePath: string }
+
+/** Gives a copy a stopped swap left aside its name back. */
+async function findMovedCopy(
+  marker: LegacyCopiedSessionMarker,
+  { sourcePath, copyPath }: SwapPaths
+): Promise<BigIntStats | LegacySessionCopySwap> {
+  const restored = await restoreMovedCopy(marker, sourcePath, copyPath)
+  if (restored !== 'restored') {
+    return restored === 'held' ? 'deferred' : 'none'
   }
-  const sourcePath = normalize(marker.sourcePath)
-  if (args.expectedSourcePath && sourcePath !== normalize(args.expectedSourcePath)) {
-    return 'none'
-  }
-  // First, so no exit below leaves the marker to an older build's destructive swap.
-  marker = await protectMarker(markerPath, marker, copyPath)
-  let copy = await lstatIfPresent(copyPath)
-  if (!copy) {
-    const restored = await restoreMovedCopy(marker, sourcePath, copyPath)
-    if (restored !== 'restored') {
-      return restored === 'held' ? 'deferred' : 'none'
-    }
-    copy = await lstatIfPresent(copyPath)
-    if (!copy) {
-      return 'deferred'
-    }
-  }
+  return (await lstatIfPresent(copyPath)) ?? 'deferred'
+}
+
+/** The source's stats when it may replace the copy, judged without reading either file. */
+async function findReplacingSource(
+  managedHome: string,
+  { copyPath, markerPath, sourcePath }: SwapPaths,
+  marker: LegacyCopiedSessionMarker,
+  copy: BigIntStats
+): Promise<BigIntStats | LegacySessionCopySwap> {
   if (copy.isSymbolicLink()) {
     await unlinkIfPresent(markerPath)
     return 'none'
@@ -129,7 +124,7 @@ async function swap(
     return 'kept'
   }
   // Before the reads and names below: a home without lock files never proves a copy idle.
-  if (!(await keepsThreadLocks(args.managedHome))) {
+  if (!(await keepsThreadLocks(managedHome))) {
     return 'deferred'
   }
   // Without file identities nothing can prove the name still holds the copy that was checked, and
@@ -137,6 +132,68 @@ async function swap(
   if (copy.ino === 0n || source.ino === 0n || copy.dev !== source.dev) {
     await writeMarker(markerPath, { ...marker, kept: true })
     return 'kept'
+  }
+  return source
+}
+
+/** Starts with every byte of the copy, as long as neither file changes: kept in the marker. */
+function prefixProof(copy: BigIntStats, source: BigIntStats): string {
+  // The source's change time: an in-place rewrite of the same file voids the check too.
+  return `${copy.dev}:${copy.ino}:${copy.size}:${copy.mtimeNs}|${source.dev}:${source.ino}:${source.ctimeNs}`
+}
+
+/** False when a background pass has too little budget left to compare this copy. */
+function takeCompareBudget(
+  readBudget: LegacySessionCopyReadBudget | undefined,
+  size: bigint
+): boolean {
+  if (!readBudget) {
+    return true
+  }
+  if (size > BigInt(readBudget.bytes)) {
+    readBudget.exhausted ||= size <= BigInt(readBudget.limit)
+    return false
+  }
+  readBudget.bytes -= Number(size)
+  return true
+}
+
+/** False when a background pass has too little budget left for one publish. */
+function takePublishBudget(readBudget: LegacySessionCopyReadBudget | undefined): boolean {
+  if (!readBudget) {
+    return true
+  }
+  if (readBudget.bytes < PUBLISH_BUDGET_BYTES) {
+    readBudget.exhausted = true
+    return false
+  }
+  readBudget.bytes -= PUBLISH_BUDGET_BYTES
+  return true
+}
+
+async function swap(
+  args: Parameters<typeof swapLegacySessionCopy>[0],
+  copyPath: string
+): Promise<LegacySessionCopySwap> {
+  const markerPath = legacySessionCopyMarkerPath(args.managedHome, args.relativePath)
+  const found = await readFile(markerPath, 'utf-8').then(parseLegacyCopiedSessionMarker, () => null)
+  if (!found || found.kept) {
+    return 'none'
+  }
+  const sourcePath = normalize(found.sourcePath)
+  if (args.expectedSourcePath && sourcePath !== normalize(args.expectedSourcePath)) {
+    return 'none'
+  }
+  const paths: SwapPaths = { copyPath, markerPath, sourcePath }
+  // First, so no exit below leaves the marker to an older build's destructive swap.
+  let marker = await protectMarker(markerPath, found, copyPath)
+  const copy = (await lstatIfPresent(copyPath)) ?? (await findMovedCopy(marker, paths))
+  if (typeof copy === 'string') {
+    return copy
+  }
+  const source = await findReplacingSource(args.managedHome, paths, marker, copy)
+  if (typeof source === 'string') {
+    return source
   }
   // Codex writes or rewrites a rollout only under its thread's lock, taken with its home's
   // coordination held: under a hold, no Codex can start on this thread in either home.
@@ -159,15 +216,10 @@ async function swap(
   ) {
     return 'deferred'
   }
-  // The source's change time: an in-place rewrite of the same file voids the check too.
-  const proof = `${copy.dev}:${copy.ino}:${copy.size}:${copy.mtimeNs}|${source.dev}:${source.ino}:${source.ctimeNs}`
+  const proof = prefixProof(copy, source)
   if (marker.verified !== proof || source.size < copy.size) {
-    if (args.readBudget) {
-      if (copy.size > BigInt(args.readBudget.bytes)) {
-        args.readBudget.exhausted ||= copy.size <= BigInt(args.readBudget.limit)
-        return 'deferred'
-      }
-      args.readBudget.bytes -= Number(copy.size)
+    if (!takeCompareBudget(args.readBudget, copy.size)) {
+      return 'deferred'
     }
     if (!(await sourceStartsWithCopy(copyPath, sourcePath, copy))) {
       await writeMarker(markerPath, { ...marker, kept: true })
@@ -175,32 +227,19 @@ async function swap(
     }
     marker = await writeMarker(markerPath, { ...marker, verified: proof })
   }
-  if (args.readBudget) {
-    if (args.readBudget.bytes < PUBLISH_BUDGET_BYTES) {
-      args.readBudget.exhausted = true
-      return 'deferred'
-    }
-    args.readBudget.bytes -= PUBLISH_BUDGET_BYTES
+  if (!takePublishBudget(args.readBudget)) {
+    return 'deferred'
   }
-  const settled = marker
   const locked = await linkCodexRolloutUnlessHeld(sourcePath, () =>
     legacyCopyLocks.whileUnlocked(locksDirs, threadIds, () =>
-      publishSourceOverCopy({
-        copyPath,
-        markerPath,
-        marker: settled,
-        sourcePath,
-        copy,
-        source,
-        args
-      })
+      publishSourceOverCopy({ ...paths, marker, copy, source, args })
     )
   )
   const outcome = locked === 'busy' ? 'deferred' : locked
   if (outcome === 'swapped') {
     await unlinkIfPresent(markerPath)
   } else if (outcome === 'kept') {
-    await writeMarker(markerPath, { ...settled, kept: true })
+    await writeMarker(markerPath, { ...marker, kept: true })
   }
   return outcome === 'held' ? 'deferred' : outcome
 }

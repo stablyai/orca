@@ -825,7 +825,7 @@
     "ko": "/signup"
   },
   "auto.components.feature.wall.ConnectIntegrationsList.33b650af52": {
-    "ko": "팀이 작업을 추적하는 서비스를 연결하세요. Orca는 이슈 제목, 링크, 컨텍스트가 이미 첨부된 워크스페이스를 시작합니다."
+    "ko": "팀이 작업을 추적하는 서비스를 연결하세요. Orca가 이슈 제목, 링크, 컨텍스트를 미리 담아 워크스페이스를 시작합니다."
   },
   "auto.components.feature.wall.ConnectIntegrationsList.code_host_tasks_caption": {
     "ko": "코드 호스트의 이슈도 작업으로 사용할 수 있습니다."
@@ -888,7 +888,7 @@
     "ko": "커밋 3개 앞섬"
   },
   "auto.components.feature.wall.TasksAnimatedVisual.b13375617e": {
-    "ko": "워크트리 선택기가 이름을 자릅니다."
+    "ko": "워크트리 선택기에서 이름이 잘리는 문제"
   },
   "auto.components.feature.wall.WorkbenchAnimatedVisual.0b20782e0f": {
     "ko": "워커 4개로 12개 테스트 실행"
@@ -924,7 +924,7 @@
     "ko": "하위 2개"
   },
   "auto.components.feature.wall.agents.orchestration.StatusesPage.78f0318ac1": {
-    "ko": "실행하려고 함"
+    "ko": "실행 요청"
   },
   "auto.components.feature.wall.agents.orchestration.StatusesPage.7b26349cb2": {
     "ko": "pnpm migrate latest"

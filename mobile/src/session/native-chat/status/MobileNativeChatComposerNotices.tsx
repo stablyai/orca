@@ -1,6 +1,7 @@
 import { useContext, useEffect } from 'react'
 import { View } from 'react-native'
-import { AlertCircle, Clock, CloudOff, Pause } from 'lucide-react-native'
+import { AlertCircle, Clock, CloudOff, MonitorUp, Pause, Users } from 'lucide-react-native'
+import { SharedBotsNoticeContext } from '../../../bots/shared-agents/shared-bots-notice'
 import { Presence } from '../../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useNativeChatFontScale } from '../preferences/native-chat-text-settings'
@@ -26,9 +27,10 @@ export function MobileNativeChatComposerNotices({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const fontScale = useNativeChatFontScale()
-  const { state, outage, waitingText, pausedBot, startFailure, limitRow, error } = useContext(
+  const { state, outage, waitingText, heldBot, startFailure, limitRow, error } = useContext(
     MobileNativeChatShownStateContext
   )
+  const closeSharedBots = useContext(SharedBotsNoticeContext)
   const row = state === 'startFailed' ? startFailure : state === 'limit' ? limitRow : null
   const covered = error !== null && state !== 'notSent'
   useEffect(() => {
@@ -45,7 +47,7 @@ export function MobileNativeChatComposerNotices({
       accessibilityLiveRegion={state === 'notSent' ? 'assertive' : 'polite'}
     >
       <Presence>
-        {state && (
+        {state ? (
           <MobileNativeChatDockedContext value>
             {state === 'outage' && outage ? (
               <MobileNativeChatStateCard
@@ -62,17 +64,28 @@ export function MobileNativeChatComposerNotices({
                       ]
                 }
               />
+            ) : state === 'moving' ? (
+              <MobileNativeChatStateCard
+                icon={MonitorUp}
+                text={
+                  heldBot?.state === 'moving'
+                    ? t(
+                        'bots.move.phone.moving',
+                        '{{name}} is moving to {{computer}}. You can write to it there in a moment.',
+                        { name: heldBot.name, computer: heldBot.computer }
+                      )
+                    : t('host.routeNotice.botMoved', 'This bot is on another computer now.')
+                }
+              />
             ) : state === 'waiting' ? (
               <MobileNativeChatStateCard icon={Clock} text={waitingText} />
-            ) : state === 'paused' && pausedBot ? (
+            ) : heldBot?.state === 'paused' && state === 'paused' ? (
               <MobileNativeChatStateCard
                 icon={Pause}
                 text={t('chat.stateCard.paused', '{{bot}} takes no messages until you resume it.', {
-                  bot: pausedBot.name
+                  bot: heldBot.name
                 })}
-                actions={[
-                  { label: t('bots.webhooks.resume', 'Resume'), onPress: pausedBot.resume }
-                ]}
+                actions={[{ label: t('bots.webhooks.resume', 'Resume'), onPress: heldBot.resume }]}
               />
             ) : row ? (
               <MobileNativeChatNoticeRow
@@ -91,7 +104,18 @@ export function MobileNativeChatComposerNotices({
               />
             )}
           </MobileNativeChatDockedContext>
-        )}
+        ) : closeSharedBots ? (
+          <MobileNativeChatDockedContext value>
+            <MobileNativeChatStateCard
+              icon={Users}
+              text={t(
+                'bots.member.sharedBotsNotice',
+                'Shared bots now have permissions. You now see only your own chats. The bot’s owner can give you more access.'
+              )}
+              onDismiss={closeSharedBots}
+            />
+          </MobileNativeChatDockedContext>
+        ) : null}
       </Presence>
     </View>
   )

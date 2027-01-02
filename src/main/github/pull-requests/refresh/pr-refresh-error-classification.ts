@@ -3,94 +3,108 @@ import { classifyGitHubUnavailable } from '#shared/github/api/api-availability'
 import { errorMessage } from '#shared/errors/error-message'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 
+// Secondary limits may mention abuse or Retry-After without the phrase rate limit.
+const RATE_LIMIT_PHRASES = [
+  'http 429',
+  '429 too many requests',
+  'secondary rate limit',
+  'abuse detection',
+  'abuse-rate-limits',
+  'you have triggered an abuse',
+  'api rate limit exceeded',
+  'rate limit'
+]
+
+const REPO_UNAVAILABLE_PHRASES = ['http 404', 'could not resolve to a repository']
+
+const NETWORK_ERROR_CODES = new Set([
+  'etimedout',
+  'econnreset',
+  'econnrefused',
+  'enotfound',
+  'eai_again',
+  'enetunreach',
+  'enetdown'
+])
+
+// Full phrases: a repository named network-* is not a network failure.
+const NETWORK_PHRASES = [
+  'etimedout',
+  'econnreset',
+  'econnrefused',
+  'enotfound',
+  'eai_again',
+  'timed out',
+  'timeout',
+  'could not resolve host',
+  'no such host',
+  'network is unreachable',
+  'network is down',
+  'network error',
+  'connection refused',
+  'connection reset'
+]
+
+const MISSING_GH_PHRASES = [
+  'spawn gh enoent',
+  'gh: command not found',
+  // dash (`sh: 1: gh: not found`) and BusyBox sh word it this way.
+  'gh: not found',
+  "'gh' is not recognized"
+]
+
+// Full auth phrases avoid matching author/authored.
+const AUTH_PHRASES = [
+  'http 401',
+  'unauthorized',
+  'authorization',
+  'authentication',
+  'bad credentials',
+  'gh auth'
+]
+
+function includesAny(text: string, phrases: readonly string[]): boolean {
+  return phrases.some((phrase) => text.includes(phrase))
+}
+
+/** The structured code a failed launch or socket carries, in lower case. */
+function errorCode(err: unknown): string {
+  return err && typeof err === 'object' && 'code' in err
+    ? String((err as { code?: unknown }).code ?? '').toLowerCase()
+    : ''
+}
+
 /** Classify runner failures before UI rendering; rate-limit 403s precede permissions, and repo 404s precede network heuristics. */
 export function classifyPRRefreshError(err: unknown): PRRefreshErrorType {
   // Runner diagnostics may live only on stdout/stderr; retain structured spawn codes too.
   const { stderr, stdout } = extractExecError(err)
   const message = errorMessage(err)
   const lower = `${message}\n${stderr}\n${stdout}`.toLowerCase()
-  const code =
-    err && typeof err === 'object' && 'code' in err
-      ? String((err as { code?: unknown }).code ?? '').toLowerCase()
-      : ''
-
-  // Secondary limits may mention abuse or Retry-After without the phrase rate limit.
-  const isHttp429 = lower.includes('http 429') || lower.includes('429 too many requests')
+  const code = errorCode(err)
   const isHttp403 = lower.includes('http 403')
-  const hasRetryAfter = lower.includes('retry-after')
-  if (
-    isHttp429 ||
-    lower.includes('secondary rate limit') ||
-    lower.includes('abuse detection') ||
-    lower.includes('abuse-rate-limits') ||
-    lower.includes('you have triggered an abuse') ||
-    ((isHttp403 || isHttp429) && hasRetryAfter) ||
-    lower.includes('api rate limit exceeded') ||
-    lower.includes('rate limit')
-  ) {
+
+  if (includesAny(lower, RATE_LIMIT_PHRASES) || (isHttp403 && lower.includes('retry-after'))) {
     return 'rate_limited'
   }
   // Match repository failures before incidental connectivity wording.
-  if (lower.includes('http 404') || lower.includes('could not resolve to a repository')) {
+  if (includesAny(lower, REPO_UNAVAILABLE_PHRASES)) {
     return 'repo_unavailable'
   }
   const unavailable = classifyGitHubUnavailable(lower)
   if (unavailable) {
     return unavailable
   }
-  // Require structured codes or full phrases; a repository named network-* is not a network failure.
-  const networkCodes = new Set([
-    'etimedout',
-    'econnreset',
-    'econnrefused',
-    'enotfound',
-    'eai_again',
-    'enetunreach',
-    'enetdown'
-  ])
-  if (
-    networkCodes.has(code) ||
-    lower.includes('etimedout') ||
-    lower.includes('econnreset') ||
-    lower.includes('econnrefused') ||
-    lower.includes('enotfound') ||
-    lower.includes('eai_again') ||
-    lower.includes('timed out') ||
-    lower.includes('timeout') ||
-    lower.includes('could not resolve host') ||
-    lower.includes('no such host') ||
-    lower.includes('network is unreachable') ||
-    lower.includes('network is down') ||
-    lower.includes('network error') ||
-    lower.includes('connection refused') ||
-    lower.includes('connection reset')
-  ) {
+  if (NETWORK_ERROR_CODES.has(code) || includesAny(lower, NETWORK_PHRASES)) {
     return 'network'
   }
   if (isHttp403 || lower.includes('resource not accessible')) {
     return 'permission'
   }
   // Prefer structured launch codes so paths containing gh cannot imply a missing executable.
-  if (
-    code === 'enoent' ||
-    lower.includes('spawn gh enoent') ||
-    lower.includes('gh: command not found') ||
-    // dash (`sh: 1: gh: not found`) and BusyBox sh word it this way.
-    lower.includes('gh: not found') ||
-    lower.includes("'gh' is not recognized")
-  ) {
+  if (code === 'enoent' || includesAny(lower, MISSING_GH_PHRASES)) {
     return 'gh_unavailable'
   }
-  // Full auth phrases avoid matching author/authored.
-  if (
-    lower.includes('http 401') ||
-    lower.includes('unauthorized') ||
-    lower.includes('authorization') ||
-    lower.includes('authentication') ||
-    lower.includes('bad credentials') ||
-    lower.includes('gh auth') ||
-    /\b(login|credentials?)\b/i.test(lower)
-  ) {
+  if (includesAny(lower, AUTH_PHRASES) || /\b(login|credentials?)\b/i.test(lower)) {
     return 'auth'
   }
   return 'unknown'

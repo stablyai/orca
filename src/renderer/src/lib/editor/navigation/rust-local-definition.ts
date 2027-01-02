@@ -1,140 +1,81 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
-import { isRustCrateRoot } from './language-import-resolvers'
 import { findNameNodeAtCursor } from './lexical-name-scope'
 
 /** Function parameters and locals are not visible past these, not even in a nested `fn`. */
 const ITEM_TYPE = /(?:_item|_definition|_declaration)$/
 
-/** Resolve Self::Item only in the trait that declares it. Other traits can reuse the same name. */
-function findTraitType(user: Node, name: string): Node | null {
+/** Resolve Self::Item only in the trait that declares it. `#[cfg]` can declare it there more than once. */
+function findTraitTypes(user: Node, name: string): Node[] {
   const path = user.parent
   if (path?.type !== 'scoped_type_identifier' || path.childForFieldName('path')?.text !== 'Self') {
-    return null
+    return []
   }
   let body = path.parent
   while (body && body.type !== 'declaration_list') {
     body = body.parent
   }
   if (body?.parent?.type !== 'trait_item') {
-    return null
+    return []
   }
-  for (const member of body.namedChildren) {
-    if (member?.type === 'associated_type' && isNamed(member.childForFieldName('name'), name)) {
-      return member.childForFieldName('name')
-    }
-  }
-  return null
+  const declared = body.namedChildren.flatMap((member) => {
+    const isType = /^(?:associated_type|type_item)$/.test(member?.type ?? '')
+    const declaredName = isType ? member?.childForFieldName('name') : null
+    return declaredName && isNamed(declaredName, name) ? [declaredName] : []
+  })
+  // The definition query already lists `type Item = u8;`, and hover needs it from there.
+  return declared.some(({ parent }) => parent?.type === 'associated_type') ? declared : []
 }
 
-export function rustNameAtCursor(
+/** The local declarations that the name at the 1-based cursor can refer to. */
+export function findRustLocalDeclarations(
   tree: Tree,
   symbolName: string,
   lineNumber: number,
   column: number
-): { user: Node | null; local: Node | null } {
+): Node[] {
   const user =
     findNameNodeAtCursor(tree, symbolName, lineNumber, column) ??
     findNameNodeAtCursor(tree, `r#${symbolName}`, lineNumber, column)
-  return { user, local: findRustLocalDeclaration(user, symbolName) }
-}
-
-function findRustLocalDeclaration(user: Node | null, symbolName: string): Node | null {
   if (user?.type === 'type_identifier') {
-    return findTraitType(user, symbolName)
+    return findTraitTypes(user, symbolName)
   }
   if (!user || !/^(?:shorthand_field_)?identifier$/.test(user.type) || !isPlainName(user)) {
-    return null
+    return []
   }
   for (let node = user; node.parent; node = node.parent) {
     const { parent } = node
     const declared = findVisibleNames(parent, node, symbolName)
     if (declared.length > 0) {
-      return declared.find(({ id }) => id === user.id) ?? declared[0]
+      return [declared.find(({ id }) => id === user.id) ?? declared[0]]
     }
     const isItem = ITEM_TYPE.test(parent.type) && parent.type !== 'let_declaration'
     if (isItem || (parent.type === 'block' && declaresItem(parent, symbolName))) {
-      return null
+      return []
     }
   }
-  return null
+  return []
 }
 
-// Give the import resolver just the selected leaf, even in `use crate::{a::sum, b::{sum as total}}`.
-export function rustAliasedUseSource(
+/** In `use crate::a::{b::sum as total}`, `sum` names what `total` imports, even if another import binds `sum`. */
+export function findRustAliasedUse(
   user: Node,
-  imports: readonly Node[],
-  hasSameFileSite: boolean,
-  relativePath?: string
-): string | null {
-  if (user.type !== 'identifier' || user.text.startsWith('r#')) {
-    return null
+  importNodes: readonly Node[]
+): { symbolName: string; importStatementsText: string } | undefined {
+  const clause = [user, user.parent].find((node) => node?.nextSibling?.type === 'as')?.parent
+  const alias = clause?.type === 'use_as_clause' ? clause.childForFieldName('alias')?.text : null
+  const statement = importNodes.find(
+    ({ startIndex, endIndex }) =>
+      clause && startIndex <= clause.startIndex && endIndex >= clause.endIndex
+  )
+  // `self` and `super` in an inline module do not start at the file's own path.
+  if (!alias || alias === '_' || statement?.parent?.type !== 'source_file') {
+    return undefined
   }
-  const path =
-    user.parent?.type === 'scoped_identifier' && user.parent.childForFieldName('name')?.equals(user)
-      ? user.parent
-      : user
-  const clause = path.parent
-  if (clause?.type !== 'use_as_clause' || !clause.childForFieldName('path')?.equals(path)) {
-    return null
-  }
-  const parts: string[] = []
-  for (
-    let node: Node | null = clause;
-    node && node.type !== 'use_declaration';
-    node = node.parent
-  ) {
-    if (node.type === 'use_list') {
-      continue
-    }
-    let part = node.childForFieldName('path')
-    while (part?.type === 'scoped_identifier') {
-      const name = part.childForFieldName('name')
-      if (!name) {
-        return null
-      }
-      parts.push(name.text)
-      part = part.childForFieldName('path')
-    }
-    if (!part) {
-      return null
-    }
-    parts.push(part.text)
-  }
-  const names = parts.toReversed()
-  // The file-based resolver cannot start a relative path from inside an inline module.
-  if (names[0] !== 'crate') {
-    for (let node = clause.parent; node; node = node.parent) {
-      if (node.type === 'mod_item') {
-        return null
-      }
-    }
-  }
-  // The file resolver anchors crate:: at src, which can be a different Cargo target.
-  if (
-    names[0] === 'crate' &&
-    relativePath &&
-    /(?:^|\/)(?:tests|examples|benches|src\/bin)\//.test(relativePath.replaceAll('\\', '/'))
-  ) {
-    return null
-  }
-  const otherRoot = names[0] === 'crate' && relativePath && !isRustCrateRoot(relativePath)
-  if (hasSameFileSite && !otherRoot) {
-    const first = names[0] === 'self' || names[0] === 'crate' ? 1 : 0
-    // Keep local members, module declarations and items in inline modules ahead of other crate roots.
-    if (
-      first === names.length - 1 ||
-      user.tree.rootNode.namedChildren.some(
-        (node) =>
-          node?.type === 'mod_item' &&
-          node.childForFieldName('body') &&
-          node.childForFieldName('name')?.text === names[first]
-      )
-    ) {
-      return null
-    }
-  }
-  const modules = imports.filter((node) => node.type === 'mod_item').map((node) => node.text)
-  return [...modules, `use ${names.join('::')};`].join('\n')
+  const importStatementsText = importNodes
+    .filter((node) => node === statement || node.type === 'mod_item')
+    .map((node) => node.text)
+    .join('\n')
+  return { symbolName: alias, importStatementsText }
 }
 
 /** `r#opts` and `opts` are the same name. */
