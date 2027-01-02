@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ElicitationRequest } from '@anthropic-ai/claude-agent-sdk'
+import { promptAnswerProblemOf } from '#shared/agent-session/failures/agent-session-prompt-answer-problem'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   acpFormElicitationPresentation,
@@ -54,7 +55,14 @@ describe('claudeElicitationForm', () => {
       form.reply({ kind: 'answers', answers: [{ questionId: 'q1', optionIds: [], other }] })
 
     for (const value of ['14', '481', '0x10', '15.5', '15.0000000000000001']) {
-      expect(() => answer(value)).toThrow(expect.objectContaining({ code: -32602 }))
+      let thrown: unknown
+      try {
+        answer(value)
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown).toMatchObject({ code: -32602 })
+      expect(promptAnswerProblemOf(thrown)).toEqual({ kind: 'invalidValue', field: 'duration' })
     }
     expect(answer('480')).toEqual({ action: 'accept', content: { duration: 480 } })
   })
@@ -66,7 +74,7 @@ describe('claudeElicitationForm', () => {
       requestedSchema: {
         type: 'object',
         properties: {
-          date: { type: 'string', format: 'date' },
+          date: { type: 'string', format: 'date', title: 'Start date' },
           reminder: { type: 'string', format: 'date-time' }
         }
       }
@@ -80,17 +88,24 @@ describe('claudeElicitationForm', () => {
         ]
       })
 
-    for (const [date, reminder] of [
-      ['2027-02-29', ''],
-      ['2028-02-29', '2028-02-29T09:30:00']
+    for (const [date, reminder, expectedProblem] of [
+      ['2027-02-29', '', { kind: 'invalidDate', field: 'Start date' }],
+      ['2028-02-29', '2028-02-29T09:30:00', { kind: 'invalidDateTime', field: 'reminder' }]
     ] as const) {
-      expect(() => answer(date, reminder)).toThrow(expect.objectContaining({ code: -32602 }))
+      let thrown: unknown
+      try {
+        answer(date, reminder)
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown).toMatchObject({ code: -32602 })
+      expect(promptAnswerProblemOf(thrown)).toEqual(expectedProblem)
     }
     expect(answer('2028-02-29', '2028-02-29T09:30:00+08:00')).toEqual({
       action: 'accept',
       content: { date: '2028-02-29', reminder: '2028-02-29T09:30:00+08:00' }
     })
-    expect(answer('', '')).toEqual({ action: 'accept', content: {} })
+    expect(answer('', '   ')).toEqual({ action: 'accept', content: {} })
   })
 
   it('asks for a yes or no when an ACP form has no fields', () => {

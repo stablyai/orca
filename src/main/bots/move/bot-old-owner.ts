@@ -1,11 +1,11 @@
 // Bots on this computer that belong to somebody who left the team, once an owner or admin of it has signed in
 // here and said they take them over. Each rests until the cloud has given it to them and what Orca holds for its
 // old owner is closed; one the cloud doesn't give stays its old owner's, and rests. Every state is on disk before
-// anything follows from it, so a cut is finished at the next start, for whoever said so and nobody else.
+// anything follows from it, and `verdictOn` alone says what follows, from that and who is signed in now.
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { BotMark, BotOldOwner } from '#shared/bots/move/bot-move'
-import { withBotLinkOwner } from '#shared/bot-link-owners'
+import { botLinkOwners, withBotLinkOwner } from '#shared/bot-link-owners'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -19,8 +19,10 @@ const FIRST_WAIT_MS = 3_000
 const LONGEST_WAIT_MS = 10 * 60_000
 // With these the cloud has surely not given the bot. What passes by itself is asked again: the bot isn't at rest
 // at the cloud yet, or this computer's new side isn't known there.
-const NOT_YET = new Set(['not_yet', 'hello_required'])
+const NOT_YET = new Set(['not_yet', 'hello_required', 'team_not_active'])
 const REFUSED = new Set([
+  'not_found',
+  'invalid_request',
   'not_admin',
   'not_on_team',
   'owner_on_team',
@@ -58,8 +60,22 @@ async function askForBot(
   if (result.ok) {
     return result.value.state === 'taken' && result.value.here ? { mark: result.value.mark } : null
   }
-  const error = result.error ?? ''
+  // A server from before this answers 404 without a reason.
+  const error = result.error ?? (result.status === 404 ? 'not_found' : '')
   return REFUSED.has(error) ? 'refused' : NOT_YET.has(error) ? 'not yet' : null
+}
+
+/** `go`: on with the hand-over. `back`: it is at work for its old owner again. `account`: who is signed in. */
+function verdictOn(row: BotOldOwner, account: string | null): 'go' | 'back' | 'rest' {
+  if (row.phase === 'asked' || row.phase === 'given') {
+    return account === row.to ? 'go' : 'rest'
+  }
+  if (account === row.accountId) {
+    return 'back'
+  }
+  // Somebody else there: the sign-in it was said for never happened.
+  const isSaid = row.phase === 'said' && account !== null
+  return !isSaid ? 'rest' : account === row.to ? 'go' : 'back'
 }
 
 export function botOldOwners(
@@ -70,21 +86,24 @@ export function botOldOwners(
 ) {
   const lanes = new Map<string, Promise<void>>()
   let round = 0
-  let closing: Promise<void> | undefined
+  // One that runs now decides what was said for it.
+  let signingIn = false
   const store = () => requireBotStore(deps().getStore())
   const rowOf = (botId: string) => store().parts.bots.getBotOfferRow('botOldOwner', botId)
+  const verdict = (row: BotOldOwner) =>
+    signingIn ? 'rest' : verdictOn(row, deps().connectorCloud?.()?.signedInAccount() ?? null)
 
-  /** Only where that hand-over still stands. On disk, or all as it was. `given`: its links are the new owner's. */
+  /** Only from that state, and while `holds`. On disk, or all as it was. `given`: its links are the new owner's. */
   const save = (
     botId: string,
-    { moveId, to, accountId, name, at }: BotOldOwner,
+    { moveId, phase, to, accountId, name }: BotOldOwner,
     row?: BotOldOwner,
-    given?: { mark?: BotMark | undefined }
+    { given, holds }: { given?: { mark?: BotMark | undefined }; holds?: () => boolean } = {}
   ) =>
     queue(async (saved): Promise<boolean> => {
       const { bots } = saved.parts
       const before = rowOf(botId)
-      if (before?.moveId !== moveId) {
+      if (before?.moveId !== moveId || before.phase !== phase || holds?.() === false) {
         return false
       }
       const bot = given && saved.getBots().find(({ id }) => id === botId)
@@ -95,7 +114,7 @@ export function botOldOwners(
           bots.saveBotOfferRow('botMark', botId, given.mark)
         }
         if (bot) {
-          const pastOwners = [...(bot.pastOwners ?? []), { accountId, name, until: at }]
+          const pastOwners = [...(bot.pastOwners ?? []), { accountId, name, until: Date.now() }]
           saved.saveBot({ ...withBotLinkOwner(bot, to), pastOwners })
         }
         await persistBotStore(saved)
@@ -113,30 +132,12 @@ export function botOldOwners(
     })
 
   /** From now on it is at work here. */
-  const end = async (botId: string, row: BotOldOwner) => {
-    if (await save(botId, row)) {
+  const release = async (botId: string, row: BotOldOwner, holds: () => boolean) => {
+    if (await save(botId, row, undefined, { holds })) {
       deps().notifyBotsWritten(false)
       deps().releaseHeldMail?.(botId)
     }
   }
-
-  /** What the computer as a whole had of them, once somebody else is signed in, whatever the cloud then says:
-   *  a bot made here meanwhile could use it. */
-  const closeHost = (old: BotOldOwner) =>
-    (closing ??= (async () => {
-      const close = deps().closeForOldOwner
-      if (!close) {
-        throw new Error('runtime_unavailable')
-      }
-      await close(old)
-      for (const [id, row] of store().parts.bots.getBotOldOwners()) {
-        if (row.accountId === old.accountId && row.at <= old.at) {
-          await save(id, row, { ...row, closed: true })
-        }
-      }
-    })().finally(() => {
-      closing = undefined
-    }))
 
   /** Whether it has to be tried again. */
   const step = async (botId: string): Promise<boolean> => {
@@ -144,61 +145,53 @@ export function botOldOwners(
     if (!row) {
       return false
     }
+    const was = row
+    const isGone = () => !store().parts.bots.hasBotId(botId)
+    if (isGone() || verdict(row) === 'back') {
+      await release(botId, row, () => isGone() || verdict(was) === 'back')
+      return false
+    }
     const cloud = deps().connectorCloud?.()
-    const account = cloud?.signedInAccount()
-    const isBack = account === row.accountId && !row.taken && !row.asked
-    if (isBack || !store().parts.bots.hasBotId(botId)) {
-      await end(botId, row)
+    if (verdict(row) === 'rest' || !cloud || !deps().sharingOn?.()) {
+      // Asked again as somebody signs in, or sharing is on.
       return false
     }
-    if (account !== row.to || !cloud?.withConnection) {
-      // Asked again as they sign in. Nobody else said that they take it.
-      return false
-    }
-    if (!row.taken) {
-      if (!row.closed) {
-        await closeHost(row)
-        row = rowOf(botId) ?? row
-      }
-      // Before the cloud hears of it, whose answer can get lost.
-      const asked = { ...row, asked: true as const }
-      if (!row.asked && !(await save(botId, row, asked))) {
+    if (row.phase !== 'given') {
+      if (!row.named) {
+        await save(botId, row, { ...row, phase: 'rests' })
         return false
       }
-      const { call, signedInAccount, withConnection } = cloud
-      const reached = {
-        call: call.bind(cloud),
-        signedInAccount,
-        withConnection: withConnection.bind(cloud)
+      // Before the cloud hears of it, whose answer can get lost.
+      const asked = { ...row, phase: 'asked' as const }
+      if (row.phase !== 'asked' && !(await save(botId, row, asked))) {
+        return false
       }
-      const answer = await askForBot(reached, botId, asked)
+      const answer = await askForBot(cloud, botId, asked)
       if (answer === null) {
         return true
       }
-      if (answer === 'not asked') {
-        await save(botId, asked, row)
-        return false
-      }
-      if (answer === 'refused' || answer === 'not yet') {
-        const { asked: _asked, ...unasked } = asked
-        await save(botId, asked, unasked)
+      if (typeof answer === 'string') {
+        const phase = { refused: 'rests', 'not yet': 'said', 'not asked': row.phase } as const
+        await save(botId, asked, { ...asked, phase: phase[answer] })
         return answer === 'not yet'
       }
-      row = { ...asked, taken: true }
+      row = { ...asked, phase: 'given' }
       const mark = answer.mark ? { account: row.to, mark: answer.mark } : undefined
-      if (!(await save(botId, row, row, { mark }))) {
+      if (!(await save(botId, asked, row, { given: { mark } }))) {
         return false
       }
     }
-    if (deps().connectorCloud?.()?.signedInAccount() !== row.to) {
-      return false
-    }
-    const close = deps().closeBotForOldOwner
+    const given = row
+    const isTheirs = () => verdict(given) === 'go'
+    const close = deps().closeOldOwner
     if (!close) {
       throw new Error('runtime_unavailable')
     }
-    await close(botId, row, row.to)
-    await end(botId, row)
+    if (isTheirs()) {
+      // One after the other: the last of two bots with the same tool signs out of it.
+      await runKeyedSerializedOperation(lanes, 'close', () => close(botId, given))
+      await release(botId, given, isTheirs)
+    }
     return false
   }
 
@@ -217,48 +210,76 @@ export function botOldOwners(
     }
   }
 
+  /** At start, and whenever another account is signed in here. */
+  const settle = (): void => {
+    round += 1
+    for (const [botId] of deps().getStore()?.parts.bots.getBotOldOwners() ?? []) {
+      void settleOne(botId, round)
+    }
+  }
+
   return {
     of: (botId: string): BotOldOwner | undefined =>
       deps().getStore()?.parts.bots.getBotOfferRow('botOldOwner', botId),
-    /** Before the new owner `to` is signed in: the bots here rest as their old owner's. One whose earlier
-     *  hand-over isn't over keeps that. The answer takes this back. */
+    /** Whether the bot keeps `next` not from signing in: it waits for an answer about its new owner or has one,
+     *  or they are who takes it. */
+    letsIn: (botId: string, next?: string): boolean => {
+      const row = deps().getStore()?.parts.bots.getBotOfferRow('botOldOwner', botId)
+      const isIn = () => deps().connectorCloud?.()?.signedInAccount() === next
+      return (
+        row !== undefined &&
+        (row.phase !== 'said' || (next !== undefined && row.to === next && (signingIn || isIn())))
+      )
+    },
+    /** Before the new owner `to` is signed in: the bots here rest. One whose earlier hand-over isn't over keeps
+     *  that. The answer is called once that sign-in is over, with whether they are signed in. */
     begin: async (
-      old: Pick<BotOldOwner, 'accountId' | 'name' | 'orgId' | 'to'>
-    ): Promise<() => Promise<void>> => {
-      const at = Date.now()
-      const begun = await queue(async (saved) => {
-        const { bots } = saved.parts
-        const rows = saved.getBots().flatMap(({ id }) => {
-          const before = rowOf(id)
-          const isOver = !before?.asked && !before?.taken
-          return !before || (isOver && before.accountId === old.accountId) ? [{ id, before }] : []
+      old: Pick<BotOldOwner, 'accountId' | 'name' | 'orgId' | 'to'>,
+      named: readonly string[]
+    ): Promise<(isSignedIn: boolean) => Promise<void>> => {
+      signingIn = true
+      try {
+        await queue(async (saved) => {
+          const { bots } = saved.parts
+          const before = saved.getBots().flatMap((bot): [string, BotOldOwner | undefined][] => {
+            const { id } = bot
+            const row = rowOf(id)
+            const isOver = row?.phase === 'said' || row?.phase === 'rests'
+            // One with a third account's links keeps anybody else from signing in, as ever.
+            if (botLinkOwners(bot).some((owner) => owner !== null && owner !== old.accountId)) {
+              return []
+            }
+            return !row || (isOver && row.accountId === old.accountId) ? [[id, row]] : []
+          })
+          try {
+            for (const [id] of before) {
+              const row = { ...old, named: named.includes(id), moveId: randomUUID() }
+              bots.saveBotOfferRow('botOldOwner', id, { ...row, phase: 'said' })
+            }
+            await persistBotStore(saved)
+          } catch (error) {
+            before.forEach(([id, row]) => bots.saveBotOfferRow('botOldOwner', id, row))
+            throw error
+          }
         })
-        if (rows.length === 0) {
-          return []
-        }
-        const made = rows.map((one) => ({ ...one, row: { ...old, at, moveId: randomUUID() } }))
-        try {
-          made.forEach(({ id, row }) => bots.saveBotOfferRow('botOldOwner', id, row))
-          await persistBotStore(saved)
-        } catch (error) {
-          made.forEach(({ id, before }) => bots.saveBotOfferRow('botOldOwner', id, before))
-          throw error
-        }
-        return made
-      })
+      } catch (error) {
+        signingIn = false
+        throw error
+      }
       deps().notifyBotsWritten(false)
-      return async () => {
-        for (const { id, row, before } of begun) {
-          await (before ? save(id, row, before) : end(id, row))
+      return async (isSignedIn) => {
+        try {
+          for (const [id, row] of isSignedIn ? [] : store().parts.bots.getBotOldOwners()) {
+            if (row.phase === 'said' && row.to === old.to) {
+              await release(id, row, () => true)
+            }
+          }
+        } finally {
+          signingIn = false
+          settle()
         }
       }
     },
-    /** At start, and whenever another account is signed in here. */
-    settle: (): void => {
-      round += 1
-      for (const [botId] of deps().getStore()?.parts.bots.getBotOldOwners() ?? []) {
-        void settleOne(botId, round)
-      }
-    }
+    settle
   }
 }

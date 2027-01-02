@@ -1,4 +1,4 @@
-import { PrioritySemaphore } from '../concurrency/priority-semaphore'
+import { PrioritySemaphore } from '../../../../concurrency/priority-semaphore'
 
 const slots = new PrioritySemaphore(4)
 

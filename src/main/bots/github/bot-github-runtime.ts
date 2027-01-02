@@ -1,4 +1,5 @@
 // A host's GitHub sign-ins for its bots, and what a bot's chat starts with to use them.
+import { knownGhLogin, knownGhSignIn } from '../connectors/bot-local-sign-ins'
 import { join } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { sharesToolProcess } from '../../agent-acp/acp-launch-registry'
@@ -91,7 +92,8 @@ class BotGitHub {
     this.deps = {
       cloudFeatures: () => bots.getConnectorCloud()?.cloudFeatures() ?? null,
       account: () => bots.getConnectorCloud()?.signedInAccount() ?? null,
-      onTeam: (botId) => bots.records.shareRoles.onTeam(botId),
+      // One that got a new owner neither, while gh here is still its old owner's.
+      onTeam: (botId) => bots.records.shareRoles.onTeam(botId) || this.hasPastOwnersGh(botId),
       ask: (botId, repository) =>
         withBotsCloudClient(bots.getConnectorCloud(), (client) =>
           client.gitHubBotSignIn(botId, repository)
@@ -146,6 +148,18 @@ class BotGitHub {
     }
     await (this.firstAnswer ??= missesFirstAnswer(cloud))
     return this.isOn() || cloud.awaitsFirstAnswer()
+  }
+
+  /** As last read: one that isn't known yet, or wasn't then, counts as theirs. */
+  private hasPastOwnersGh(botId: string): boolean {
+    const past = this.bots.records
+      .list()
+      .find(({ id }) => id === botId)
+      ?.pastOwners?.at(-1)
+    if (!past || past.gh === null || knownGhSignIn() === 'signed-out') {
+      return false
+    }
+    return !past.gh || (knownGhLogin() ?? past.gh) === past.gh
   }
 
   /** Whether the bot's rules may say a name: what its chats start with decides that too. */

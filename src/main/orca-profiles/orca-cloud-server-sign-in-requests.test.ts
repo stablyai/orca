@@ -167,10 +167,6 @@ describe('server sign-in requests', () => {
     [
       { status: 'approved', code: 'one-time', redirectUri: REDIRECT },
       { status: 'approved', code: 'one-time', redirectUri: REDIRECT }
-    ],
-    [
-      { status: 'approved', code: 'one-time', redirectUri: REDIRECT, takeOverFor: 'org_acme' },
-      { status: 'approved', code: 'one-time', redirectUri: REDIRECT, takeOverFor: 'org_acme' }
     ]
   ])('reads the poll answer %j', async (json, expected) => {
     const fetch = answer(200, json)

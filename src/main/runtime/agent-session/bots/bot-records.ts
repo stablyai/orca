@@ -1,3 +1,4 @@
+import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { join } from 'node:path'
 import { deleteAutomationsOfBot } from '../../../bots/automations/bot-automations-removal'
@@ -60,14 +61,11 @@ export function createBotRecords(
         .then(({ releaseHeldBotMail }) => releaseHeldBotMail(host.service, { id }))
         .catch((error: unknown) => console.warn('[bots] could not resume a bot that stays', error)),
     connectorCloud: () => host.service.parts.bots.getConnectorCloud(),
-    closeForOldOwner: async (old) => {
-      const { closeForOldOwner } = await import('../../../bots/move/bot-old-owner-close')
-      await closeForOldOwner(host.service, old)
-    },
-    closeBotForOldOwner: async (botId, ...owners) => {
+    sharingOn: teamSharingOn,
+    closeOldOwner: async (botId, old) => {
       await parts.forgetLogins(botId)
-      const { closeBotForOldOwner } = await import('../../../bots/move/bot-old-owner-close')
-      await closeBotForOldOwner(host.service, botId, ...owners)
+      const { closeForOldOwner } = await import('../../../bots/move/bot-old-owner-close')
+      await closeForOldOwner(host.service, botId, old)
     },
     openMovedCards: async (botId) => {
       const { openMovedCards } = await import('../../../bots/move/bot-move-records')
@@ -78,8 +76,17 @@ export function createBotRecords(
       await installBotChat({ runtime: host.service }, ...args)
     },
     unlockDepartedChats: async ({ moveId }) => {
-      const { unlockBotChats } = await import('../../rpc/methods/chat-move')
-      await unlockBotChats({ runtime: host.service }, moveId)
+      const { endBotChats } = await import('../../rpc/methods/chat-move')
+      await endBotChats({ runtime: host.service }, moveId, 'cancelled')
+    },
+    changedInDepartingBot: async (move) => {
+      const { changedInMovingBot } = await import('../../rpc/methods/bot-move-copy')
+      return changedInMovingBot({ runtime: host.service }, move)
+    },
+    endDepartedChats: async ({ moveId, botId }) => {
+      await parts.leaveGroups(botId)
+      const { endBotChats } = await import('../../rpc/methods/chat-move')
+      await endBotChats({ runtime: host.service }, moveId, 'arrived')
     },
     forgetLogins: parts.forgetLogins,
     leaveBotGroups: parts.leaveGroups,

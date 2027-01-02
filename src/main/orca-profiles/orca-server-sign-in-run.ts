@@ -97,7 +97,7 @@ export async function runServerSignIn(
     machineLabel: (deps.machineLabel ?? hostname)().slice(0, 256),
     machinePlatform: machinePlatform(deps.platform ?? process.platform)
   } satisfies ServerSignInRequestBody
-  let reply: { code: string; redirectUri: string; takeOverFor?: string }
+  let reply: { code: string; redirectUri: string }
   if (provider.endsWith(':approve')) {
     reply = await awaitApproval(deps, config, binding, channel, isSuperseded)
   } else {
@@ -128,8 +128,7 @@ export async function runServerSignIn(
       redirectUri: reply.redirectUri,
       state: pkce.state
     },
-    { signal: channel.signal, requireSealedStorage: true, expectedLinkEpoch: epoch },
-    reply.takeOverFor
+    { signal: channel.signal, requireSealedStorage: true, expectedLinkEpoch: epoch }
   )
   if (result.status === 'failed' && result.errorCode) {
     // A coded refusal keeps its code, so the flow can hand it to the client beside the English.
@@ -153,7 +152,7 @@ async function awaitApproval(
   binding: ServerSignInRequestBody,
   channel: SignInChannel,
   isSuperseded: () => boolean
-): Promise<{ code: string; redirectUri: string; takeOverFor?: string }> {
+): Promise<{ code: string; redirectUri: string }> {
   const now = deps.approval?.now ?? Date.now
   const request = await (deps.startRequest ?? startServerSignInRequest)(
     config,

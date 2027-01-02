@@ -6117,8 +6117,8 @@
             "b4cdd9314e": "Borrar pantalla",
             "resetTerminal": "Restablecer terminal",
             "8c17d6786d": "Cerrar panel",
-            "copyTerminalId": "Copiar ID de terminal",
-            "2cf85a6a55": "Copiar ID del panel",
+            "copyTerminalId": "ID de terminal",
+            "2cf85a6a55": "ID del panel",
             "06c2b0f043": "Igualar tamaños de paneles",
             "98bccf4fa2": "Dividir panel hacia abajo",
             "20e565d865": "Dividir panel a la derecha",
@@ -6535,9 +6535,7 @@
             "cb3eadefd2": "Azul",
             "20baa43c05": "Ninguno",
             "60f958ec75": "Fijar pestaña",
-            "417722e9c2": "Desanclar pestaña",
-            "splitTerminalRight": "Dividir panel a la derecha",
-            "splitTerminalDown": "Dividir panel hacia abajo"
+            "417722e9c2": "Desanclar pestaña"
           },
           "TabBar": {
             "b1a132357f": "Nueva pestaña",
@@ -6640,13 +6638,10 @@
             "left": "Izquierda",
             "down": "Abajo",
             "up": "Arriba",
-            "moveToPaneColumn": "Mover pestaña a división"
+            "moveToPaneColumn": "División"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Cerrar pestaña"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Dividir terminal"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Finalización de agente sin leer"
@@ -22701,7 +22696,10 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} no puede pedir aprobación antes de actuar, así que este chat sigue con {{agent}} mientras solicita aprobación.",
         "agentSwitchFailed": "No se pudo cambiar de agente, así que este chat sigue con {{agent}}.",
         "permissionCheckUnavailable": "{{agent}} no pudo comprobar los permisos de las herramientas. Algunas acciones no se ejecutaron. Puedes continuar en este chat.",
-        "antigravityAuthUnreachable": "Antigravity no pudo comunicarse con Google para verificar tu inicio de sesión."
+        "antigravityAuthUnreachable": "Antigravity no pudo comunicarse con Google para verificar tu inicio de sesión.",
+        "promptAnswerInvalidDate": "\"{{field}}\" necesita una fecha válida (YYYY-MM-DD).",
+        "promptAnswerInvalidDateTime": "\"{{field}}\" necesita una fecha y hora válidas con desplazamiento horario (YYYY-MM-DDTHH:MM:SSZ).",
+        "promptAnswerInvalidValue": "\"{{field}}\" no es una respuesta válida."
       },
       "writeNotice": {
         "notDoneReadHistory": "No se pudo cargar el historial de este chat.",
@@ -22789,7 +22787,8 @@
         "pickDropsApprovals": "Ese agente no puede pedir aprobación antes de actuar, y este chat pide aprobación, así que el chat sigue con su agente actual.",
         "pickUnavailable": "Ese agente no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con su agente actual. Instálalo en ese equipo o elige otro agente.",
         "workerTaskOpen": "Este chat aún tiene una tarea de worker abierta.",
-        "waitForWorkerTask": "Inténtalo de nuevo cuando termine esa tarea."
+        "waitForWorkerTask": "Inténtalo de nuevo cuando termine esa tarea.",
+        "promptAnswerInvalid": "Esta respuesta no es válida."
       },
       "composer": {
         "planMode": "Planificar",
@@ -25144,8 +25143,7 @@
         "BrowserTab": {
           "closeOthers": "Cerrar otras",
           "muteTab": "Silenciar",
-          "unmuteTab": "Reactivar sonido",
-          "moveToSplit": "Mover a división"
+          "unmuteTab": "Reactivar sonido"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Cerrar otras"
@@ -25440,11 +25438,11 @@
     "terminalPane": {
       "TerminalContextMenu": {
         "copyId": "Copiar ID",
-        "copySessionId": "Copiar ID de sesión",
+        "copySessionId": "ID de sesión",
         "copySessionIdSuccess": "ID de sesión copiado",
         "copySessionIdError": "No se pudo copiar el ID de sesión",
         "copySessionIdUnavailable": "No hay ningún ID de sesión para copiar",
-        "copyOrcaSessionId": "Copiar ID de sesión de Orca",
+        "copyOrcaSessionId": "ID de sesión de Orca",
         "orcaSessionIdTooltip": "El ID de Orca para este agente, distinto del ID de sesión propio de la CLI del agente. Los agentes lo usan para referirse entre sí a través de Orca.",
         "orcaSessionIdCopied": "ID de sesión de Orca copiado",
         "orcaSessionIdCopyFailed": "No se pudo copiar el ID de sesión de Orca"
@@ -29160,6 +29158,11 @@
         "settingPath": "Ajustes › Experimental › Barra lateral unificada",
         "close": "Cerrar",
         "failed": "No se pudo guardar la nueva barra lateral. Inténtalo de nuevo."
+      },
+      "statusTip": {
+        "title": "Agrupar hilos por estado",
+        "body": "Ve de un vistazo qué requiere tu atención y qué está hecho. Cámbialo cuando quieras en Opciones de hilos.",
+        "accept": "Agrupar por estado"
       }
     },
     "agentElsewhere": "en {{workspace}}"
@@ -38396,8 +38399,8 @@
     "claimFailed": "No se pudo mover la terminal flotante a esta ventana."
   },
   "tabWindow": {
-    "moveToNewWindow": "Mover a una ventana nueva",
-    "moveToWindow": "Mover a ventana",
+    "moveToNewWindow": "Ventana nueva",
+    "moveToWindow": "Ventana",
     "moveGroupToNewWindow": "Mover grupo a una ventana nueva",
     "moveGroupToWindow": "Mover grupo a ventana",
     "busy": "Este espacio de trabajo ya se está moviendo entre ventanas.",
@@ -38982,13 +38985,14 @@
     }
   },
   "tabMove": {
+    "moveTo": "Mover a…",
     "busy": "Esta pestaña aún se está iniciando. Inténtalo de nuevo en un momento.",
     "stays": "Esta pestaña pertenece a su espacio de trabajo.",
     "unsaved": "Guarda este archivo antes de moverlo a otra ventana.",
     "alreadyOpen": "Este archivo ya está abierto en ese espacio de trabajo.",
     "failed": "No se pudo mover la pestaña a ese espacio de trabajo.",
     "otherHost": "Las pestañas solo se pueden mover entre espacios de trabajo del mismo host.",
-    "menuItem": "Mover a espacio de trabajo"
+    "menuItem": "Espacio de trabajo"
   },
   "pullRequestSidebar": {
     "changes": "Cambios",

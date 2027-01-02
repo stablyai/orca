@@ -58,8 +58,7 @@ type ServerSignInPollResult =
   /** `intervalSeconds` is the slower pace Orca Cloud asks for, when it says. */
   | { status: 'slow_down'; intervalSeconds?: number }
   /** `redirectUri` is passed to the exchange verbatim; the host never builds it. */
-  /** `takeOverFor`: they also take over the bots that were this team's. */
-  | { status: 'approved'; code: string; redirectUri: string; takeOverFor?: string }
+  | { status: 'approved'; code: string; redirectUri: string }
 
 /** Network trouble or a 5xx: worth asking again until the request expires. */
 export class ServerSignInRequestRetryableError extends Error {}
@@ -242,12 +241,7 @@ function parsePoll(value: unknown): ServerSignInPollResult | null {
       value.code.length > 0 &&
       typeof value.redirectUri === 'string' &&
       value.redirectUri.length > 0
-      ? {
-          status: 'approved',
-          code: value.code,
-          redirectUri: value.redirectUri,
-          ...(typeof value.takeOverFor === 'string' ? { takeOverFor: value.takeOverFor } : {})
-        }
+      ? { status: 'approved', code: value.code, redirectUri: value.redirectUri }
       : null
   }
   if (value.status === 'slow_down') {

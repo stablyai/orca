@@ -323,9 +323,17 @@ export const BotSchema = lazyZodSchema(() =>
      *  rests. */
     belongsTo: z.string().max(1024).optional().catch(undefined),
     /** Who had it before, on the same computer, and until when, oldest first: what was typed there until then
-     *  is theirs. Older hosts drop it. */
+     *  is theirs. `gh`: the login gh had there then, null for none and '' where it couldn't be read. Older hosts
+     *  drop it. */
     pastOwners: z
-      .array(z.object({ accountId: z.string(), name: z.string(), until: z.number() }))
+      .array(
+        z.object({
+          accountId: z.string(),
+          name: z.string(),
+          until: z.number(),
+          gh: z.string().nullable().optional()
+        })
+      )
       .optional()
       .catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */

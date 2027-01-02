@@ -73,15 +73,13 @@ export type AccountBoundLinks = {
   /** The accounts the links belong to and the bots that hold them, for a page that warns before a move. */
   holders?: (profileUserId: string | null) => { ownerUserIds: string[]; botNames: string[] }
   /** What the sign-in page needs to offer them to a team's admin, and what follows from a yes: until each is
-   *  given to the new account, it rests. The answer takes that back, for a sign-in that failed. */
+   *  given to the new account, it rests. The answer is called as that sign-in is over. */
   takeOver?: {
     bots: () => { id: string; name: string }[]
-    begin: (old: {
-      accountId: string
-      name: string
-      orgId: string
-      to: string
-    }) => Promise<() => Promise<void>>
+    begin: (
+      old: { accountId: string; name: string; orgId: string; to: string },
+      named: readonly string[]
+    ) => Promise<(isSignedIn: boolean) => Promise<void>>
   }
 }
 
@@ -175,40 +173,41 @@ export class OrcaAccountService {
     }
   }
 
-  /** Whoever signs in next takes over the bots here that were the team `orgId`'s. Answers what follows that
-   *  sign-in: the cloud gives the bots only to somebody whose Orca acts for that team. */
-  private async takeOver(
-    orgId: string,
-    to: string
-  ): Promise<(connected: boolean) => Promise<void>> {
-    const { previous, links } = this.signInContext()
-    const accountId = links?.ownerUserIds[0]
-    const name = this.getAuthStatus().cloud?.displayName?.trim() || previous?.email || ''
-    const undo =
-      accountId && accountId !== to
-        ? await this.accountBoundLinks?.takeOver?.begin({ accountId, name, orgId, to })
-        : undefined
-    return async (connected) => {
-      if (!connected) {
-        await undo?.()
-      } else if (this.getAuthStatus().cloud?.activeOrgId !== orgId) {
-        await this.selectOrg(orgId)
+  /** For one sign-in: with a yes to the bots here, they rest before its account is saved, and `over` ends that.
+   *  The cloud then gives them only to somebody whose Orca acts for that team. */
+  private takingOver() {
+    let end: ((isSignedIn: boolean) => Promise<void>) | undefined
+    let orgId: string | undefined
+    const beforeCommit: CloudSessionCommitGuards['beforeCommit'] = async ({ cloud, takeOver }) => {
+      if (takeOver && takeOver.ownerId !== cloud.userId) {
+        const { ownerId: accountId, owner: name, botIds } = takeOver
+        orgId = takeOver.orgId
+        const old = { accountId, name, orgId, to: cloud.userId }
+        end = await this.accountBoundLinks?.takeOver?.begin(old, botIds)
       }
     }
+    const over = async (result: ConnectCurrentOrcaProfileResult) => {
+      const isSignedIn = result.status === 'connected'
+      try {
+        if (isSignedIn && orgId && this.getAuthStatus().cloud?.activeOrgId !== orgId) {
+          await this.selectOrg(orgId)
+        }
+        await end?.(isSignedIn)
+      } catch (error) {
+        console.warn('[orca-account] A hand-over of bots is not ready yet:', error)
+      }
+      return orgId ? { ...result, auth: this.getAuthStatus() } : result
+    }
+    return { guards: { mayCommit: this.mayCommit, beforeCommit }, over }
   }
 
   async connect(): Promise<ConnectCurrentOrcaProfileResult> {
-    const after: ((connected: boolean) => Promise<void>)[] = []
+    const { guards, over } = this.takingOver()
     const result = await connectCurrentOrcaProfile(
       this.userDataPath(),
       this.openBrowser,
-      this.mayCommit,
-      {
-        move: this.signInContext().links ? await this.signInMove() : undefined,
-        takeOver: async (orgId, to) => {
-          after.push(await this.takeOver(orgId, to))
-        }
-      }
+      guards,
+      async () => (this.signInContext().links ? await this.signInMove() : undefined)
     )
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
@@ -216,8 +215,7 @@ export class OrcaAccountService {
     } else if (result.status === 'failed') {
       console.warn('[orca-account] Sign-in failed:', result.error)
     }
-    await after[0]?.(result.status === 'connected')
-    return result
+    return await over(result)
   }
 
   /** Finishes a sign-in whose browser leg ran on another device. */
@@ -227,23 +225,18 @@ export class OrcaAccountService {
     guards: Pick<
       CloudSessionCommitGuards,
       'signal' | 'requireSealedStorage' | 'expectedLinkEpoch'
-    > = {},
-    takeOverFor?: string
+    > = {}
   ): Promise<ConnectCurrentOrcaProfileResult> {
-    const after: ((connected: boolean) => Promise<void>)[] = []
+    const taking = this.takingOver()
     const result = await signInCurrentOrcaProfileWithCode(this.userDataPath(), config, code, {
       ...guards,
-      mayCommit: this.mayCommit,
-      ...(takeOverFor
-        ? { beforeCommit: async (to) => void after.push(await this.takeOver(takeOverFor, to)) }
-        : {})
+      ...taking.guards
     })
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()
     }
-    await after[0]?.(result.status === 'connected')
-    return result
+    return await taking.over(result)
   }
 
   async createCloudLinked(

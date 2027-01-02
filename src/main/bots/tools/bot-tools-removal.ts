@@ -64,9 +64,15 @@ export async function removeBotTool(cli: BotToolsHome, name: string): Promise<vo
     name,
     servers.find((server) => server.name === name)
   )
-  await changeBotToolServers(cli.folder, (current) =>
-    current.filter((server) => server.name !== name)
-  )
+  await keepBotTools(cli.folder, (server) => server.name !== name)
+}
+
+/** The other entries go, with what is saved for them. */
+export async function keepBotTools(
+  folder: string,
+  isKept: (server: BotToolServer) => boolean
+): Promise<void> {
+  await changeBotToolServers(folder, (current) => current.filter(isKept))
 }
 
 /** A deleted bot's sign-ins and Claude sign-in folder; its tool file goes with its home folder. */
