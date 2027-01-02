@@ -16,7 +16,7 @@ import { ownerOf, ownerOfTab } from '../app-window-routing'
 import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
 
 export const OWNERSHIP_BOT_OPEN_CHANNEL = 'ownership:botOpen'
-export const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePendingBotOpen'
+const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePendingBotOpen'
 
 const PENDING_BOT_OPEN_TTL_MS = 30_000
 
@@ -90,7 +90,10 @@ async function resolveOwnerWindow(
 async function deliverBotOpenToOwner(
   ownerKey: string,
   request: BotOpenRequest,
-  options: { readonly focus: boolean }
+  options: {
+    readonly focus: boolean
+    readonly beforeOpen?: (window: BrowserWindow) => void
+  }
 ): Promise<boolean> {
   const resolved = await resolveOwnerWindow(ownerKey)
   if (!resolved) {
@@ -121,6 +124,7 @@ async function deliverBotOpenToOwner(
     return true
   }
   pendingByWebContentsId.delete(webContentsId)
+  options.beforeOpen?.(window)
   window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, request)
   return true
 }
@@ -135,7 +139,7 @@ async function routePoppedOutChatTab(
   }
   const tabId = structuredAgentSessionTabId(request.target.sessionId)
   const tabOwnerKey = ownerOfTab(homeIdentity, tabId)
-  // A chat popped out into its own tab window lives there rather than in the home's window (§8).
+  // A chat popped out into its own tab window lives there rather than in the home's window.
   if (tabOwnerKey === homeOwnerKey) {
     return false
   }
@@ -152,8 +156,12 @@ async function routePoppedOutChatTab(
   return true
 }
 
-/** Route a cross-window bot surface open request to the window owning the bot's home (or tab). */
-export async function routeBotOpenInMain(request: BotOpenRequest): Promise<boolean> {
+/** Route a cross-window bot surface open request to the window owning the bot's home (or tab).
+ *  `beforeOpen` runs on a ready home window; a just-loaded one has nothing on screen to prepare. */
+export async function routeBotOpenInMain(
+  request: BotOpenRequest,
+  beforeOpen?: (window: BrowserWindow) => void
+): Promise<boolean> {
   const homeIdentity = workspaceIdentityOf(request.hostId, request.homeWorkspaceKey)
   const homeOwnerKey = ownerOf(homeIdentity)
 
@@ -164,8 +172,11 @@ export async function routeBotOpenInMain(request: BotOpenRequest): Promise<boole
     return true
   }
 
+  // The new owner may already have moved on while the previous window was reading the folder.
+  const forwarded = request.target.kind === 'item' && request.target.forwardedClickAt !== undefined
   return await deliverBotOpenToOwner(homeOwnerKey, request, {
-    focus: request.target.kind !== 'web' || !request.target.background
+    focus: !forwarded && (request.target.kind !== 'web' || !request.target.background),
+    beforeOpen
   })
 }
 

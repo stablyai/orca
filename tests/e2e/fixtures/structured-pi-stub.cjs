@@ -59,12 +59,38 @@ readline.createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line
     reply(req, simple[req.type])
   } else if (req.type === 'prompt') {
     append({ event: 'prompt', message: req.message ?? '' })
+    if (req.message === 'Leave this unanswered') {
+      // Exit after handover, before Pi confirms the prompt or starts a new turn.
+      process.exit(0)
+    }
     isStreaming = true
     msgTs = Date.now()
     reply(req, {})
     const first = 'Before restart text. '
     write({ type: 'agent_start' })
     write({ type: 'message_start', message: msg('') })
+    if (req.message === 'Start the queue check') {
+      const ready = 'Ready for follow-ups'
+      upd({ type: 'text_delta', contentIndex: 0, delta: ready }, ready)
+      const release = path.join(sessionDir, 'release-limit')
+      fs.watchFile(release, { interval: 50 }, (file) => {
+        if (!file.size) {
+          return
+        }
+        fs.unwatchFile(release)
+        const reset = new Date(Date.now() + 3_600_000).toISOString()
+        write({
+          type: 'message_end',
+          message: {
+            ...msg(ready),
+            stopReason: 'error',
+            errorMessage: `429: AccountQuotaExceeded; reset at ${reset}`
+          }
+        })
+        endTurn()
+      })
+      return
+    }
     upd({ type: 'text_delta', contentIndex: 0, delta: first }, first)
     const args = { path: 'keepalive.txt', oldText: 'old', newText: 'new' }
     write({ type: 'tool_execution_start', toolCallId: 'tool-keepalive-1', toolName: 'edit', args })

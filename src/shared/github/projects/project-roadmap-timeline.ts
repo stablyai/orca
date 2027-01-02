@@ -11,7 +11,7 @@ export function localTodayAsUtcMidnightMs(): number {
 
 export type RoadmapZoom = 'month' | 'quarter' | 'year'
 
-export type RoadmapDateSource =
+type RoadmapDateSource =
   | { kind: 'date-range'; startField: GitHubProjectField; targetField: GitHubProjectField }
   | { kind: 'date-point'; field: GitHubProjectField }
   | { kind: 'iteration'; field: GitHubProjectField }
@@ -135,7 +135,7 @@ function collectRowPlacementFields(
 }
 
 /** Read GitHub YYYY-MM-DD dates, tolerating the date portion of full ISO timestamps. */
-export function parseRoadmapDate(value: string): number | null {
+function parseRoadmapDate(value: string): number | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
   if (!match) {
     return null
@@ -224,11 +224,11 @@ export function buildRoadmapTicks(
   if (lastIdxExclusive - firstIdx < MIN_UNITS[zoom]) {
     lastIdxExclusive = firstIdx + MIN_UNITS[zoom]
   }
-  // Keep today within the capped grid; trim the farther side first so one typo cannot consume all columns.
   if (lastIdxExclusive - firstIdx > MAX_TICKS) {
-    const todayIdx = unitIndexOf(todayMs, zoom)
-    firstIdx = Math.max(firstIdx, todayIdx + 2 - MAX_TICKS)
-    lastIdxExclusive = Math.min(lastIdxExclusive, firstIdx + MAX_TICKS)
+    // Center on today without extending past either padded boundary.
+    const centeredFirstIdx = unitIndexOf(todayMs, zoom) - Math.floor(MAX_TICKS / 2)
+    firstIdx = Math.min(Math.max(firstIdx, centeredFirstIdx), lastIdxExclusive - MAX_TICKS)
+    lastIdxExclusive = firstIdx + MAX_TICKS
   }
   const ticks: RoadmapTick[] = []
   for (let index = firstIdx; index < lastIdxExclusive; index++) {

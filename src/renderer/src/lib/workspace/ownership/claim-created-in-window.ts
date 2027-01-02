@@ -1,17 +1,13 @@
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type {
-  BotWindowClaim,
-  WorkspaceWindowClaim
-} from '../../../../../shared/window-ownership/window-claims'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { BotWindowClaim, WorkspaceWindowClaim } from '#shared/window-ownership/window-claims'
 import {
   claimWindowItem,
   currentWindowKey,
-  isBotWindow,
+  isSecondarySidebarWindow,
   isWorkspaceOwnedByThisWindow,
-  isWorkspaceWindow,
   setWindowOwnershipSnapshot
 } from './window-ownership-client'
 
@@ -42,7 +38,7 @@ export async function claimCreatedWorkspaceInCurrentWindow(ref: {
   readonly workspaceKey: string
   readonly instanceId?: string
 }): Promise<boolean> {
-  if (!isWorkspaceWindow()) {
+  if (!isSecondarySidebarWindow()) {
     return false
   }
   const claim: WorkspaceWindowClaim = {
@@ -51,7 +47,8 @@ export async function claimCreatedWorkspaceInCurrentWindow(ref: {
     workspaceKey: ref.workspaceKey,
     ...(ref.instanceId ? { instanceId: ref.instanceId } : {})
   }
-  const result = await claimWindowItem(claim, { windowKey: currentWindowKey() }, { select: true })
+  // Creator launch flow selects the workspace and opens its startup surface.
+  const result = await claimWindowItem(claim, { windowKey: currentWindowKey() }, { select: false })
   if (!result.ok) {
     return false
   }
@@ -63,7 +60,7 @@ export async function claimCreatedWorkspaceInCurrentWindow(ref: {
 export async function claimCreatedBotInCurrentWindow(
   bot: Pick<Bot, 'id' | 'hostId' | 'folderWorkspaceId'>
 ): Promise<boolean> {
-  if (!isBotWindow()) {
+  if (!isSecondarySidebarWindow()) {
     return false
   }
   const homeWorkspaceKey = folderWorkspaceKey(bot.folderWorkspaceId)
@@ -85,7 +82,7 @@ export async function claimCreatedBotInCurrentWindow(
 export async function claimCreatedBotGroupInCurrentWindow(
   group: Pick<BotGroup, 'id' | 'hostId' | 'folderWorkspaceId'>
 ): Promise<boolean> {
-  if (!isBotWindow()) {
+  if (!isSecondarySidebarWindow()) {
     return false
   }
   const homeWorkspaceKey = folderWorkspaceKey(group.folderWorkspaceId)

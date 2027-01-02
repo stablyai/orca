@@ -1,34 +1,77 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ensureMainBlockingCallSlot } from '../diagnostics/main-blocking-call-slot'
+import { startEventLoopDelayProbe } from '../diagnostics/event-loop-delay-probe'
 import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
+import { setActiveSink } from '../observability/tracer'
+import SyncDatabase from '../sqlite/sync-database'
 import { currentHangBlockingCall } from './hang-blocking-call'
 
 // Later than any real start, so the age is positive without reading the clock.
 const NOW = 4_000_000_000_000
 
 describe('currentHangBlockingCall', () => {
-  it('names the innermost call main is inside, redacted, then its caller, then nothing', () => {
-    ensureMainBlockingCallSlot()
-    const path = '/Users/someone/Library/Application Support/orca/agent-session-domain.db'
-    const sql = "SELECT * FROM t WHERE id = 'secret'"
-    const outer = enterSyncCall('fs.openSync', path)
-    const inner = enterSyncCall('state.db', sql)
-
-    const during = currentHangBlockingCall(NOW)
-    expect(during?.call).toBe("state.db: SELECT * FROM t WHERE id = '?'")
-    expect(during?.ageMs).toBeGreaterThan(0)
-
-    exitSyncCall(inner, 'state.db', sql)
-    expect(currentHangBlockingCall(NOW)?.call).toBe('fs.openSync: agent-session-domain.db')
-    exitSyncCall(outer, 'fs.openSync', path)
-    expect(currentHangBlockingCall(NOW)).toBeNull()
-  })
-
   it('redacts a literal the slot cut short', () => {
     ensureMainBlockingCallSlot()
     const sql = `SELECT 1 WHERE name = 'private-${'a'.repeat(400)}'`
     const call = enterSyncCall('state.db', sql)
     expect(currentHangBlockingCall(NOW)?.call).toBe("state.db: SELECT 1 WHERE name = '?'")
     exitSyncCall(call, 'state.db', sql)
+  })
+})
+
+describe('orcad event-loop stall probe', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+    setActiveSink(null)
+  })
+
+  it('writes nothing for quiet windows and names a blocking SQLite statement without literals', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-31T00:00:00.000Z'))
+    let stallOffsetMs = 0
+    const fakeNow = performance.now.bind(performance)
+    vi.spyOn(performance, 'now').mockImplementation(() => fakeNow() + stallOffsetMs)
+    // With tracing off nothing could read the summary, so the server starts no timer.
+    startEventLoopDelayProbe('orcad', '/unused', {})
+    expect(vi.getTimerCount()).toBe(0)
+    const records: unknown[] = []
+    setActiveSink({ push: (record) => records.push(record), flush: () => {}, close: () => {} })
+    const db = new SyncDatabase(':memory:')
+    try {
+      db.exec('CREATE TABLE items (name TEXT)')
+      db.prepare("INSERT INTO items (name) VALUES ('secret-value-123')").run()
+      db.function('stall_clock', () => {
+        stallOffsetMs += 2_500
+        vi.setSystemTime(Date.now() + 2_500)
+        return 1
+      })
+      startEventLoopDelayProbe('orcad', '/unused', {})
+
+      // Quiet minute (past the 30 s idle threshold) writes nothing.
+      vi.advanceTimersByTime(65_000)
+      expect(records).toEqual([])
+
+      // Stall across the next idle tick deadline inside a real SQLite statement.
+      const sql = "SELECT stall_clock() FROM items WHERE name = 'secret-value-123'"
+      db.prepare(sql).get()
+      vi.advanceTimersByTime(62_000)
+
+      expect(records).toMatchObject([
+        {
+          name: 'eventLoop.stalls',
+          attributes: {
+            'eventLoop.process': 'orcad',
+            'eventLoop.maxGapMs': 2500,
+            'eventLoop.longGapSyncCall':
+              ":memory:: SELECT stall_clock() FROM items WHERE name = '?'",
+            'eventLoop.longGapSyncCallMs': 2500
+          }
+        }
+      ])
+      expect(JSON.stringify(records[0])).not.toContain('secret-value-123')
+    } finally {
+      db.close()
+    }
   })
 })

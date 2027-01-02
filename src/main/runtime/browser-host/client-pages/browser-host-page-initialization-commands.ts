@@ -1,4 +1,4 @@
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type {
   Initialization,
   InitializationTarget
@@ -61,6 +61,8 @@ export function closeInitializationGuest(operation: Initialization): Promise<voi
     return operation.closing.result
   }
   const { state, input } = admission
+  // This attempt answers the request even if it cannot be sent; the host's return asks again.
+  operation.cleanupRequested = undefined
   const issued = state.commandLedger!.issue(
     {
       browserPageId: record.browserPageId,
@@ -74,9 +76,6 @@ export function closeInitializationGuest(operation: Initialization): Promise<voi
         connectionToken: state.connectionToken,
         closed: record.closed,
         stopped: Boolean(record.stopped)
-      }
-      if (operation.cleanupRequested === state.connectionToken) {
-        operation.cleanupRequested = undefined
       }
     }
   )

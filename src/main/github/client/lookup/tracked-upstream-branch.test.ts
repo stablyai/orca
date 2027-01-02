@@ -1,10 +1,8 @@
-import { mkdtemp, realpath, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { writeFile } from 'node:fs/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import * as GitExecFile from '../../../git/command-runner/git-exec-file'
+import type * as GitExecFile from '../../../git/command-runner/git-exec-file'
 import type { GitExecOptions } from '../../../git/command-runner/git-exec-options'
-import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import {
   createLinkedWorktreeFixture,
   fixtureGit,
@@ -27,6 +25,7 @@ vi.mock('../../../git/command-runner/git-exec-file', async (importOriginal) => {
   }
 })
 
+import { secondaryHeadReaders } from './branch-review-heads'
 import { getReviewBranchSource, getTrackedUpstreamBranch } from './tracked-upstream-branch'
 import {
   trackedUpstreamSnapshotCache,
@@ -54,6 +53,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   vi.useRealTimers()
   restoreGitConfigEnv(savedEnv)
   await removeTempDirs(roots.splice(0))
@@ -63,16 +63,6 @@ const mainSource = { remoteName: 'origin', urls: [ORIGIN_URL], branchName: 'feat
 const linkedSource = { remoteName: 'fork', urls: [FORK_URL], branchName: 'feature' }
 
 describe('tracked upstream lookups follow each linked worktree’s effective config', () => {
-  it('observes host Git when the buffered runner reads a real linked worktree', async () => {
-    const runtimes: string[] = []
-    const result = await GitExecFile.gitExecFileAsync(['rev-parse', '--is-inside-work-tree'], {
-      cwd: fixture.worktreePath,
-      observeGitRuntime: (runsIn) => runtimes.push(runsIn)
-    })
-    expect(result.stdout.trim()).toBe('true')
-    expect(runtimes).toEqual(['host'])
-  })
-
   it('resolves each worktree’s own upstream and review source, main first', async () => {
     const { repoPath, worktreePath } = fixture
     await expect(getTrackedUpstreamBranch(repoPath, 'feature')).resolves.toEqual({
@@ -103,41 +93,6 @@ describe('tracked upstream lookups follow each linked worktree’s effective con
     })
   })
 
-  it('resolves each worktree’s own source, linked first, and serves both warm without Git', async () => {
-    const { repoPath, worktreePath } = fixture
-    await expect(getReviewBranchSource(worktreePath, 'feature')).resolves.toEqual(linkedSource)
-    await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(mainSource)
-    expect(callsIn(worktreePath)).toEqual([
-      'for-each-ref --format=%(refname)%00%(upstream)%00%(upstream:remotename)',
-      'config --list',
-      'remote -v'
-    ])
-    expect(callsIn(repoPath)).toHaveLength(3)
-
-    gitCalls.length = 0
-    await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(mainSource)
-    await expect(getReviewBranchSource(worktreePath, 'feature')).resolves.toEqual(linkedSource)
-    await expect(getTrackedUpstreamBranch(worktreePath, 'feature')).resolves.toEqual({
-      remoteName: 'fork',
-      branchName: 'feature'
-    })
-    expect(gitCalls).toEqual([])
-  })
-
-  it('keeps concurrent lookups from sibling worktrees on separate probes', async () => {
-    const { repoPath, worktreePath } = fixture
-    const [linked, main, linkedUpstream, mainUpstream] = await Promise.all([
-      getReviewBranchSource(worktreePath, 'feature'),
-      getReviewBranchSource(repoPath, 'feature'),
-      getTrackedUpstreamBranch(worktreePath, 'feature'),
-      getTrackedUpstreamBranch(repoPath, 'feature')
-    ])
-    expect(linked).toEqual(linkedSource)
-    expect(main).toEqual(mainSource)
-    expect(linkedUpstream).toEqual({ remoteName: 'fork', branchName: 'feature' })
-    expect(mainUpstream).toEqual({ remoteName: 'origin', branchName: 'feature' })
-  })
-
   it('re-probes only the worktree whose own config.worktree changed', async () => {
     const { repoPath, worktreePath } = fixture
     await getReviewBranchSource(repoPath, 'feature')
@@ -152,72 +107,119 @@ describe('tracked upstream lookups follow each linked worktree’s effective con
     expect(callsIn(worktreePath)).toHaveLength(3)
   })
 
-  it('follows a worktree’s own HEAD for onbranch includes', async () => {
-    const { root, repoPath, worktreePath } = fixture
-    const include = join(root, 'feature.inc')
-    await writeFile(include, '[remote]\n\tpushDefault = fork\n')
-    fixtureGit(repoPath, 'config', 'includeIf.onbranch:feature.path', include)
-    fixtureGit(repoPath, 'branch', 'topic')
-    fixtureGit(repoPath, 'branch', 'other')
+  it.each([
+    { pushDefault: 'simple', expected: { ...mainSource, pushBranchName: null } },
+    { pushDefault: 'upstream', expected: { ...mainSource, pushBranchName: null } },
+    { pushDefault: 'tracking', expected: { ...mainSource, pushBranchName: null } },
+    { pushDefault: 'current', expected: mainSource },
+    { pushDefault: 'simple', pushRemote: 'fork', expected: linkedSource },
+    { pushDefault: 'simple', pushRemote: ORIGIN_URL, expected: mainSource }
+  ])(
+    'claims a push head for two merge values only where Git would push ($pushDefault, pushRemote $pushRemote)',
+    async ({ pushDefault, pushRemote, expected }) => {
+      const { repoPath } = fixture
+      fixtureGit(repoPath, 'config', 'branch.feature.merge', 'refs/heads/other')
+      fixtureGit(repoPath, 'config', '--add', 'branch.feature.merge', 'refs/heads/feature')
+      fixtureGit(repoPath, 'config', 'push.default', pushDefault)
+      if (pushRemote) {
+        fixtureGit(repoPath, 'config', 'branch.feature.pushRemote', pushRemote)
+      }
+      await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(expected)
+    }
+  )
 
-    await expect(getReviewBranchSource(repoPath, 'topic')).resolves.toMatchObject({
-      remoteName: 'origin'
-    })
-    await expect(getReviewBranchSource(worktreePath, 'topic')).resolves.toMatchObject({
-      remoteName: 'fork'
-    })
-
-    fixtureGit(worktreePath, 'switch', '--quiet', 'other')
-    gitCalls.length = 0
-    await expect(getReviewBranchSource(worktreePath, 'topic')).resolves.toMatchObject({
-      remoteName: 'origin'
-    })
-    await expect(getReviewBranchSource(repoPath, 'topic')).resolves.toMatchObject({
-      remoteName: 'origin'
-    })
-    expect(callsIn(repoPath)).toEqual([])
-  })
-
-  it('keeps unsigned global config on the TTL until a forced refresh', async () => {
+  it('invalidates cached review sources immediately when global gitconfig changes', async () => {
     const { repoPath, globalConfigPath } = fixture
-    fixtureGit(repoPath, 'branch', 'topic')
-    await expect(getReviewBranchSource(repoPath, 'topic')).resolves.toMatchObject({
-      remoteName: 'origin'
-    })
-    await writeFile(globalConfigPath, '[remote]\n\tpushDefault = fork\n')
+    await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(mainSource)
 
-    await expect(getReviewBranchSource(repoPath, 'topic')).resolves.toMatchObject({
-      remoteName: 'origin'
-    })
-    await expect(getReviewBranchSource(repoPath, 'topic', null, {}, true)).resolves.toMatchObject({
-      remoteName: 'fork'
+    await writeFile(globalConfigPath, '[push]\n\tdefault = nothing\n')
+    await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual({
+      ...mainSource,
+      pushBranchName: null
     })
   })
 
-  it('forces past a warm entry for both upstream and review lookups', async () => {
-    const { worktreePath } = fixture
-    await getTrackedUpstreamBranch(worktreePath, 'feature')
-    await getReviewBranchSource(worktreePath, 'feature')
-    gitCalls.length = 0
+  it('keeps local invalidation, join coalescing, and 30s TTL without global signing', async () => {
+    const { repoPath } = fixture
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.stubEnv('GIT_CONFIG_COUNT', '1')
+    vi.stubEnv('GIT_CONFIG_KEY_0', 'orca.test')
+    vi.stubEnv('GIT_CONFIG_VALUE_0', '1')
+    vi.advanceTimersByTime(10_000)
 
-    await getTrackedUpstreamBranch(worktreePath, 'feature', null, {}, true)
-    expect(callsIn(worktreePath)).toEqual([
-      'for-each-ref --format=%(refname)%00%(upstream)%00%(upstream:remotename)'
+    const [first, second] = await Promise.all([
+      getReviewBranchSource(repoPath, 'feature'),
+      getReviewBranchSource(repoPath, 'feature')
     ])
+    expect(first).toEqual(mainSource)
+    expect(second).toEqual(mainSource)
+    expect(callsIn(repoPath)).toHaveLength(3)
+
     gitCalls.length = 0
-    await getReviewBranchSource(worktreePath, 'feature', null, {}, true)
-    expect(callsIn(worktreePath)).toHaveLength(3)
+    fixtureGit(repoPath, 'config', 'branch.feature.pushRemote', 'fork')
+    await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(linkedSource)
+    expect(callsIn(repoPath)).toHaveLength(3)
+
+    gitCalls.length = 0
+    vi.advanceTimersByTime(15_000)
+    await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(linkedSource)
+    expect(callsIn(repoPath)).toHaveLength(0)
+
+    vi.advanceTimersByTime(20_000)
+    await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(linkedSource)
+    expect(callsIn(repoPath)).toHaveLength(3)
   })
 
-  it('does not cache a failed probe', async () => {
-    const notRepo = await realpath(await mkdtemp(join(tmpdir(), 'orca-tracked-upstream-none-')))
-    roots.push(notRepo)
-    await expect(getTrackedUpstreamBranch(notRepo, 'feature')).resolves.toBeNull()
-    await expect(getTrackedUpstreamBranch(notRepo, 'feature')).resolves.toBeNull()
-    await expect(getReviewBranchSource(notRepo, 'feature')).rejects.toThrow(
-      'Cannot establish the branch review source'
+  it('resolves untracked fork heads across loose, packed, origin, and symref refs', async () => {
+    const { repoPath } = fixture
+    fixtureGit(repoPath, 'remote', 'set-url', 'origin', 'https://github.com/acme/app.git')
+    fixtureGit(repoPath, 'remote', 'set-url', 'fork', 'https://github.com/fork/app.git')
+    fixtureGit(repoPath, 'remote', 'add', 'other', 'https://github.com/other/app.git')
+    fixtureGit(repoPath, 'config', 'commit.gpgsign', 'false')
+    fixtureGit(repoPath, 'config', 'tag.gpgsign', 'false')
+    fixtureGit(repoPath, 'checkout', '--quiet', '-b', 'untracked-topic')
+    const initialTip = fixtureGit(repoPath, 'rev-parse', 'HEAD')
+    fixtureGit(repoPath, 'update-ref', 'refs/remotes/fork/untracked-topic', initialTip)
+    fixtureGit(repoPath, 'tag', '-a', 'v1', '-m', 'annotated tag for peeled line')
+
+    const originRepo = { owner: 'acme', repo: 'app' }
+    const readUntrackedHead = (branch: string) =>
+      secondaryHeadReaders([repoPath, branch, null, {}], originRepo, false)[2]()
+
+    await expect(readUntrackedHead('untracked-topic')).resolves.toEqual({
+      branch: { remoteName: 'fork', branchName: 'untracked-topic' },
+      headRepo: { owner: 'fork', repo: 'app', host: 'github.com' }
+    })
+
+    fixtureGit(repoPath, 'pack-refs', '--all')
+    await expect(readUntrackedHead('untracked-topic')).resolves.toEqual({
+      branch: { remoteName: 'fork', branchName: 'untracked-topic' },
+      headRepo: { owner: 'fork', repo: 'app', host: 'github.com' }
+    })
+
+    fixtureGit(repoPath, 'commit', '--quiet', '--allow-empty', '-m', 'advance branch')
+    const advancedTip = fixtureGit(repoPath, 'rev-parse', 'HEAD')
+    fixtureGit(repoPath, 'update-ref', 'refs/remotes/fork/untracked-topic', advancedTip)
+    fixtureGit(repoPath, 'pack-refs', '--all')
+    await expect(readUntrackedHead('untracked-topic')).resolves.toEqual({
+      branch: { remoteName: 'fork', branchName: 'untracked-topic' },
+      headRepo: { owner: 'fork', repo: 'app', host: 'github.com' }
+    })
+
+    fixtureGit(repoPath, 'update-ref', 'refs/remotes/origin/untracked-topic', advancedTip)
+    await expect(readUntrackedHead('untracked-topic')).resolves.toBeNull()
+
+    fixtureGit(repoPath, 'update-ref', '-d', 'refs/remotes/origin/untracked-topic')
+    fixtureGit(repoPath, 'branch', 'sym-topic', advancedTip)
+    fixtureGit(
+      repoPath,
+      'symbolic-ref',
+      'refs/remotes/fork/sym-topic',
+      'refs/remotes/fork/untracked-topic'
     )
-    expect(callsIn(notRepo)).toHaveLength(3)
-    expect(trackedUpstreamSnapshotCache.size).toBe(0)
+    await expect(readUntrackedHead('sym-topic')).resolves.toEqual({
+      branch: { remoteName: 'fork', branchName: 'sym-topic' },
+      headRepo: { owner: 'fork', repo: 'app', host: 'github.com' }
+    })
   })
 })

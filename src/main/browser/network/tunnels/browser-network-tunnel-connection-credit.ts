@@ -12,14 +12,14 @@ type GrowableReceiveStream = { id: number; windowBytes: number; receiveWindowByt
  * window queue more frames than that: 16 MiB / 8 KiB leaves 2,048 data frames toward the client
  * and 4 MiB / 8 KiB leaves 512 toward the host, with room for control frames.
  */
-export const BROWSER_NETWORK_TUNNEL_MIN_FRAME_CREDIT_BYTES = 8 * 1024
+const BROWSER_NETWORK_TUNNEL_MIN_FRAME_CREDIT_BYTES = 8 * 1024
 
 function frameCredit(bytes: number): number {
   return Math.max(bytes, BROWSER_NETWORK_TUNNEL_MIN_FRAME_CREDIT_BYTES)
 }
 
 /** A drained stream that has received nothing for this long is idle (a kept-alive socket). */
-export const BROWSER_NETWORK_TUNNEL_IDLE_STREAM_MS = 1_000
+const BROWSER_NETWORK_TUNNEL_IDLE_STREAM_MS = 1_000
 
 type StreamGrowth = {
   // Window growth past the legacy window.

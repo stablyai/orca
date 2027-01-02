@@ -1,11 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { invalidateTerminalParkingInputs } from '../../terminal-pane/parking/terminal-parking-input-events'
+import { invalidateTerminalParkingInputs } from '@/store/terminals/parking/terminal-parking-input-events'
 import { useAppStore } from '@/store'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { hasRegisteredRuntimeTerminalTab } from '../../../runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
-import '../../terminal-pane/parking/output-watchers/terminal-parked-tab-watchers'
 import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
-import { canAdmitTerminalTabsForStartup } from '../workspace-mounting/background-terminal-worktree-mount'
+import { canAdmitTerminalTabsForStartup } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import {
   getTerminalPrewarmWorktrees,
   setHeldTerminalPrewarmWorktrees,
@@ -16,7 +15,7 @@ import {
   createDeferredNarrowingUndo,
   type TerminalPrewarmNarrowing
 } from './terminal-worktree-prewarm'
-import { TERMINAL_TAB_COLD_PARK_DELAY_MS } from '../../terminal-pane/parking/retention/terminal-hidden-view-parking'
+import { TERMINAL_TAB_COLD_PARK_DELAY_MS } from '@/store/terminals/parking/terminal-hidden-view-parking'
 import type { TerminalColdActivationController } from '../workspace-mounting/terminal-cold-activation'
 import { holdHoveredWebglBacking } from '@/lib/pane-manager/terminal-rendering/hidden-worktree-webgl-budget'
 import { getRetainedWorkspaceTerminalSurfaces } from './terminal-worktree-retained-frames'
@@ -151,7 +150,7 @@ export function useTerminalWorktreePrewarm(controller: TerminalColdActivationCon
     // Liveness checks in flight; a newer request or a release for the worktree invalidates the older answer.
     const livenessChecks = new Map<string, symbol>()
 
-    /** `confirmedTabIds` is undefined until the daemon has answered for the tabs this lease would reattach. */
+    /** `confirmedPtyIdsByTabId` is undefined until the daemon has answered for the tabs this lease would reattach. */
     const lease = (
       worktreeId: string,
       hovered: boolean,

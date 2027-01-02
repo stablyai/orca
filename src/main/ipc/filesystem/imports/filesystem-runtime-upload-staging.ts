@@ -3,7 +3,7 @@ import {
   REMOTE_IMPORT_MAX_FILE_BYTES,
   REMOTE_IMPORT_MAX_TOTAL_BYTES
 } from '../../runtime-transfers/runtime-import-limits'
-import { constants } from 'node:fs'
+import { constants, type Stats } from 'node:fs'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { classifyImportSource } from './filesystem-import-source-stat'
 import {
@@ -16,7 +16,8 @@ import { readImageFileSignature } from '../../../filesystem/local-file-io/local-
 import type {
   StagedRuntimeUploadEntry as StagedExternalImportEntry,
   StagedRuntimeUploadSource as StagedExternalImportSource
-} from '../../../../shared/file-import/runtime-upload-staging-contract'
+} from '#shared/file-import/runtime-upload-staging-contract'
+import { errorMessage } from '#shared/errors/error-message'
 
 class RuntimeUploadSymlinkError extends Error {}
 
@@ -36,7 +37,7 @@ export function stagedRuntimeUploadByteLength(source: StagedExternalImportSource
 export async function stageOneSourceForRuntimeUpload(
   sourcePath: string,
   totalBytesBefore = 0,
-  options: { nameExtensionlessImages?: boolean } = {}
+  options: { nameExtensionlessImages?: boolean; includeFolderEntries?: boolean } = {}
 ): Promise<StagedExternalImportSource> {
   const resolvedSource = resolve(sourcePath)
 
@@ -53,10 +54,14 @@ export async function stageOneSourceForRuntimeUpload(
         status: 'staged',
         name: sourceName,
         kind: 'directory',
-        entries: await stageDirectoryEntries(resolvedSource, totalBytesBefore)
+        entries:
+          options.includeFolderEntries === false
+            ? []
+            : await stageDirectoryEntries(resolvedSource, totalBytesBefore)
       }
     }
     const staged = await stageFileEntry(resolvedSource, '', {
+      sourceStat,
       totalBytesBefore,
       detectImageExtension: options.nameExtensionlessImages === true && extname(sourceName) === ''
     })
@@ -75,7 +80,7 @@ export async function stageOneSourceForRuntimeUpload(
     return {
       sourcePath,
       status: 'failed',
-      reason: error instanceof Error ? error.message : String(error)
+      reason: errorMessage(error)
     }
   }
 }
@@ -136,9 +141,14 @@ async function stageDirectoryEntries(
 async function stageFileEntry(
   filePath: string,
   relativePath: string,
-  options: { rootRealPath?: string; totalBytesBefore: number; detectImageExtension?: boolean }
+  options: {
+    sourceStat?: Stats
+    rootRealPath?: string
+    totalBytesBefore: number
+    detectImageExtension?: boolean
+  }
 ): Promise<{ entry: StagedExternalImportEntry; byteLength: number; imageExtension?: string }> {
-  const statResult = await lstat(filePath)
+  const statResult = options.sourceStat ?? (await lstat(filePath))
   const displayPath = normalizeRelativeUploadPath(relativePath)
   // Keep the empty relative path in entries, but name the dropped file in errors.
   const displayName = displayPath || basename(filePath)
@@ -226,5 +236,6 @@ function assertRemoteUploadBudget(
 }
 
 function normalizeRelativeUploadPath(path: string): string {
-  return path.replace(/[\\/]+/g, '/').replace(/^\/+/, '')
+  // `\` is a legal name character on macOS and Linux.
+  return (sep === '\\' ? path.replaceAll('\\', '/') : path).replace(/\/+/g, '/').replace(/^\/+/, '')
 }

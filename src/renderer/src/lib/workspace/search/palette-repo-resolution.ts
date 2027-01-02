@@ -2,10 +2,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getRepoHostIdentityForParts } from '../../../../../shared/repository/repo-host-identity'
-import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { getRepoHostIdentityForParts } from '#shared/repository/repo-host-identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import { isExecutionHostAliasForWorktree } from '../ownership/worktree-execution-host-alias'
 
 type PaletteWorktreeIdentity = Pick<Worktree, 'hostId' | 'id' | 'runtimeOwnerEnvironmentId'>
@@ -21,7 +21,7 @@ export function getPaletteWorktreeIdentity(worktree: PaletteWorktreeIdentity): s
   return composeWorktreeHostIdentity(getPaletteWorktreeExecutionHostId(worktree), worktree.id)
 }
 
-export type PaletteWorktreeIndex<T extends PaletteWorktreeIdentity = Worktree> = {
+type PaletteWorktreeIndex<T extends PaletteWorktreeIdentity = Worktree> = {
   byHostIdentity: ReadonlyMap<string, T>
   byBareId: ReadonlyMap<string, T>
 }

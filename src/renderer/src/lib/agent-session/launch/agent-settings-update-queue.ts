@@ -1,8 +1,7 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { buildAgentAvailabilitySettingsUpdate } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
-export type AgentAvailabilityUpdateQueueOptions = {
+type AgentAvailabilityUpdateQueueOptions = {
   getSettings: () => GlobalSettings | null | undefined
   fallbackSettings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
@@ -26,15 +25,4 @@ export function createAgentSettingsUpdateQueue(): (
       .then(() => updateSettings(buildUpdate(getSettings() ?? fallbackSettings)))
     return pendingUpdate.then(() => undefined)
   }
-}
-
-export function createAgentAvailabilityUpdateQueue(): (
-  options: AgentAvailabilityUpdateQueueOptions
-) => Promise<void> {
-  const enqueue = createAgentSettingsUpdateQueue()
-  return ({ agentId, enabled, ...options }) =>
-    enqueue({
-      ...options,
-      buildUpdate: (settings) => buildAgentAvailabilitySettingsUpdate(settings, agentId, enabled)
-    })
 }

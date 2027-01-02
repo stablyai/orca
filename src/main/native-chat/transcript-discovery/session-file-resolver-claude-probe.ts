@@ -4,14 +4,17 @@ import {
   claudeProjectBuckets,
   encodeClaudeProjectPaths
 } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
-import { isMissingTranscriptPathError } from '../../ai-vault/discovery/session-path-absence'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import {
+  isAbsentForUserError,
+  isMissingTranscriptPathError
+} from '../../ai-vault/discovery/session-path-absence'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import {
   isWslUncPath,
   parseWslUncPath,
   windowsDrivePathToLinux,
   wslUncPathToLinux
-} from '../../../shared/file-access/wsl-paths'
+} from '#shared/file-access/wsl-paths'
 import { wslGatedLstat } from '../transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../transcript-filesystem/wsl-transcript-fs-error'
 
@@ -55,7 +58,7 @@ async function isEntry(
     const longHint = options.hint && errnoCodeOrUnknown(error) === 'ENAMETOOLONG'
     if (
       error instanceof WslTranscriptFsError ||
-      (options.strictErrors && !longHint && !isMissingTranscriptPathError(error))
+      (options.strictErrors && !longHint && !isAbsentForUserError(error))
     ) {
       throw error
     }

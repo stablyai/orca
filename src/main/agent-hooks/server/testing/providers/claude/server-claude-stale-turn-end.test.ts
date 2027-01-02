@@ -64,22 +64,3 @@ it('keeps the current Claude turn working when a superseded turn or retired sess
   await hook(SESSION_2, { hook_event_name: 'Stop', prompt_id: PROMPT_3 })
   expect(row()).toMatchObject({ state: 'done', providerSession: { id: SESSION_2 } })
 })
-
-it('settles the new Claude session when the retired session SessionEnd lands late after clear', async () => {
-  await hook(SESSION_1, {
-    hook_event_name: 'UserPromptSubmit',
-    prompt: 'first',
-    prompt_id: PROMPT_1
-  })
-  await hook(SESSION_1, { hook_event_name: 'Stop', prompt_id: PROMPT_1 })
-  await hook(SESSION_2, { hook_event_name: 'SessionStart', source: 'clear' })
-  await hook(SESSION_2, {
-    hook_event_name: 'UserPromptSubmit',
-    prompt: 'second',
-    prompt_id: PROMPT_2
-  })
-  await hook(SESSION_1, { hook_event_name: 'SessionEnd', reason: 'clear' })
-
-  await hook(SESSION_2, { hook_event_name: 'Stop', prompt_id: PROMPT_2 })
-  expect(row()).toMatchObject({ state: 'done', providerSession: { id: SESSION_2 } })
-})

@@ -1,4 +1,4 @@
-import { getRuntimePathBasename } from '../../../shared/file-access/cross-platform-path'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 
 const MOBILE_BINARY_EXTENSIONS = new Set([
   '.avif',
@@ -7,6 +7,7 @@ const MOBILE_BINARY_EXTENSIONS = new Set([
   '.heic',
   '.ico',
   '.jpeg',
+  '.jfif',
   '.jpg',
   '.mov',
   '.mp3',
@@ -21,6 +22,7 @@ const MOBILE_PREVIEWABLE_IMAGE_EXTENSIONS = new Set([
   '.png',
   '.jpg',
   '.jpeg',
+  '.jfif',
   '.gif',
   '.webp',
   '.bmp',

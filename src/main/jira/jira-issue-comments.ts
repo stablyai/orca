@@ -1,13 +1,14 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { requireStrictJiraSite } from './jira-read-failure'
-import type { JiraComment } from '../../shared/jira/jira-types'
+import type { JiraComment } from '#shared/jira/jira-types'
 import {
   JIRA_IMAGE_MAX_BYTES,
   JIRA_IMAGE_MAX_REFERENCES,
   type JiraMediaFormat
-} from '../../shared/jira/jira-attachment-image'
+} from '#shared/jira/jira-attachment-image'
 import { acquire, release } from './request-queue'
 import { apiBasePath, jiraRequest, type JiraClientForSite } from './authenticated-request'
-import { clearToken, getClients, isAuthError } from './client'
+import { getClients, isAuthError } from './client'
 import {
   adfToMarkdownText,
   collectAdfMediaAttrs,
@@ -25,6 +26,7 @@ import {
   type MediaRequest
 } from './jira-issue-media'
 import { asRecord, asString, fetchPagedRecords, type JiraRecord } from './jira-record-pages'
+import { jiraBodyDocument } from './rendered-html-adf'
 
 function mapComment(raw: JiraRecord, adfOptions?: AdfToMarkdownOptions): JiraComment {
   return {
@@ -36,7 +38,20 @@ function mapComment(raw: JiraRecord, adfOptions?: AdfToMarkdownOptions): JiraCom
   }
 }
 
-/** Keep metadata JSON under the semaphore; Server/DC wiki !filename! media remains unsupported. */
+async function mapComments(
+  comments: JiraRecord[],
+  adfOptions?: AdfToMarkdownOptions
+): Promise<JiraComment[]> {
+  const mapped: JiraComment[] = []
+  for (const comment of comments) {
+    // Keeps an issue with many comments from rendering them all in one turn.
+    await yieldToEventLoop()
+    mapped.push(mapComment(comment, adfOptions))
+  }
+  return mapped
+}
+
+/** Keep metadata JSON under the semaphore. */
 async function collectCommentMediaRequest(
   client: JiraClientForSite,
   key: string,
@@ -123,10 +138,16 @@ export async function getIssueComments(
       })
       return `${apiBasePath(entry.site)}/issue/${encodeURIComponent(key)}/comment?${params.toString()}`
     })
+    for (const [index, comment] of comments.entries()) {
+      const body = await jiraBodyDocument(comment.body, comment.renderedBody, {
+        siteUrl: entry.site.siteUrl,
+        mediaFormat
+      })
+      comments[index] = { ...comment, body }
+    }
     mediaRequest = await collectCommentMediaRequest(entry, key, comments, mediaFormat)
   } catch (error) {
     if (isAuthError(error)) {
-      await clearToken(entry)
       throw error
     }
     console.warn('[jira] getIssueComments failed:', error)
@@ -145,13 +166,13 @@ export async function getIssueComments(
     const prepared = mediaRequest
       ? await prepareMediaResolver(entry, mediaRequest, mediaFormat)
       : undefined
-    const mapped = comments.map((comment) => mapComment(comment, prepared?.options))
+    const mapped = await mapComments(comments, prepared?.options)
     if (prepared) {
       flushMediaResolutionWarn(entry, prepared)
     }
     return mapped
   } catch (error) {
     console.warn('[jira] getIssueComments media load failed:', error)
-    return comments.map((comment) => mapComment(comment))
+    return mapComments(comments)
   }
 }

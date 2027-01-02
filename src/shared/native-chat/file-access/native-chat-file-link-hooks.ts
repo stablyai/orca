@@ -4,8 +4,8 @@ import type {
   NativeChatFileLinkExistence,
   NativeChatFileLinkSnapshot
 } from './native-chat-file-link-existence'
+import { subscribeToNothing } from '../../collections/subscribe-to-nothing'
 
-const subscribeToNothing = (): (() => void) => () => {}
 const getNoSnapshot = (): null => null
 
 /** React is passed in: desktop and the phone each bundle their own copy. */

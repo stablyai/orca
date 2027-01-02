@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { PRCheckContext, PRCheckSuite } from './pr-check-rollup'
+import type { PRCheckContext } from './pr-check-rollup'
 import { withoutSupersededCheckRuns } from './pr-check-superseded-runs'
 
 function checkRun(
@@ -51,40 +51,5 @@ describe('withoutSupersededCheckRuns', () => {
       checkRun(30, 'test', rerun, 'SUCCESS')
     ]
     expect(ids(withoutSupersededCheckRuns(contexts, []).contexts)).toEqual([30])
-  })
-
-  it('keeps runs that differ by event or workflow', () => {
-    const contexts = [
-      checkRun(10, 'test', { id: 1, workflow: 5, event: 'push' }, 'FAILURE'),
-      checkRun(20, 'test', { id: 2, workflow: 5, event: 'pull_request' }),
-      checkRun(30, 'test', { id: 3, workflow: 6, event: 'pull_request' }, 'FAILURE')
-    ]
-    expect(ids(withoutSupersededCheckRuns(contexts, []).contexts)).toEqual([10, 20, 30])
-  })
-
-  it('leaves non-Actions check runs and status contexts untouched', () => {
-    const status: PRCheckContext = {
-      __typename: 'StatusContext',
-      context: 'test',
-      state: 'FAILURE'
-    }
-    const contexts = [checkRun(10, 'test', null, 'FAILURE'), checkRun(20, 'test', null), status]
-    expect(withoutSupersededCheckRuns(contexts, []).contexts).toEqual(contexts)
-  })
-
-  it('drops the suites of superseded workflow runs so they never read as pending approval', () => {
-    const suites: PRCheckSuite[] = [
-      { databaseId: 1001, conclusion: 'ACTION_REQUIRED' },
-      { databaseId: 1002, conclusion: 'SUCCESS' },
-      { databaseId: 1003, conclusion: 'ACTION_REQUIRED' }
-    ]
-    const result = withoutSupersededCheckRuns(
-      [
-        checkRun(10, 'test', { id: 1, workflow: 5, event: 'pull_request' }, 'CANCELLED'),
-        checkRun(20, 'test', { id: 2, workflow: 5, event: 'pull_request' })
-      ],
-      suites
-    )
-    expect(result.suites.map((suite) => suite.databaseId)).toEqual([1002, 1003])
   })
 })

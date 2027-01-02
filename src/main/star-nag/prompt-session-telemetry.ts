@@ -1,5 +1,5 @@
-import type { StarNagOutcome, StarNagPromptMode } from '../../shared/telemetry/star-nag-telemetry'
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type { StarNagOutcome, StarNagPromptMode } from '#shared/telemetry/star-nag-telemetry'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { track } from '../telemetry/client'
 
 export type StarNagPromptContext = Omit<
@@ -8,6 +8,7 @@ export type StarNagPromptContext = Omit<
 >
 
 export type StarNagPromptSession = StarNagPromptContext & {
+  shownTracked?: boolean
   openedRepoTracked?: boolean
   starAttemptPromise?: Promise<boolean>
 }
@@ -24,6 +25,7 @@ export function trackStarNagSessionOutcome(
   options: StarNagOutcomeOptions = {}
 ): void {
   const {
+    shownTracked: _shownTracked,
     openedRepoTracked: _openedRepoTracked,
     starAttemptPromise: _starAttemptPromise,
     ...context

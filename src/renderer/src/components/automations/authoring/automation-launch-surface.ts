@@ -1,22 +1,22 @@
-import { encodeAutomationLaunchEdit } from '../../../../../shared/automations/launch/automation-launch-source-edits'
+import { encodeAutomationLaunchEdit } from '#shared/automations/launch/automation-launch-source-edits'
 import {
   applyAutomationLaunchSetupPatch,
   hasModernAutomationLaunchSetup
-} from '../../../../../shared/automations/launch/automation-launch-setup'
-import { automationCanonicalLaunchSetup } from '../../../../../shared/automations/launch/automation-canonical-launch-setup'
+} from '#shared/automations/launch/automation-launch-setup'
+import { automationCanonicalLaunchSetup } from '#shared/automations/launch/automation-canonical-launch-setup'
 import type {
   Automation,
   AutomationUpdateInput,
   AutomationCreateInput
-} from '../../../../../shared/automations/automation-definition'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { AUTOMATION_SURFACE_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
+} from '#shared/automations/automation-definition'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { AUTOMATION_SURFACE_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
 import {
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY
-} from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   buildAgentLaunchRouteInput,
   type AgentLaunchRouteStore,
@@ -108,7 +108,7 @@ export function automationDraftLaunchSetup(
     (currentAutomation
       ? (automationCanonicalLaunchSetup(currentAutomation).extraAgentArgs ?? '')
       : '')
-  return surface === 'chat' || currentAutomation?.surface === 'chat'
+  return currentAutomation === null || surface === 'chat' || currentAutomation.surface === 'chat'
     ? {
         launchSetupPatch: {
           surface,
@@ -135,6 +135,7 @@ export function automationCopyLaunchSetup(
     current ?? undefined
   )
   const canonical = automationCanonicalLaunchSetup(copied)
+  const surface = current ? (canonical.surface ?? 'terminal') : canonical.surface
   if (!hasModernAutomationLaunchSetup(canonical)) {
     const patch = current ? updates.launchSetupPatch : input.launchSetupPatch
     const modernIntent =
@@ -147,11 +148,11 @@ export function automationCopyLaunchSetup(
       return input
     }
     const { extraAgentArgs: _extras, launchSetupPatch: _patch, ...rest } = input
-    return input.launchSetupPatch || canonical.surface !== undefined
+    return input.launchSetupPatch || surface !== undefined
       ? {
           ...rest,
           launchSetupPatch: {
-            ...(canonical.surface !== undefined ? { surface: canonical.surface } : {}),
+            ...(surface !== undefined ? { surface } : {}),
             arguments: { kind: 'legacy-extras', value: canonical.extraAgentArgs ?? '' }
           }
         }
@@ -166,5 +167,8 @@ export function automationCopyLaunchSetup(
     return input
   }
   const { extraAgentArgs: _extras, ...rest } = input
-  return { ...rest, launchSetupPatch: { copy: canonical } }
+  return {
+    ...rest,
+    launchSetupPatch: { copy: { ...canonical, ...(surface !== undefined ? { surface } : {}) } }
+  }
 }

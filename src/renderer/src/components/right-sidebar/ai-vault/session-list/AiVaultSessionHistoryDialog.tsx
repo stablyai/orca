@@ -6,12 +6,9 @@ import type { AppState } from '@/store/types'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  AI_VAULT_AGENTS,
-  aiVaultHistoryAgents
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { AI_VAULT_AGENTS, aiVaultHistoryAgents } from '#shared/ai-vault/contracts/ai-vault-types'
 import AiVaultPanel from '../panel/AiVaultPanel'
 import type { AiVaultPanelHandle } from '../scope/ai-vault-panel-handle'
 import { readAgentSessionHistoryModalRequest } from '../panel/agent-session-history-modal'

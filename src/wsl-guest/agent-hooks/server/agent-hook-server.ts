@@ -1,4 +1,4 @@
-import { AgentHookStartup } from '../../../shared/agent-hook-listener/transport/agent-hook-startup'
+import { AgentHookStartup } from '#shared/agent-hook-listener/transport/agent-hook-startup'
 import { bindRelayHookServer } from './agent-hook-server-bind'
 import {
   inferRelayClaudeInterrupt,
@@ -24,25 +24,25 @@ import { join } from 'node:path'
 import {
   ORCA_HOOK_PROTOCOL_VERSION,
   ORCA_HOOK_RAW_JSON_TRANSPORT
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   clearAllListenerCaches,
   clearPaneCacheState,
   createHookListenerState
-} from '../../../shared/agent-hook-listener/listener-state'
+} from '#shared/agent-hook-listener/listener-state'
 import {
   getEndpointFileName,
   writeEndpointFile
-} from '../../../shared/agent-hook-listener/transport/endpoint-publication'
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+} from '#shared/agent-hook-listener/transport/endpoint-publication'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import {
   createHookTransportInterferenceTracker,
   describeHookTransportInterference
-} from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
+} from '#shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import {
   REMOTE_AGENT_HOOK_ENV,
   type AgentHookSource
-} from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+} from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { buildRelayHookPtyEnv, defaultEndpointDir } from './agent-hook-endpoint-coordinates'
 import { RelaySpoolBacklog } from './agent-hook-spool-ingest'
 import { AgentHookResultRetryScheduler } from '../results/agent-hook-result-retry-scheduler'
@@ -75,7 +75,13 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
   private fixedToken: string | undefined
   private preferredPort: number
   private portFallbackApplied = false
-  private readonly presenceChecks = new RelayAgentPresence(this.state)
+  private readonly presenceChecks = new RelayAgentPresence(this.state, (event) => {
+    // Why read here: a newer hook can replace the row mid-check, and `event` restates that row.
+    const meta = this.lastEnvelopeMetaByPaneKey.get(event.paneKey)
+    if (meta) {
+      this.applyEvent(event, meta.source, meta.env, meta.version, { isReplay: event.isReplay })
+    }
+  })
   private retryScheduler: AgentHookResultRetryScheduler
   readonly claudeTerminalInterrupts = createRelayClaudeTerminalInterrupts(this.state, () =>
     this.relayInterruptHost()
@@ -251,14 +257,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
   }
 
   checkAgentPresence(paneKey: string): Promise<void> {
-    const meta = this.lastEnvelopeMetaByPaneKey.get(paneKey)
-    return this.presenceChecks.check(
-      this.state.lastStatusByPaneKey.get(paneKey),
-      () => this.state.lastStatusByPaneKey.get(paneKey),
-      (event) =>
-        meta &&
-        this.applyEvent(event, meta.source, meta.env, meta.version, { isReplay: event.isReplay })
-    )
+    return this.presenceChecks.check(paneKey)
   }
 
   /** Drop a paneKey's cached entries on PTY exit so a terminated pane can't resurface as a ghost event on reconnect. */

@@ -1,3 +1,4 @@
+import { releaseMemoryAfterHeavyOutput } from '../emulation/quiet-output-memory-release'
 import { DaemonServer } from './daemon-server'
 import type { DaemonServerOptions } from './daemon-server-options'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
@@ -5,7 +6,7 @@ import { readTerminalSpawnAdmissionArg } from '../admission/terminal-spawn-admis
 import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
 import { defaultHostTerminalLedgerDir } from '../admission/host-terminal-ledger'
 
-export type DaemonStartOptions = {
+type DaemonStartOptions = {
   socketPath: string
   tokenPath: string
   pidPath?: string
@@ -44,6 +45,7 @@ export type DaemonHandle = {
 }
 
 export async function startDaemon(opts: DaemonStartOptions): Promise<DaemonHandle> {
+  releaseMemoryAfterHeavyOutput()
   // Directly started test daemons must not join the real host count.
   const hostTerminalLedgerDir =
     opts.hostTerminalLedgerDir ?? (opts.pidPath ? defaultHostTerminalLedgerDir() : null)

@@ -1,3 +1,4 @@
+import { RetryAfterFloor } from '../../../network/retry-after-floor'
 import { isBackgroundRefreshSuspended, onSystemResume } from '../../../power/system-power-lifecycle'
 import type { CoordinatedRelayBroker } from './relay-coordinated-broker'
 
@@ -8,8 +9,8 @@ const RETRY_MAX_MS = 5 * 60_000
 export class RelayRetrySchedule {
   private timer: ReturnType<typeof setTimeout> | null = null
   private attempt = 0
-  private dueAt: number | null = null
-  private notBefore = 0
+  private readonly due = new RetryAfterFloor()
+  private readonly floor = new RetryAfterFloor()
   private pendingRetry: (() => void) | null = null
   private readonly settledWaiters = new Set<() => void>()
 
@@ -24,7 +25,7 @@ export class RelayRetrySchedule {
   }
 
   get retryAt(): number | null {
-    return this.dueAt
+    return this.timer ? Date.now() + this.due.remainingMs() : null
   }
 
   settled(): Promise<void> {
@@ -39,8 +40,8 @@ export class RelayRetrySchedule {
       return
     }
     const delayMs = this.nextDelayMs(retryAfterMs, maxMs, minCapMs)
-    this.dueAt = Date.now() + delayMs
-    this.notBefore = Date.now() + retryAfterMs
+    this.due.set(delayMs)
+    this.floor.set(retryAfterMs)
     this.pendingRetry = retry
     this.timer = setTimeout(() => this.fire(retry), delayMs)
   }
@@ -61,7 +62,7 @@ export class RelayRetrySchedule {
   /** Runs the pending retry now, keeping the backoff, unless its Retry-After has not passed. */
   runNow(): boolean {
     const retry = this.pendingRetry
-    if (!this.timer || !retry || Date.now() < this.notBefore) {
+    if (!this.timer || !retry || this.floor.remainingMs() > 0) {
       return false
     }
     this.fire(retry)
@@ -74,10 +75,10 @@ export class RelayRetrySchedule {
     if (!this.timer || !retry) {
       return false
     }
-    const ms = this.notBefore - Date.now()
+    const ms = this.floor.remainingMs()
     if (ms > 0) {
       clearTimeout(this.timer)
-      this.dueAt = this.notBefore
+      this.due.set(ms)
       this.timer = setTimeout(() => this.fire(retry), ms)
     } else {
       this.reset()
@@ -114,7 +115,6 @@ export class RelayRetrySchedule {
       clearTimeout(this.timer)
     }
     this.timer = null
-    this.dueAt = null
     this.pendingRetry = null
   }
 
@@ -130,7 +130,7 @@ export class RelayRetrySchedule {
 /** Tracks background relay reconciles deferred during OS sleep and wakes them on resume. */
 export class RelaySuspendGate {
   private deferred = false
-  private deferredFloorAt = 0
+  private readonly deferredFloor = new RetryAfterFloor()
   private deferredIdentityKey: string | undefined
   private unsubscribe: (() => void) | null
 
@@ -146,13 +146,13 @@ export class RelaySuspendGate {
   }
 
   shouldDeferEnsureLive(): boolean {
-    return this.deferredFloorAt > Date.now() || this.deferIfSuspended()
+    return this.deferredFloor.remainingMs() > 0 || this.deferIfSuspended()
   }
 
   private runOrDelayWake(): void {
-    const ms = this.deferredFloorAt - Date.now()
+    const ms = this.deferredFloor.remainingMs()
     const identityKey = this.deferredIdentityKey
-    this.deferredFloorAt = 0
+    this.deferredFloor.clear()
     this.deferredIdentityKey = undefined
     if (ms > 0) {
       // Exactly the floor: wakes are not in step across hosts, so no jitter is needed on top.
@@ -197,9 +197,7 @@ export class RelaySuspendGate {
     if (!isBackgroundRefreshSuspended()) {
       return false
     }
-    if (retryAfterMs > 0) {
-      this.deferredFloorAt = Math.max(this.deferredFloorAt, Date.now() + retryAfterMs)
-    }
+    this.deferredFloor.extend(retryAfterMs)
     if (identityKey !== undefined) {
       this.deferredIdentityKey = identityKey
     }
@@ -223,7 +221,7 @@ export class RelaySuspendGate {
 
   clear(): void {
     this.deferred = false
-    this.deferredFloorAt = 0
+    this.deferredFloor.clear()
     this.deferredIdentityKey = undefined
   }
 

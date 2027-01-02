@@ -1,7 +1,7 @@
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const hostEnv = 'src/main/ipc/pty/host-env'
+const hostEnv = 'src/main/pty/host-env'
 const bootstrap = `${hostEnv}/host-process-bootstrap`
 const token = `${hostEnv}/host-process-token`
 const hostEntries = new Set([
@@ -209,8 +209,10 @@ function hasEnvProperty(node) {
 }
 
 const hostCalls = new Set([
+  'bootstrapHostProcess',
   'withHostProcessBootstrap',
   'dropInheritedOrcaIdentityEnv',
+  'dropInheritedWin32OpenSshPosixFdStateEnv',
   'claimHostMallocTunables'
 ])
 const mutators = new Map([

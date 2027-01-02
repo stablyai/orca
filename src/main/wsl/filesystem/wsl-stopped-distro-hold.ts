@@ -1,5 +1,6 @@
 import {
   onWslDistroGateNote,
+  readConfirmedRunningWslDistros,
   wasWslDistroLastSeenRunningSettled
 } from '../discovery/wsl-background-distro-gate'
 import { onConfirmedRunningWslDistros } from '../discovery/wsl-running-distro-cache'
@@ -14,6 +15,7 @@ export const WSL_STOPPED_DISTRO_HOLD_MS = 60_000
 
 // Keyed by lower-cased distro: WSL names are case-insensitive.
 const holds = new Map<string, number>()
+let holdsEnded = 0
 let unsubscribe: (() => void) | null = null
 
 function key(distro: string): string {
@@ -41,6 +43,19 @@ export function holdWslDistroStopped(distro: string): void {
   unsubscribe ??= subscribe()
 }
 
+/** For work that comes round rarely: lists once if an answer is held, which ends it for a distro that runs. */
+export async function recheckHeldWslDistros(): Promise<void> {
+  const now = Date.now()
+  if ([...holds.values()].some((until) => until > now)) {
+    await readConfirmedRunningWslDistros({ startedAfter: performance.now() })
+  }
+}
+
+/** Counts ended holds: a changed count means a "stopped" answer read before may no longer be true. */
+export function wslStoppedDistroHoldsEnded(): number {
+  return holdsEnded
+}
+
 function subscribe(): () => void {
   const stopNotes = onWslDistroGateNote((note) => {
     if (note.kind === 'woken') {
@@ -59,7 +74,9 @@ function subscribe(): () => void {
 
 function release(distros: readonly string[]): void {
   for (const distro of distros) {
-    holds.delete(key(distro))
+    if (holds.delete(key(distro))) {
+      holdsEnded += 1
+    }
   }
   if (holds.size === 0 && unsubscribe) {
     unsubscribe()

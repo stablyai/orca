@@ -41,7 +41,8 @@ async function readExact(
 /** Plain or gzip cache text; keep magic, declared length and body on the same opened generation. */
 export async function* decodedUsageCacheText(
   path: string,
-  onGzip?: (info: Stats) => void
+  onGzip?: (info: Stats) => void,
+  onGzipLength?: (bytes: number) => void
 ): AsyncGenerator<string> {
   const handle = await open(path, 'r')
   try {
@@ -64,6 +65,7 @@ export async function* decodedUsageCacheText(
       if (expected < MIN_GZIP_PLAIN_BYTES || expected > MAX_GZIP_PLAIN_BYTES) {
         throw new Error('Saved usage cache gzip length is invalid.')
       }
+      onGzipLength?.(expected)
     }
     const input = handle.createReadStream({
       start: 0,

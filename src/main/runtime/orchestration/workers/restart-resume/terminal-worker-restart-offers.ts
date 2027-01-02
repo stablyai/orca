@@ -1,8 +1,8 @@
 // With "Resume work on restart" off, a terminal worker a reboot or daemon crash took waits on a person
 // beside the cut chats: listed, resumed and dismissed through the same restart offer, keyed by Dispatch.
 
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { StructuredAgentSessionResumeCandidate } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-set'
 import type { StructuredAgentSessionContinuationOutcome } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-continuation'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -12,7 +12,7 @@ import {
 } from '../../db/worker-dispatch/worker-restart-resume'
 import type { TerminalWorkerRestartResume } from './terminal-worker-restart-resume'
 
-export type TerminalWorkerRestartOffersDeps = {
+type TerminalWorkerRestartOffersDeps = {
   getDb: () => OrchestrationDb | null
   resume: Pick<TerminalWorkerRestartResume, 'resumeOffered' | 'forget'>
   /** Today's outcome for a lost worker: its Dispatch fails and its coordinator hears it was lost. */
@@ -43,7 +43,7 @@ export class TerminalWorkerRestartOffers {
   /** The ids among these that name a worker's Dispatch, offered or since settled, never a chat. */
   owned(ids: readonly string[]): string[] {
     const db = this.deps.getDb()
-    return db ? ids.filter((id) => Boolean(db.getDispatchContextById(id))) : []
+    return db ? ids.filter((id) => Boolean(db.dispatches.getDispatchContextById(id))) : []
   }
 
   /** A person's Resume: each worker resumes once in its own conversation, as with the setting on. */

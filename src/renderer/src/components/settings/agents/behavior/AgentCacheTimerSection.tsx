@@ -1,8 +1,7 @@
 import type React from 'react'
 import { useId } from 'react'
 import { Timer } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { useAppStore } from '../../../../store/index'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import {
@@ -66,13 +65,9 @@ export function AgentCacheTimerSection({
             'Cache timer'
           )}
           checked={settings.promptCacheTimerEnabled}
-          onCheckedChange={() => {
-            const enabling = !settings.promptCacheTimerEnabled
-            updateSettings({ promptCacheTimerEnabled: enabling })
-            if (enabling) {
-              useAppStore.getState().seedCacheTimersForIdleTabs()
-            }
-          }}
+          onCheckedChange={() =>
+            updateSettings({ promptCacheTimerEnabled: !settings.promptCacheTimerEnabled })
+          }
         />
       </SearchableSetting>
 

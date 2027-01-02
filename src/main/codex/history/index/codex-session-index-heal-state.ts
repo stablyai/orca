@@ -3,7 +3,8 @@ import { dirname } from 'node:path'
 import {
   createNormalizedPathInsideOrEqualMatcher,
   normalizeRuntimePathForComparison
-} from '../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
+import { errorMessage } from '#shared/errors/error-message'
 import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
 import { publishSessionMarker } from '../codex-session-marker-publication'
 import {
@@ -26,6 +27,7 @@ import {
   readProcessedHealThreads,
   type ProcessedHealThreads
 } from './codex-session-index-heal-ledger-read'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const UNICODE_ESCAPE_BYTES = Buffer.from('\\u')
 const TARGET_BYTES = Buffer.from('target')
@@ -34,7 +36,7 @@ const COPY_BYTES = Buffer.from('copy')
 const EXISTING_BYTES = Buffer.from('existing')
 
 // Bump after semantics changes to retry outcomes recorded under older versions.
-export const CODEX_SESSION_INDEX_HEAL_VERSION = 3
+const CODEX_SESSION_INDEX_HEAL_VERSION = 3
 
 // Daily probes detect CLI upgrades without spawning on every startup.
 const HEAL_UNSUPPORTED_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -59,7 +61,7 @@ export type PendingHealThread = {
   rolloutPath: string
 }
 
-export type HealMarkerSummary = {
+type HealMarkerSummary = {
   healedThreads: number
   missingThreads: number
   failedThreads: number
@@ -210,15 +212,11 @@ export async function readAuditLogSize(auditLogPath: string): Promise<number> {
   try {
     return (await stat(auditLogPath)).size
   } catch (error) {
-    if (!isNotFoundError(error)) {
+    if (!isFileMissing(error)) {
       throw error
     }
     return 0
   }
-}
-
-function isNotFoundError(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
 }
 
 export async function isHealMarkerCurrent(
@@ -304,7 +302,7 @@ export async function readCodexThreadForIndexHeal(
     await rpc.request('thread/read', { threadId }, { timeoutMs })
     return 'healed'
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     // Transport errors, unsupported RPC and SQLite contention leave this read unreported for retry.
     if (
       isCodexAppServerUnsupportedError(error) ||

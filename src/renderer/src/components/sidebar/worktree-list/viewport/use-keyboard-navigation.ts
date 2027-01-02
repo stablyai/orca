@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useMemo } from 'react'
 import type React from 'react'
 import { useAppStore } from '@/store'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
-import { textInputOwnsComposition } from '../../../../../../shared/keybindings/text-input-shortcut-policy'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 import { useSidebarWorkspaceDeleteKeyboard } from '../navigation/use-sidebar-workspace-delete-keyboard'
 import { focusActiveWorkspaceSurfaceFromSidebar } from '../navigation/focus-workspace-surface'
 import { useWorktreeListShortcuts } from '../navigation/WorktreeListShortcutKeyboard'
@@ -67,7 +67,8 @@ export function useWorktreeViewportKeyboardNavigation(args: {
       if (handleDeleteKeyDown(e)) {
         return
       }
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const modified = e.altKey || e.ctrlKey || e.metaKey || e.shiftKey
+      if (!modified && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         // The focused DOM node owns navigation, including while a new terminal mounts.
         e.currentTarget.setAttribute('data-keyboard-navigation', '')
         markDirectScrollInput()

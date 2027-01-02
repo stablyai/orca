@@ -6,12 +6,12 @@ import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-
 import { useState } from 'react'
 import { NativeChatFileLinkExistenceContext } from '../links/actions/native-chat-file-link-existence'
 import { NativeChatStructuredAsyncQuestion } from './NativeChatStructuredAsyncQuestion'
-import { projectStructuredAgentSessionMessages } from '../conversation/projection/structured-agent-session-message-projection'
+import { projectStructuredAgentSessionMessages } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { NativeChatLinkClickContext } from '../links/actions/native-chat-link-click-context'
 
 function QuestionControls({

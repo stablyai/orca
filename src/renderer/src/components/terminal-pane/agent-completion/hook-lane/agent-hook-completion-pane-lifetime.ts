@@ -1,7 +1,6 @@
 import { useAppStore } from '@/store'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import '@/components/terminal-pane/layout/terminal-layout-leaf-traversal'
-import { collectLayoutLeafIdsInOrder } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { getPtyIdForPaneKey } from '../../../../lib/pane-manager/pane-layout/pane-key-pty-id'
 
 import { getFirstTerminalTab } from '@/store/terminals/ownership/terminal-tab-owner-index'

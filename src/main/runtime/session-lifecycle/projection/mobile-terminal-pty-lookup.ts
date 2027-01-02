@@ -2,8 +2,8 @@
 // Avoids O(tabs * ptys * partitions) paneOfPty -> surfaces() -> cachedPartition() scans during
 // session.tabs.listAll and session.tabs.subscribeAll at multi-thousand-worktree scale.
 
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { FIRST_PANE_ID } from '../../../../shared/workspace-layout/pane-key'
+import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { FIRST_PANE_ID } from '#shared/workspace-layout/pane-key'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
 
@@ -26,7 +26,7 @@ function tabPaneIndexKey(tabId: string, paneKey: string): string {
   return `${tabId}\0${paneKey}`
 }
 
-export type MobileTerminalPtySource = {
+type MobileTerminalPtySource = {
   getById: (ptyId: string) => RuntimePtyWorktreeRecord | undefined
   listAll: () => Iterable<RuntimePtyWorktreeRecord>
 }

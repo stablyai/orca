@@ -49,7 +49,9 @@ type UsageProviderSnapshots = {
 
 type UsageProviderId = ProviderRateLimits['provider']
 
-function isProviderSnapshotPending(provider: ProviderRateLimits | null | undefined): boolean {
+export function isProviderSnapshotPending(
+  provider: ProviderRateLimits | null | undefined
+): boolean {
   return provider == null || (provider.status === 'fetching' && !hasUsageData(provider))
 }
 
@@ -163,7 +165,7 @@ export function createPendingProviderSnapshot(providerId: UsageProviderId): Prov
   }
 }
 
-export function isAntigravityUsageConfigured(options: {
+function isAntigravityUsageConfigured(options: {
   remoteOwned: boolean
   isWslOwner: boolean
   detectedAgentIds: readonly TuiAgent[] | null

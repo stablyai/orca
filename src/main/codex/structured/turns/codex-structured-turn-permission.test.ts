@@ -1,18 +1,9 @@
+import { commitInputDecision } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionAdmitFreshInput } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { admitCodexTurnPermission, codexTurnPermission } from './codex-structured-turn-permission'
-
-describe('codexTurnPermission', () => {
-  // A managed policy that allows only auto_review rejects an explicit `user` reviewer on turn/start.
-  it('leaves the reviewer to Codex in Full access', () => {
-    const connection = { request: async () => ({}) }
-    expect(codexTurnPermission({ connection }, 'full-access')).toEqual({
-      approvalPolicy: 'never',
-      sandboxPolicy: { type: 'dangerFullAccess' }
-    })
-  })
-})
+import type { codexTurnPermission } from './codex-structured-turn-permission'
+import { admitCodexTurnPermission } from './codex-structured-turn-permission'
 
 describe('admitCodexTurnPermission', () => {
   /** Admits one send the chat asked to run in `chosen`; returns what turn/start would carry. */
@@ -23,10 +14,10 @@ describe('admitCodexTurnPermission', () => {
     const sent: { permission?: ReturnType<typeof codexTurnPermission>; mode?: unknown } = {}
     const write: Parameters<typeof admitCodexTurnPermission>[2] = (permission, _body, mode) => {
       Object.assign(sent, { permission, mode })
-      return { kind: 'sent', response: Promise.resolve('started') }
+      return { response: Promise.resolve('started') }
     }
     const admitFreshInput: StructuredAgentSessionAdmitFreshInput = async (enqueue) =>
-      enqueue(chosen, false)
+      commitInputDecision(enqueue(chosen, false))
     await expect(admitCodexTurnPermission(session, admitFreshInput, write)).resolves.toBe('started')
     return sent
   }

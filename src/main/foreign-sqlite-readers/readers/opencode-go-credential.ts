@@ -1,10 +1,10 @@
 import { readOpenCodeDatabase } from '../../ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open'
-import { tableExists } from '../../opencode-usage/schema-helpers'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { tableExists } from '../../sqlite/sqlite-schema-probes'
 import {
   parseOpenCodeGoStoredCredential,
   type OpenCodeGoStoredCredential
 } from '../opencode-go-credential-result'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const GO_INTEGRATION_ID = 'opencode-go'
 const CONSOLE_INTEGRATION_ID = 'opencode'
@@ -19,12 +19,12 @@ function trimmed(value: unknown): string | null {
 
 // Parse failures stay here: V8 JSON errors quote the input, and the reader lane logs worker errors.
 function credentialValue(row: unknown): Record<string, unknown> | null {
-  if (!isRecord(row) || typeof row.value !== 'string') {
+  if (!isPlainRecord(row) || typeof row.value !== 'string') {
     return null
   }
   try {
     const value: unknown = JSON.parse(row.value)
-    return isRecord(value) ? value : null
+    return isPlainRecord(value) ? value : null
   } catch {
     return null
   }
@@ -58,20 +58,24 @@ function consoleCredential(value: Record<string, unknown>): OpenCodeGoStoredCred
     return null
   }
   const token = value.type === 'oauth' ? value.access : value.type === 'key' ? value.key : null
-  const metadata = isRecord(value.metadata) ? value.metadata : {}
+  const metadata = isPlainRecord(value.metadata) ? value.metadata : {}
   if (!isOpenCodeConsoleServer(metadata.server)) {
     return null
   }
-  // Without an org the key is likely Zen-only; OpenCode shows Go usage only for org-scoped sign-ins.
+  const orgId = trimmed(metadata.orgID)
+  // OpenCode shows Go usage only for org-scoped sign-ins, but 2.6 saves a Go key with no org.
+  if (!orgId && value.type !== 'key') {
+    return null
+  }
   return parseOpenCodeGoStoredCredential({
     status: 'found',
     integration: CONSOLE_INTEGRATION_ID,
     key: trimmed(token),
-    orgId: trimmed(metadata.orgID)
+    ...(orgId && { orgId })
   })
 }
 
-/** Open only in a worker. A /connect Go key wins; otherwise the active OpenCode Console sign-in. */
+/** Open only in a worker. A /connect Go key comes first, with the active OpenCode Console sign-in. */
 export function readOpenCodeGoStoredCredential(dbPath: string): OpenCodeGoStoredCredential {
   return readOpenCodeDatabase({
     dbPath,
@@ -79,6 +83,15 @@ export function readOpenCodeGoStoredCredential(dbPath: string): OpenCodeGoStored
       if (!tableExists(db, 'credential')) {
         return MISSING
       }
+      // OpenCode's active connection is the first row in its order; legacy rows have no active flag.
+      const login = credentialValue(
+        db
+          .prepare(
+            `SELECT value FROM credential WHERE integration_id = ? ${CREDENTIAL_ORDER} LIMIT 1`
+          )
+          .get(CONSOLE_INTEGRATION_ID)
+      )
+      const consoleLogin = login && consoleCredential(login)
       const goRows: unknown[] = db
         .prepare(
           `SELECT value FROM credential WHERE integration_id = ? ${CREDENTIAL_ORDER} LIMIT 8`
@@ -91,22 +104,15 @@ export function readOpenCodeGoStoredCredential(dbPath: string): OpenCodeGoStored
             ? parseOpenCodeGoStoredCredential({
                 status: 'found',
                 integration: GO_INTEGRATION_ID,
-                key: trimmed(value.key)
+                key: trimmed(value.key),
+                consoleLogin
               })
             : null
         if (found) {
           return found
         }
       }
-      // OpenCode's active connection is the first row in its order; legacy rows have no active flag.
-      const login = credentialValue(
-        db
-          .prepare(
-            `SELECT value FROM credential WHERE integration_id = ? ${CREDENTIAL_ORDER} LIMIT 1`
-          )
-          .get(CONSOLE_INTEGRATION_ID)
-      )
-      return (login && consoleCredential(login)) ?? MISSING
+      return consoleLogin ?? MISSING
     }
   })
 }

@@ -1,16 +1,16 @@
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { WORKTREE_ID_SEPARATOR } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+} from '#shared/execution-host/execution-host'
+import { WORKTREE_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
-import { isLocalOnlyWorktreeMetaId } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/worktree/host-qualified-identity'
+import { isLocalOnlyWorktreeMetaId } from '#shared/worktree/metadata/local-only-worktree-meta-ids'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import { resolveAliasIdentityKey } from './worktree-identity-alias'
 import {
   getIndexedWorktreeIdentityAliases,
@@ -166,6 +166,37 @@ export function listAllWorktreeMetaEntries(runtime: {
     }
   }
   return entries
+}
+
+export type WorktreePushTargetRow = { worktreeId: string; meta: WorktreeMeta; alias?: true }
+
+// Include ambiguous owners without building every host and project index for a single cleanup.
+export function getWorktreePushTargetAliases(
+  state: WorktreeMetaState,
+  hostId: ExecutionHostId,
+  repoId: string
+): WorktreePushTargetRow[] {
+  const found: WorktreePushTargetRow[] = []
+  const aliases = state.worktreeIdentityAliases
+  const exact = composeWorktreeHostIdentity(hostId, repoId)
+  const aliasPrefix = exact + WORKTREE_ID_SEPARATOR
+  for (const alias in aliases) {
+    if (!matchesRepoId(alias, exact, aliasPrefix) || !Object.hasOwn(aliases, alias)) {
+      continue
+    }
+    const worktreeId = getWorktreeIdFromHostIdentity(alias)
+    for (const key of aliases[alias]) {
+      const meta = state.worktreeMetaByIdentity?.[key]
+      if (
+        meta?.pushTarget &&
+        meta !== state.worktreeMeta[worktreeId] &&
+        (!meta.hostId || meta.hostId === hostId)
+      ) {
+        found.push({ worktreeId, meta, alias: true })
+      }
+    }
+  }
+  return found
 }
 
 export function hasWorktreeConversationLinks(

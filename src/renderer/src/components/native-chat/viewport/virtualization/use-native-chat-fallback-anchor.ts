@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
-import { UNSEEN_SCROLL_PX } from './use-native-chat-scroll-margin'
+import { UNSEEN_SCROLL_PX } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 
 type DrawnRows = {
   keys: readonly string[]
@@ -26,13 +26,15 @@ function fallbackAnchorOffset(
   // Dropped, the render-time offset is still in the old layout and inside that row, unless a scroll
   // crossed a row since the last commit.
   const drawnOffset = previous.offset
-  const top =
-    drawnOffset === null ? undefined : previous.rows.findLast((row) => row.start <= drawnOffset)
+  // At the very top only the inset tops the viewport, so the first row stands in.
+  const topRow = (offset: number): VirtualItem | undefined =>
+    previous.rows.findLast((row) => row.start <= offset) ?? previous.rows[0]
+  const top = drawnOffset === null ? undefined : topRow(drawnOffset)
   if (!top) {
     return null
   }
   const topKey = String(top.key)
-  if (keys.includes(topKey) || top !== previous.rows.findLast((row) => row.start <= renderOffset)) {
+  if (keys.includes(topKey) || top !== topRow(renderOffset)) {
     return null
   }
   const listed = new Set(keys)

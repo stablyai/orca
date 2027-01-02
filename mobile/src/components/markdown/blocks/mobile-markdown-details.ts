@@ -2,11 +2,13 @@ import type { Details, Parent, PhrasingContent, RootContent } from 'mdast'
 
 // GitHub's `<details>` sections, which desktop draws as native disclosure widgets.
 
-type DetailsPiece =
+/** `line`: how many lines into the HTML block the piece starts. */
+type DetailsPiece = { line: number } & (
   | { kind: 'html'; value: string }
   | { kind: 'open'; open: boolean }
   | { kind: 'summary'; value: string }
   | { kind: 'close' }
+)
 
 // Comments match first so markup inside them stays text. Each scan stops at the next tag or
 // summary, and an unclosed comment runs to the end once, so hostile input stays linear.
@@ -27,10 +29,14 @@ export function hasDetailsSectionTag(text: string): boolean {
 /** One HTML block cut around its `<details>` markup. */
 function detailsPieces(html: string): DetailsPiece[] {
   if (!DETAILS_TAG.test(html)) {
-    return [{ kind: 'html', value: html }]
+    return [{ kind: 'html', line: 0, value: html }]
   }
   const pieces: DetailsPiece[] = []
   let from = 0
+  let line = 0
+  const passLines = (text: string) => {
+    line += text.split('\n').length - 1
+  }
   for (const match of html.matchAll(DETAILS_MARKUP)) {
     const [markup, attributes, summary] = match
     if (markup.startsWith('<!--')) {
@@ -38,22 +44,24 @@ function detailsPieces(html: string): DetailsPiece[] {
     }
     const text = html.slice(from, match.index)
     if (text.trim()) {
-      pieces.push({ kind: 'html', value: text })
+      pieces.push({ kind: 'html', line, value: text })
     }
+    passLines(text)
     if (summary !== undefined) {
-      pieces.push({ kind: 'summary', value: summary })
+      pieces.push({ kind: 'summary', line, value: summary })
     } else if (markup.startsWith('</')) {
-      pieces.push({ kind: 'close' })
+      pieces.push({ kind: 'close', line })
     } else {
       // `open` is a boolean attribute; quoted values such as title="open logs" are not it.
       const names = (attributes ?? '').replace(/"[^"]*"|'[^']*'/g, '')
-      pieces.push({ kind: 'open', open: /(?:^|\s)open(?:\s|=|$)/i.test(names) })
+      pieces.push({ kind: 'open', line, open: /(?:^|\s)open(?:\s|=|$)/i.test(names) })
     }
+    passLines(markup)
     from = match.index + markup.length
   }
   const rest = html.slice(from)
   if (rest.trim()) {
-    pieces.push({ kind: 'html', value: rest })
+    pieces.push({ kind: 'html', line, value: rest })
   }
   return pieces
 }
@@ -94,6 +102,7 @@ export function noteInlineHtml(htmls: readonly string[], stack: Parent[]): void 
 /** Appends an HTML block to the open parent; its `<details>` markup opens and closes sections. */
 export function appendHtmlBlock(
   html: string,
+  block: RootContent['position'],
   stack: Parent[],
   open: (node: Parent & RootContent) => void,
   summaryPhrasing: (html: string) => PhrasingContent[]
@@ -101,9 +110,13 @@ export function appendHtmlBlock(
   for (const piece of detailsPieces(html)) {
     const current = stack.at(-1)!
     const details = isDetails(current) ? current : null
+    const position = block && {
+      start: { line: block.start.line + piece.line, column: 1 },
+      end: block.end
+    }
     if (piece.kind === 'open') {
       if (stack.filter(isDetails).length < MAX_SECTION_DEPTH) {
-        open({ type: 'details', open: piece.open, summary: [], children: [] })
+        open({ type: 'details', position, open: piece.open, summary: [], children: [] })
       }
     } else if (piece.kind === 'close') {
       if (details) {
@@ -114,7 +127,7 @@ export function appendHtmlBlock(
     } else if (piece.kind === 'summary' && details?.summary.length === 0) {
       details.summary = summaryPhrasing(piece.value)
     } else {
-      current.children.push({ type: 'html', value: piece.value })
+      current.children.push({ type: 'html', position, value: piece.value })
     }
   }
 }

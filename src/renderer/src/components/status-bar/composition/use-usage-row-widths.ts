@@ -19,7 +19,7 @@ function horizontalChrome(element: Element | null): number {
 }
 
 /** Reads only the area's width, constant chrome and the hidden measuring row: never what the layout choice renders. */
-export function readUsageRowWidths(area: HTMLElement): UsageRowWidths {
+function readUsageRowWidths(area: HTMLElement): UsageRowWidths {
   const trigger = area.querySelector('[data-usage-trigger]')
   const refresh = area.querySelector('[data-usage-refresh]')
   const row = area.querySelector('[data-usage-row]')
@@ -78,11 +78,15 @@ export function useUsageRowWidths(): [RefCallback<HTMLElement>, UsageRowWidths |
     if (!area || typeof ResizeObserver !== 'function') {
       return
     }
-    const read = (): void => {
-      const next = readUsageRowWidths(area)
-      setWidths((previous) => (sameWidths(previous, next) ? previous : next))
+    const measure = (): void => {
+      const read = readUsageRowWidths(area)
+      setWidths((previous) => {
+        // Why keep the rest: a chip waiting on another machine's answer holds its last width.
+        const next = { ...read, chips: { ...previous?.chips, ...read.chips } }
+        return sameWidths(previous, next) ? previous : next
+      })
     }
-    const resize = new ResizeObserver(read)
+    const resize = new ResizeObserver(measure)
     resize.observe(area)
     for (const element of area.querySelectorAll(MEASURED_ELEMENTS)) {
       resize.observe(element)
@@ -92,10 +96,10 @@ export function useUsageRowWidths(): [RefCallback<HTMLElement>, UsageRowWidths |
       for (const element of area.querySelectorAll(MEASURED_ELEMENTS)) {
         resize.observe(element)
       }
-      read()
+      measure()
     })
     mutations.observe(area, { childList: true, subtree: true })
-    read()
+    measure()
     return () => {
       resize.disconnect()
       mutations.disconnect()

@@ -3,7 +3,8 @@ import {
   drawAndEncodeThumbnailPlan,
   formatThumbnailGeometryKey,
   hashThumbnailSourceFallback,
-  inspectRasterBlobForThumbnail,
+  inspectRasterBlobForThumbnailDetails,
+  shouldContainCoverThumbnail,
   type ThumbnailGeometry
 } from './native-chat-image-thumbnail-codec'
 
@@ -54,8 +55,8 @@ function createCancellableSlotQueue(maxConcurrent: number) {
 const decodeQueue = createCancellableSlotQueue(MAX_CONCURRENT_DECODES)
 const digestQueue = createCancellableSlotQueue(MAX_CONCURRENT_DIGESTS)
 
-export const acquireThumbnailDecodeSlot = decodeQueue.acquire
-export const releaseThumbnailDecodeSlot = decodeQueue.release
+const acquireThumbnailDecodeSlot = decodeQueue.acquire
+const releaseThumbnailDecodeSlot = decodeQueue.release
 
 type HashWorkerResponse = { id: number; hex: string | null }
 let hashWorker: Worker | null = null
@@ -248,6 +249,7 @@ export type ThumbnailJobResult = {
   url: string | null
   byteSize: number
   blocked: boolean
+  contain: boolean
 }
 
 export function needsNativeChatImageInspection(src: string | undefined): src is string {
@@ -270,45 +272,65 @@ export async function generateThumbnailWithSlot(
   signal: AbortSignal
 ): Promise<ThumbnailJobResult> {
   if (!(await acquireThumbnailDecodeSlot(signal))) {
-    return { url: null, byteSize: 0, blocked: true }
+    return { url: null, byteSize: 0, blocked: true, contain: false }
   }
   let validated = false
+  let contain = false
   let bitmap: ImageBitmap | null = null
   try {
     const response = await fetch(src, { signal })
     if (!response.ok || signal.aborted) {
-      return { url: null, byteSize: 0, blocked: true }
+      return { url: null, byteSize: 0, blocked: true, contain: false }
     }
     const blob = await response.blob()
     if (signal.aborted) {
-      return { url: null, byteSize: 0, blocked: true }
+      return { url: null, byteSize: 0, blocked: true, contain: false }
     }
-    const inspection = await inspectRasterBlobForThumbnail(blob)
-    validated = inspection !== 'blocked'
+    const inspection = await inspectRasterBlobForThumbnailDetails(blob)
+    validated = inspection.status !== 'blocked'
     if (signal.aborted || !validated) {
-      return { url: null, byteSize: 0, blocked: true }
+      return { url: null, byteSize: 0, blocked: true, contain: false }
     }
-    if (!geometry || inspection !== 'static' || !canGenerateThumbnail()) {
-      return { url: null, byteSize: 0, blocked: false }
+    contain =
+      geometry !== null &&
+      geometry.crop !== 'contain' &&
+      inspection.dimensions !== undefined &&
+      shouldContainCoverThumbnail(
+        inspection.dimensions.width,
+        inspection.dimensions.height,
+        geometry.targetWidth,
+        geometry.targetHeight
+      )
+    if (!geometry || inspection.status !== 'static' || !canGenerateThumbnail()) {
+      return { url: null, byteSize: 0, blocked: false, contain }
     }
     bitmap = await createImageBitmap(blob)
+    contain =
+      geometry.crop !== 'contain' &&
+      shouldContainCoverThumbnail(
+        bitmap.width,
+        bitmap.height,
+        geometry.targetWidth,
+        geometry.targetHeight
+      )
     const plan = computeThumbnailDrawPlan(bitmap.width, bitmap.height, geometry)
     if (!plan || signal.aborted) {
-      return { url: null, byteSize: 0, blocked: false }
+      return { url: null, byteSize: 0, blocked: false, contain }
     }
     const activeBitmap = bitmap
     bitmap = null
     const thumbBlob = await drawAndEncodeThumbnailPlan(activeBitmap, plan)
     if (!thumbBlob || thumbBlob.size === 0 || signal.aborted) {
-      return { url: null, byteSize: 0, blocked: false }
+      return { url: null, byteSize: 0, blocked: false, contain }
     }
     return {
       url: URL.createObjectURL(thumbBlob),
       byteSize: thumbBlob.size,
-      blocked: false
+      blocked: false,
+      contain
     }
   } catch {
-    return { url: null, byteSize: 0, blocked: !validated }
+    return { url: null, byteSize: 0, blocked: !validated, contain }
   } finally {
     bitmap?.close()
     releaseThumbnailDecodeSlot()

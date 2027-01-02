@@ -1,21 +1,22 @@
-import type { Worktree } from '../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   composeWorktreeHostIdentity,
   hostWorktreeTarget,
   type HostScopedWorktreeKey,
   type HostWorktreeTarget
-} from '../../../../shared/worktree/host-qualified-identity'
-import type { HOSTED_REVIEW_LINK_KEYS } from '../../../../shared/worktree/hosted-review/hosted-review-links'
+} from '#shared/worktree/host-qualified-identity'
+import type { HOSTED_REVIEW_LINK_KEYS } from '#shared/worktree/hosted-review/hosted-review-links'
 import {
   branchHostedReviewOwner,
   hostedReviewClearUpdates,
+  savedHostedReviewOwner,
   type HostedReviewClearUpdates,
   type HostedReviewOwner
-} from '../../../../shared/worktree/hosted-review/hosted-review-branch-ownership'
+} from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
 import {
   getRepoHostIdentityForParts,
   type HostScopedRepoKey
-} from '../../../../shared/repository/repo-host-identity'
+} from '#shared/repository/repo-host-identity'
 
 type IdentityRow = Pick<
   Worktree,
@@ -32,7 +33,7 @@ type IdentityRow = Pick<
   Partial<Pick<Worktree, (typeof HOSTED_REVIEW_LINK_KEYS)[number]>>
 
 /** A row from a scan that reached a verdict, with the git run (scan-cache entry) it came from. */
-export type ScannedIdentityRow = IdentityRow & { gitRun: object | null }
+type ScannedIdentityRow = IdentityRow & { gitRun: object | null }
 
 type Observed = {
   instanceId: string
@@ -44,7 +45,7 @@ type Observed = {
   owner: HostedReviewOwner | undefined
 }
 
-export type HostedReviewLinkClear = {
+type HostedReviewLinkClear = {
   target: HostWorktreeTarget
   updates: HostedReviewClearUpdates
 }
@@ -86,7 +87,14 @@ export class WorkspaceGitIdentity {
         this.detachedTitles.set(key, before.displayName)
       }
       const previousOwner = sameInstance ? before.owner : undefined
-      const updates = hostedReviewClearUpdates(previousOwner, row.branch, row)
+      // A cached scan can predate the saved owner, so repeating it proves no switch.
+      const repeatsBranch =
+        sameInstance &&
+        before.branch === row.branch &&
+        (row.gitRun === null || row.gitRun === before.gitRun)
+      const updates = repeatsBranch
+        ? null
+        : hostedReviewClearUpdates(previousOwner, row.branch, row)
       if (updates && row.hostId !== undefined) {
         clears.push({ target: hostWorktreeTarget({ id: row.id, hostId: row.hostId }), updates })
       }
@@ -99,7 +107,8 @@ export class WorkspaceGitIdentity {
       if (row.branch === '') {
         owner = previousOwner
       } else {
-        const branchOwner = branchHostedReviewOwner(row.branch, afterClear)
+        const branchOwner =
+          savedHostedReviewOwner(afterClear) ?? branchHostedReviewOwner(row.branch, afterClear)
         // A cached scan repeats an old branch; only a new git run (or a change) confirms links on it.
         const repeatsCachedScan =
           sameInstance &&

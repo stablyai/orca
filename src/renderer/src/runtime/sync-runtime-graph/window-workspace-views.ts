@@ -1,4 +1,4 @@
-// Layout-owner builds: main writes the session.tabs rows of the workspaces it owns, and this window
+// Main writes the session.tabs rows of the workspaces it owns, and this window
 // reports only what it shows of each (selection, focus, unsaved files) plus facts main lacks today.
 
 import type { AppState } from '@/store/types'
@@ -6,7 +6,7 @@ import { ACTIVE_OWNER_FIELDS, OWNER_FIELDS, sameCatalogOwnership } from './catal
 import type {
   ReportedWorkspaceView,
   WindowWorkspaceView
-} from '../../../../shared/workspace-layout/workspace-layout-reported-view'
+} from '#shared/workspace-layout/workspace-layout-reported-view'
 import { buildBrowserPageInventory } from './browser-page-inventory'
 import { buildMobileSessionWorktreeInputs } from './mobile-session-inputs'
 import { isMobilePublishableBrowserWorkspace } from './mobile-session-surfaces'
@@ -22,8 +22,6 @@ import {
   type ViewMemo,
   type WindowViewReport
 } from './window-workspace-view-delta'
-
-export type { WindowViewReport } from './window-workspace-view-delta'
 
 /** The store fields a selection view reads. */
 export type SelectionState = {
@@ -79,7 +77,7 @@ export function workspaceSelectionView(
 }
 
 /** The window's view of one main-owned workspace. */
-export function windowWorkspaceView(
+function windowWorkspaceView(
   state: AppState,
   worktreeId: string,
   publication: MobileSessionPublicationInputs,

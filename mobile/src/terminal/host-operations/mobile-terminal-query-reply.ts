@@ -1,5 +1,5 @@
-import { isTerminalQueryReply } from '../../../../src/shared/terminal/protocol/queries/terminal-query-reply'
-import { PROGRAM_STATUS_OSC_PREFIX } from '../../../../src/shared/program-status/protocol'
+import { isTerminalQueryReply } from '#shared/terminal/protocol/queries/terminal-query-reply'
+import { PROGRAM_STATUS_OSC_PREFIX } from '#shared/program-status/protocol'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 import { terminalInputSend } from './mobile-terminal-operations'
 

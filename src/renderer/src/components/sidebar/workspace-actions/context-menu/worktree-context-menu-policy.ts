@@ -1,27 +1,21 @@
 import { createContext } from 'react'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   requestVirtualizedScrollAnchorRecord,
   supersedeVirtualizedScrollAnchorRestore
 } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import type { AppState } from '@/store/types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import { getNewWorkspaceDialogEligibleRepos } from '../../../../../../shared/new-workspace/new-workspace-dialog-repo'
-import type {
-  WorkspaceStatus,
-  WorkspaceStatusDefinition,
-  Worktree
-} from '../../../../../../shared/worktree/types'
-import { getProjectedWorktreeLineage } from '../../../../../../shared/worktree/lineage/workspace-lineage-graph'
-import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
+import type { Repo } from '#shared/repository/repo-types'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import { getNewWorkspaceDialogEligibleRepos } from '#shared/new-workspace/new-workspace-dialog-repo'
+import type { WorkspaceStatus, WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
+import { getProjectedWorktreeLineage } from '#shared/worktree/lineage/workspace-lineage-graph'
+import { getWorkspaceStatus } from '#shared/workspace/status/workspace-statuses'
 import { translate } from '@/i18n/i18n'
-import {
-  workspaceKeyOfRow,
-  worktreeWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
+import { workspaceKeyOfRow, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { Translate } from '@/i18n/use-translate'
-import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
-import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/bot-homes'
+import { lineageStoreKeyOfRow } from '#shared/worktree/lineage/cross-store-lineage-resolution'
+import { isTopLevelBotWorkspace } from '#shared/bots/workspaces/bot-homes'
 
 export const WORKTREE_CONTEXT_MENU_SCOPE_ATTR = 'data-worktree-context-menu-scope'
 export const WORKTREE_NATIVE_CONTEXT_MENU_ATTR = 'data-worktree-native-context-menu'
@@ -90,7 +84,7 @@ export function isOwnedWorktreeContextMenuPortal(
   if (scope?.getAttribute(WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR) !== scopeId) {
     return false
   }
-  const row = closestContextMenuElement(target, '.agent-disclosure-row')
+  const row = closestContextMenuElement(target, '[data-workspace-agent-row]')
   return row !== null && scope.contains(row)
 }
 
@@ -178,7 +172,7 @@ function findSidebarVirtualRowByKey(sidebar: Element, rowKey: string): HTMLEleme
   )
 }
 
-export function shouldContinueDeleteSiblingPositionRestore(args: {
+function shouldContinueDeleteSiblingPositionRestore(args: {
   attempts: number
   stableFrames: number
 }): boolean {
@@ -271,8 +265,8 @@ export function getSharedWorkspaceStatus(
   return rest.every((item) => getWorkspaceStatus(item, statusesFor(item)) === status) ? status : ''
 }
 
-export type WorkspaceStatusAssignmentPlan =
-  | { readonly kind: 'board-sync'; readonly worktreeIds: readonly string[] }
+type WorkspaceStatusAssignmentPlan =
+  | { readonly kind: 'board-sync'; readonly worktreeKeys: readonly string[] }
   | { readonly kind: 'local-only'; readonly localWriteIds: readonly string[] }
 
 // Board callbacks own local-first/provider sync; otherwise write only changed statuses locally.
@@ -283,7 +277,8 @@ export function planWorkspaceStatusAssignment(
   boardSyncEnabled: boolean
 ): WorkspaceStatusAssignmentPlan {
   if (boardSyncEnabled) {
-    return { kind: 'board-sync', worktreeIds: worktrees.map((item) => item.id) }
+    // Why host identities: two hosts can list one worktree id, and a bare id names neither.
+    return { kind: 'board-sync', worktreeKeys: worktrees.map(getWorktreeHostIdentity) }
   }
   const localWriteIds = worktrees
     .filter((item) => getWorkspaceStatus(item, statusesFor(item)) !== status)

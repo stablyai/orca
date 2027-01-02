@@ -1,10 +1,14 @@
-import type { AutomationUsageClient } from '../../../shared/backend/backend-service-contract'
-import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
-  AutomationRun,
-  AutomationRunUsage
-} from '../../../shared/automations/history/automation-run'
-import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+  AutomationUsageClient,
+  AutomationUsageInput
+} from '#shared/backend/backend-service-contract'
+import type { Automation } from '#shared/automations/automation-definition'
+import {
+  automationRunTurnEnded,
+  type AutomationRun,
+  type AutomationRunUsage
+} from '#shared/automations/history/automation-run'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { Store } from '../../persistence/loading-store/store'
 import { AutomationRunNotFoundError } from '../../persistence/scheduling-automations/automation-run-update-guard'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -65,11 +69,13 @@ function getAutomationUsageProvider(agent: string | undefined): AutomationRunUsa
 export async function collectAutomationRunUsage({
   automation,
   run,
+  claudeChatTurn,
   claudeUsage,
   codexUsage
 }: {
   automation: Automation | undefined
   run: AutomationRun
+  claudeChatTurn?: AutomationUsageInput['claudeChatTurn']
   claudeUsage: AutomationUsageClient | null
   codexUsage: AutomationUsageClient | null
 }): Promise<AutomationRunUsage> {
@@ -81,7 +87,7 @@ export async function collectAutomationRunUsage({
   ): AutomationRunUsage =>
     createUnavailableAutomationUsage(collectedAt, provider, unavailableReason, unavailableMessage)
 
-  if (!automation || run.status !== 'completed') {
+  if (!automation || !automationRunTurnEnded(run)) {
     return unavailable(
       getAutomationUsageProvider(automation?.agentId),
       'run_not_finished',
@@ -101,13 +107,16 @@ export async function collectAutomationRunUsage({
     if (!claudeUsage) {
       return unavailable('claude', 'scan_failed', 'Claude usage store is unavailable.')
     }
+    const requireChatTurn =
+      run.sessionKind === 'chat' && (automation.reuseSession || automation.bot?.runsIn === 'chat')
     return claudeUsage
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
         providerSessionId,
         startedAt: run.startedAt,
-        completedAt: collectedAt
+        completedAt: collectedAt,
+        ...(requireChatTurn ? { claudeChatTurn: claudeChatTurn ?? null } : {})
       })
       .catch(() =>
         unavailable('claude', 'scan_failed', 'Claude usage was unavailable when this run finished.')
@@ -136,6 +145,7 @@ export async function writeAutomationRunUsage(input: {
   store: Store
   runs: AutomationRunWriter
   run: AutomationRun
+  claudeChatTurn?: AutomationUsageInput['claudeChatTurn']
   claudeUsage: AutomationUsageClient | null
   codexUsage: AutomationUsageClient | null
 }): Promise<AutomationRun> {
@@ -143,6 +153,7 @@ export async function writeAutomationRunUsage(input: {
   const usage = await collectAutomationRunUsage({
     automation: store.listAutomations().find((entry) => entry.id === run.automationId),
     run,
+    claudeChatTurn: input.claudeChatTurn,
     claudeUsage: input.claudeUsage,
     codexUsage: input.codexUsage
   })

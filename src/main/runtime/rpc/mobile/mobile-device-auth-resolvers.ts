@@ -13,6 +13,10 @@ export function createMobileDeviceAuthResolvers(
 } {
   return {
     resolveAuthenticatedDevice: (token) => {
+      // A lane signs in by a share's device key alone.
+      if (metadata.transport === 'relay' && metadata.carrier) {
+        return null
+      }
       const device = stores.registry.validateToken(token)
       if (!device) {
         return null

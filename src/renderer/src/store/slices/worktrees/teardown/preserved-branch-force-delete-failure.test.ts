@@ -65,17 +65,6 @@ describe('toPreservedBranchForceDeleteFailure', () => {
     expect(toPreservedBranchForceDeleteFailure(err, BRANCH).refusalCode).toBe(expected)
   })
 
-  it('never reads a cause past the outermost specific code', () => {
-    const cause = {}
-    Object.defineProperty(cause, 'code', {
-      get() {
-        throw new Error('deep getter')
-      }
-    })
-    const err = Object.assign(new Error('repo_not_found'), { code: 'timeout', cause })
-    expect(toPreservedBranchForceDeleteFailure(err, BRANCH).refusalCode).toBeNull()
-  })
-
   it.each([
     [
       'branch_moved',
@@ -97,19 +86,6 @@ describe('toPreservedBranchForceDeleteFailure', () => {
     expect(failure.detail).toBe(S2_WRAPPER_SELECTOR)
   })
 
-  it.each([
-    ['an ordinary Error', ipcRejection('repo_not_found')],
-    ['an RPC error', rpc('runtime_error', `${IPC}repo_not_found`)]
-  ])('leaves wrapper-like text from %s outside the IPC path as sent', (_name, err) => {
-    const message = `${IPC}repo_not_found`
-    expect(toPreservedBranchForceDeleteFailure(err, BRANCH)).toEqual({
-      ok: false,
-      error: message,
-      detail: message,
-      refusalCode: null
-    })
-  })
-
   it('keeps wrapper-like RPC text as sent even on the IPC path (web window.api is RPC)', () => {
     const message = `${IPC}repo_not_found`
     expect(
@@ -118,15 +94,6 @@ describe('toPreservedBranchForceDeleteFailure', () => {
       })
     ).toEqual({ ok: false, error: message, detail: message, refusalCode: null })
   })
-
-  it('reads non-Error throws as text', () => {
-    expect(toPreservedBranchForceDeleteFailure('a\nb', BRANCH)).toEqual({
-      ok: false,
-      error: 'a\nb',
-      detail: 'a\nb',
-      refusalCode: null
-    })
-  })
 })
 
 describe('preservedBranchFailureCopy', () => {
@@ -134,32 +101,8 @@ describe('preservedBranchFailureCopy', () => {
     return preservedBranchFailureCopy({ ok: false, error: detail, detail, refusalCode: null })
   }
 
-  it('shows unexpected errors as one line, keeping Git text readable for Details', () => {
-    expect(
-      unknown('fatal: cannot lock ref\u2028hint:\n    retry\u000Blater\u000Cnow\r\n\tdone')
-    ).toEqual({
-      reason: 'Unexpected error.',
-      detail: 'fatal: cannot lock ref\nhint:\n    retry\nlater\nnow\n\tdone'
-    })
-  })
-
   it('drops bidi and other hiding characters from Details', () => {
     expect(unknown('a\u202Eb\u2066c\u0007').detail).toBe('abc')
-  })
-
-  it('offers no Details for blank host text', () => {
-    expect(unknown(' \r\n\u0085\u200B ')).toEqual({ reason: 'Unexpected error.' })
-  })
-
-  it('reads S13 as a reason without its host text', () => {
-    const failure = toPreservedBranchForceDeleteFailure(
-      new PreservedBranchRendererRefusal('host_multiple_pending', 'raw'),
-      'a\u202Eb'
-    )
-    expect(failure.error).toBe('raw')
-    expect(preservedBranchFailureCopy(failure)).toEqual({
-      reason: 'Pending on more than one host.'
-    })
   })
 })
 

@@ -1,5 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage'
-import { WORKSPACE_ROW_FILTER_KEYS } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import { WORKSPACE_ROW_FILTER_KEYS } from '#shared/workspace-view/workspace-row-filters'
+import { createStoredSetting } from '../../storage/create-stored-setting'
 import {
   applyDesktopViewSettings,
   buildWorkspaceViewSettingsUpdate,
@@ -9,6 +9,7 @@ import {
   type MobileViewState,
   type WorkspaceViewSettings
 } from '../../worktree/workspace-list/workspace-view-settings'
+import { isStringArray } from '#shared/validation/string-array'
 
 /** Home's workspace view: the desktop list's options, kept on this phone and never sent to a desktop. */
 export type HomeWorkspaceView = Readonly<{
@@ -25,8 +26,6 @@ export const DEFAULT_HOME_WORKSPACE_VIEW: HomeWorkspaceView = {
   groupByComputer: false,
   visibleComputerIds: null
 }
-
-const HOME_WORKSPACE_VIEW_KEY = 'orca:homeWorkspaceView'
 
 // Every field, so the stored copy is the whole view in the desktop's own shape.
 const WHOLE_VIEW: MobileViewPatch = {
@@ -47,46 +46,42 @@ type StoredHomeWorkspaceView = {
   visibleComputerIds?: unknown
 }
 
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string')
-}
-
-export async function loadHomeWorkspaceView(): Promise<HomeWorkspaceView> {
-  try {
-    const raw = await AsyncStorage.getItem(HOME_WORKSPACE_VIEW_KEY)
-    const parsed: unknown = raw ? JSON.parse(raw) : null
-    if (!parsed || typeof parsed !== 'object') {
-      return DEFAULT_HOME_WORKSPACE_VIEW
-    }
-    const stored: StoredHomeWorkspaceView = parsed
-    const base = DEFAULT_HOME_WORKSPACE_VIEW.view
-    const view = withSupportedGroupBy(
-      stored.settings && typeof stored.settings === 'object'
-        ? applyDesktopViewSettings(base, stored.settings)
-        : base
-    )
-    return {
-      view: {
-        ...view,
-        sharesOtherClientFilter: true,
-        compactWorktreeCards: stored.compactWorktreeCards === true
-      },
-      groupByComputer: stored.groupByComputer === true,
-      visibleComputerIds: isStringArray(stored.visibleComputerIds)
-        ? stored.visibleComputerIds
-        : null
-    }
-  } catch {
+function decodeHomeWorkspaceView(raw: string | null): HomeWorkspaceView {
+  const parsed: unknown = raw ? JSON.parse(raw) : null
+  if (!parsed || typeof parsed !== 'object') {
     return DEFAULT_HOME_WORKSPACE_VIEW
+  }
+  const stored: StoredHomeWorkspaceView = parsed
+  const base = DEFAULT_HOME_WORKSPACE_VIEW.view
+  const view = withSupportedGroupBy(
+    stored.settings && typeof stored.settings === 'object'
+      ? applyDesktopViewSettings(base, stored.settings)
+      : base
+  )
+  return {
+    view: {
+      ...view,
+      sharesOtherClientFilter: true,
+      compactWorktreeCards: stored.compactWorktreeCards === true
+    },
+    groupByComputer: stored.groupByComputer === true,
+    visibleComputerIds: isStringArray(stored.visibleComputerIds) ? stored.visibleComputerIds : null
   }
 }
 
-export async function saveHomeWorkspaceView(value: HomeWorkspaceView): Promise<void> {
+function encodeHomeWorkspaceView(value: HomeWorkspaceView): string {
   const stored: StoredHomeWorkspaceView = {
     settings: buildWorkspaceViewSettingsUpdate(WHOLE_VIEW, value.view),
     compactWorktreeCards: value.view.compactWorktreeCards,
     groupByComputer: value.groupByComputer,
     visibleComputerIds: value.visibleComputerIds
   }
-  await AsyncStorage.setItem(HOME_WORKSPACE_VIEW_KEY, JSON.stringify(stored))
+  return JSON.stringify(stored)
 }
+
+export const { load: loadHomeWorkspaceView, save: saveHomeWorkspaceView } =
+  createStoredSetting<HomeWorkspaceView>({
+    key: 'orca:homeWorkspaceView',
+    decode: decodeHomeWorkspaceView,
+    encode: encodeHomeWorkspaceView
+  })

@@ -20,6 +20,14 @@ export class CodexSubagentPollScheduler<T> {
     this.arm()
   }
 
+  move(from: string, to: string): void {
+    const deadline = this.entries.get(from)
+    if (deadline && from !== to) {
+      this.entries.delete(from)
+      this.entries.set(to, deadline)
+    }
+  }
+
   clear(key: string): void {
     if (!this.entries.delete(key)) {
       return

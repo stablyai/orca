@@ -9,13 +9,13 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import {
   hostGrantedEditorFields,
   resolveHostWorkspaceFile
-} from '@/components/terminal-pane/host-files/terminal-host-workspace-file'
+} from '@/lib/files/open/terminal-host-workspace-file'
 import { downloadAndOpenRemoteTerminalFile } from '@/components/terminal-pane/links/files/terminal-remote-file-download-open'
 import {
   resolveServedSshRuntimeChannel,
   sshFileChannelUnavailableMessage,
   type ServedSshRuntimeChannelState
-} from './markdown-ssh-served-channel'
+} from '@/lib/editor/markdown/link-routing/markdown-ssh-served-channel'
 
 function missingFileMessage(displayPath: string): string {
   return translate(

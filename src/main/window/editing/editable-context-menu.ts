@@ -3,8 +3,8 @@ import {
   type RichMarkdownContextMenuCommand,
   type RichMarkdownContextMenuCommandPayload,
   type RichMarkdownContextMenuTableTarget
-} from '../../../shared/editor/markdown/rich-markdown-context-menu'
-import type { ContextMenuSpelling } from '../../../shared/browser/guest-lifecycle/browser-guest-events'
+} from '#shared/editor/markdown/rich-markdown-context-menu'
+import type { ContextMenuSpelling } from '#shared/browser/guest-lifecycle/browser-guest-events'
 import { translateMain } from '../../i18n/main-i18n'
 import { editableContextMenuLabels } from './editable-context-menu-labels'
 
@@ -55,6 +55,11 @@ function buildMarkdownMenuTemplate(
   tableTarget: RichMarkdownContextMenuTableTarget | null
 ): Electron.MenuItemConstructorOptions[] {
   const labels = editableContextMenuLabels()
+  // Markdown table cells cannot hold these blocks.
+  const blockItem = (label: string, command: RichMarkdownContextMenuCommand) => ({
+    ...markdownCommandItem(label, command, webContents, point),
+    enabled: !tableTarget
+  })
   return [
     markdownCommandItem(labels.addLink, 'add-link', webContents, point),
     { type: 'separator' },
@@ -65,7 +70,7 @@ function buildMarkdownMenuTemplate(
         markdownCommandItem(labels.italic, 'italic', webContents, point),
         markdownCommandItem(labels.strike, 'strike', webContents, point),
         markdownCommandItem(labels.inlineCode, 'inline-code', webContents, point),
-        markdownCommandItem(labels.codeBlock, 'code-block', webContents, point),
+        blockItem(labels.codeBlock, 'code-block'),
         markdownCommandItem(labels.quote, 'blockquote', webContents, point)
       ]
     },
@@ -73,11 +78,11 @@ function buildMarkdownMenuTemplate(
       label: labels.paragraph,
       submenu: [
         markdownCommandItem(labels.bodyText, 'paragraph', webContents, point),
-        markdownCommandItem(labels.heading1, 'heading-1', webContents, point),
-        markdownCommandItem(labels.heading2, 'heading-2', webContents, point),
-        markdownCommandItem(labels.heading3, 'heading-3', webContents, point),
-        markdownCommandItem(labels.heading4, 'heading-4', webContents, point),
-        markdownCommandItem(labels.heading5, 'heading-5', webContents, point),
+        blockItem(labels.heading1, 'heading-1'),
+        blockItem(labels.heading2, 'heading-2'),
+        blockItem(labels.heading3, 'heading-3'),
+        blockItem(labels.heading4, 'heading-4'),
+        blockItem(labels.heading5, 'heading-5'),
         { type: 'separator' },
         markdownCommandItem(labels.bulletList, 'bullet-list', webContents, point),
         markdownCommandItem(labels.numberedList, 'ordered-list', webContents, point),
@@ -89,8 +94,8 @@ function buildMarkdownMenuTemplate(
       submenu: [
         markdownCommandItem(labels.link, 'add-link', webContents, point),
         markdownCommandItem(labels.image, 'image', webContents, point),
-        markdownCommandItem(labels.divider, 'divider', webContents, point),
-        markdownCommandItem(labels.codeBlock, 'code-block', webContents, point)
+        blockItem(labels.divider, 'divider'),
+        blockItem(labels.codeBlock, 'code-block')
       ]
     },
     ...(tableTarget

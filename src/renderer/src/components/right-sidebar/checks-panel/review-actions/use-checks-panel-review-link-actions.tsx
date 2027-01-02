@@ -1,11 +1,13 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
+import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
 
-import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { HostedReviewLinkKey } from '../../../../../../shared/worktree/hosted-review/hosted-review-links'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewLinkKey } from '#shared/worktree/hosted-review/hosted-review-links'
 import { openGitHubPRLinkModal } from '../../hosted-review/provider-actions/github-pr-link-modal'
-import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
 import { useUnlinkGitHubPullRequest } from './use-unlink-github-pull-request'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 type RefreshLinkedGitHubPullRequest = (linkedPRNumber: number) => Promise<void>
 
@@ -20,24 +22,20 @@ const NON_GITHUB_REVIEW_LINK_KEY: Record<HostedReviewProvider, HostedReviewLinkK
 }
 
 export function useChecksPanelReviewLinkActions(
-  model: ChecksPanelCheckAndReviewActionsInput,
+  { workspace, review }: Pick<ChecksPanelGroups, 'workspace' | 'review'>,
   refreshLinkedGitHubPullRequest: RefreshLinkedGitHubPullRequest
 ) {
   const {
-    activeReview,
     activeWorktree,
     activeWorktreeId,
     branch,
-    fetchHostedReviewForBranch,
-    linkedPR,
     localExecutionScope,
-    openModal,
     repo,
     repoConnectionId,
-    runtimeEnvironmentId,
-    suppressedGitHubPR,
-    updateWorktreeMeta
-  } = model
+    runtimeEnvironmentId
+  } = workspace
+  const { fetchHostedReviewForBranch, openModal, updateWorktreeMeta } = appStoreActions
+  const { activeReview, linkedPR, suppressedGitHubPR } = review
   const reviewLinkScopeKey = JSON.stringify([
     repo?.id ?? null,
     repo?.path ?? null,
@@ -52,9 +50,12 @@ export function useChecksPanelReviewLinkActions(
   ])
   const reviewLinkScopeKeyRef = useRef(reviewLinkScopeKey)
   const reviewLinkActionGenerationRef = useRef(0)
+  // Saving a link re-renders the panel, and the refresh from an older render drops its results.
+  const refreshLinkedGitHubPullRequestRef = useRef(refreshLinkedGitHubPullRequest)
   useLayoutEffect(() => {
     reviewLinkScopeKeyRef.current = reviewLinkScopeKey
-  }, [reviewLinkScopeKey])
+    refreshLinkedGitHubPullRequestRef.current = refreshLinkedGitHubPullRequest
+  }, [refreshLinkedGitHubPullRequest, reviewLinkScopeKey])
 
   const unlinkGitHubPullRequest = useUnlinkGitHubPullRequest({
     activeReview,
@@ -119,17 +120,11 @@ export function useChecksPanelReviewLinkActions(
           ) {
             return
           }
-          await refreshLinkedGitHubPullRequest(linkedPRNumber)
+          await refreshLinkedGitHubPullRequestRef.current(linkedPRNumber)
         }
       })
     },
-    [
-      activeWorktree,
-      activeWorktreeId,
-      openModal,
-      refreshLinkedGitHubPullRequest,
-      reviewLinkScopeKey
-    ]
+    [activeWorktree, activeWorktreeId, openModal, reviewLinkScopeKey]
   )
 
   const handleLinkAnotherReview = useCallback(() => {
@@ -153,11 +148,7 @@ export function useChecksPanelReviewLinkActions(
       currentComment: activeWorktree.comment,
       focus: 'pr',
       suppressHostedReviewRefresh: true,
-      afterSave: async ({
-        updates
-      }: {
-        updates?: { linkedPR?: unknown; linkedGitLabMR?: unknown }
-      }) => {
+      afterSave: async () => {
         const actionGeneration = reviewLinkActionGenerationRef.current + 1
         reviewLinkActionGenerationRef.current = actionGeneration
         const isActionCurrent = (): boolean =>
@@ -166,18 +157,23 @@ export function useChecksPanelReviewLinkActions(
         if (!isActionCurrent()) {
           return
         }
-        const nextMR = updates?.linkedGitLabMR
-        if (typeof nextMR !== 'number') {
+        const repoOwnerExecutionHostId = getRepoExecutionHostId(repo)
+        const saved = appStoreActions.getKnownWorktreeById(
+          activeWorktreeId,
+          repoOwnerExecutionHostId
+        )
+        if (!saved || (saved.linkedGitLabMR ?? null) === (activeWorktree.linkedGitLabMR ?? null)) {
           return
         }
         await fetchHostedReviewForBranch(repo.path, branch, {
           repoId: repo.id,
-          repoOwnerExecutionHostId: activeWorktree.hostId,
-          linkedGitHubPR: null,
-          linkedGitLabMR: nextMR,
-          linkedBitbucketPR: null,
-          linkedAzureDevOpsPR: null,
-          linkedGiteaPR: null
+          repoOwnerExecutionHostId,
+          linkedGitHubPR: saved.linkedPR ?? null,
+          linkedGitLabMR: saved.linkedGitLabMR ?? null,
+          linkedBitbucketPR: saved.linkedBitbucketPR ?? null,
+          linkedAzureDevOpsPR: saved.linkedAzureDevOpsPR ?? null,
+          linkedGiteaPR: saved.linkedGiteaPR ?? null,
+          force: true
         })
       }
     })

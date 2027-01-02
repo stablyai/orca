@@ -31,10 +31,10 @@ function createPiStubBin() {
   if (!isWin) {
     fs.chmodSync(wrapperPath, 0o755)
   }
-  return { dir, logFile, binDir, wrapperPath }
+  return { dir, logFile, binDir, wrapperPath, sessions }
 }
 
-type StubEvent = { pid: number; event: string; confirmed?: boolean }
+type StubEvent = { pid: number; event: string; confirmed?: boolean; message?: string }
 
 function readStubEvents(logFile: string): StubEvent[] {
   const raw = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim() : ''
@@ -43,11 +43,17 @@ function readStubEvents(logFile: string): StubEvent[] {
     .filter(Boolean)
     .flatMap((line) => {
       const r: unknown = JSON.parse(line)
-      if (typeof r === 'object' && r !== null && 'pid' in r && 'event' in r) {
-        if (typeof r.pid === 'number' && typeof r.event === 'string') {
-          const ok = 'confirmed' in r && typeof r.confirmed === 'boolean' ? r.confirmed : undefined
-          return [{ pid: r.pid, event: r.event, confirmed: ok }]
-        }
+      if (
+        typeof r === 'object' &&
+        r !== null &&
+        'pid' in r &&
+        'event' in r &&
+        typeof r.pid === 'number' &&
+        typeof r.event === 'string'
+      ) {
+        const ok = 'confirmed' in r && typeof r.confirmed === 'boolean' ? r.confirmed : undefined
+        const message = 'message' in r && typeof r.message === 'string' ? r.message : undefined
+        return [{ pid: r.pid, event: r.event, confirmed: ok, message }]
       }
       return []
     })
@@ -118,6 +124,10 @@ test('Pi chat keeps running mid-text, mid-tool, and in a dialog across Orca rest
       return ev
     }
     assertSingleRun()
+    await second.page.evaluate(
+      // ast-grep-ignore: test-no-real-time-wait -- A press counts once the card has been drawn for half a second.
+      () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 600)))
+    )
     await yesButton.click(F)
     await expect(restored).toContainText('Before restart text. After restart text.', T)
     await expect(yesButton).toBeHidden(T)
@@ -125,6 +135,40 @@ test('Pi chat keeps running mid-text, mid-tool, and in a dialog across Orca rest
       (e) => e.event === 'dialog_response' && e.pid === piPid && e.confirmed
     )
     expect(ok).toHaveLength(1)
+
+    const send = async (text: string) => {
+      await restored.getByRole('textbox').click()
+      await second.page.keyboard.insertText(text)
+      await second.page.keyboard.press('Enter')
+    }
+    const prompts = () =>
+      readStubEvents(stub.logFile)
+        .filter((event) => event.event === 'prompt')
+        .map((event) => event.message)
+    await expect(restored.locator('[data-native-chat-critical-action="stop"]')).toBeHidden()
+    await send('Start the queue check')
+    await expect(restored).toContainText('Ready for follow-ups')
+    const cards = restored.locator('[data-queued-message-id]')
+    await send('Check the first draft')
+    await expect(cards).toHaveCount(1)
+    await send('Check the second draft')
+    await expect(cards).toHaveCount(2)
+    fs.writeFileSync(path.join(stub.sessions, 'release-limit'), 'ready')
+    const limit = restored.locator('[data-native-chat-usage-card]')
+    await expect(limit).toContainText('Account limit hit')
+    const queuedSend = cards
+      .filter({ hasText: 'Check the second draft' })
+      .getByRole('button', { name: 'Send', exact: true })
+    await expect(queuedSend).toBeDisabled()
+
+    await send('Leave this unanswered')
+    await expect.poll(prompts).toContain('Leave this unanswered')
+    await expect(queuedSend).toBeEnabled()
+    await expect(limit).toBeVisible()
+    await expect(cards).toHaveCount(2)
+    expect(prompts()).not.toContain('Check the second draft')
+    await queuedSend.click()
+    await expect.poll(prompts).toContain('Check the second draft')
   } finally {
     await session.dispose(currentApp)
     cleanupTestRepository(repoPath)

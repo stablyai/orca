@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { decodeShellOutputTail, decodeWindowsShellOutput } from './windows-shell-output-decoding'
+import { decodeWindowsShellOutput } from './windows-shell-output-decoding'
 
 vi.mock('./windows-native-registry', () => ({
   loadWindowsNativeRegistry: () => ({
@@ -34,20 +34,16 @@ it.each([
   expect(decodeWindowsShellOutput(bytes)).toBe(expected)
 })
 
-it('looks for OEM lines only in the last 64 KiB of long output', () => {
+it('decodes trailing OEM bytes that cannot begin a valid UTF-8 sequence', () => {
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-  const earlyOemLine = Buffer.from(gbkCmdMessage)
-  const filler = Buffer.from(`${'x'.repeat(1023)}\n`.repeat(64))
-  const bytes = Buffer.concat([earlyOemLine, filler, Buffer.from(gbkCmdMessage)])
-
-  expect(decodeWindowsShellOutput(bytes)).toBe(
-    `${earlyOemLine.toString('utf8')}${filler.toString('utf8')}'x' 中文\r\n`
-  )
-})
-
-it('drops the rest of a UTF-8 character a tail cut split so the line stays UTF-8', () => {
-  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-  const bytes = Buffer.from('中文 ok', 'utf8').subarray(1)
-
-  expect(decodeShellOutputTail(bytes, true)).toBe('文 ok')
+  const samples: readonly [readonly number[], string][] = [
+    [[0xf7, 0xaa], 'ok 鳘'],
+    [[0xe0, 0x81], 'ok 鄟'],
+    [[0xed, 0xa1], 'ok 怼'],
+    [[0xf0, 0x81], 'ok 饋'],
+    [[0xf4, 0x91], 'ok 魬']
+  ]
+  for (const [tail, expected] of samples) {
+    expect(decodeWindowsShellOutput(Buffer.from([...Buffer.from('ok '), ...tail]))).toBe(expected)
+  }
 })

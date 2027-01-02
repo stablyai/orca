@@ -67,6 +67,8 @@ const RUN_CHILD_DELETES: readonly ChildDeleteSpec[] = [
   byDispatch('worker_presence'),
   byDispatch('message_dispatch_provenance'),
   byMessage('message_dispatch_provenance'),
+  byDispatch('redirected_mail_takes'),
+  byMessage('redirected_mail_takes'),
   byMessage('structured_mail_sends'),
   byLegacyPrincipal('legacy_operation_receipts'),
   byLegacyPrincipal('legacy_mail_receipts'),

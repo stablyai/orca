@@ -2,10 +2,10 @@ import {
   resolveAgentStatusBinding,
   type AgentStatusRuntimeEnrichment,
   type ObservedAgentStatusPaneIdentity
-} from '../../../ipc/agent-hooks/agent-status-ipc-boundary'
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
-import type { AgentStatusClearIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+} from '../../../agent-hooks/observations/agent-status-ipc-boundary'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
+import type { AgentStatusClearIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TerminalLaunchesPart } from '../launch/terminal-launches-part'
 import {
   activeResumableConnectionId,
   canCoalesceStatus,
@@ -15,8 +15,9 @@ import {
   type PendingPaneEvent
 } from './agent-status-startup-buffer'
 
-type ObservedStatusRuntime = AgentStatusRuntimeEnrichment &
-  Partial<Pick<OrcaRuntimeService, 'clearSavedTerminalLaunchOnAgentHook'>>
+type ObservedStatusRuntime = AgentStatusRuntimeEnrichment & {
+  parts: { launches: Pick<TerminalLaunchesPart, 'clearSavedTerminalLaunchOnAgentHook'> }
+}
 
 type StartupStatusHookSource = {
   subscribeEnrichedStatus: (
@@ -163,7 +164,7 @@ export class AgentStatusObservedPaneIdentityCapture {
     }
     for (const [paneKey, buffer] of this.pendingByPane) {
       if (buffer.evictedLaunchClearEvent) {
-        runtime.clearSavedTerminalLaunchOnAgentHook?.(buffer.evictedLaunchClearEvent)
+        runtime.parts.launches.clearSavedTerminalLaunchOnAgentHook(buffer.evictedLaunchClearEvent)
       }
       for (const durable of buffer.evictedDurableEvents) {
         replay(durable)
@@ -198,7 +199,7 @@ export function recordObservedAgentStatusPaneIdentity(
   event: EnrichedAgentHookEventPayload,
   runtime: ObservedStatusRuntime | undefined
 ): void {
-  runtime?.clearSavedTerminalLaunchOnAgentHook?.(event)
+  runtime?.parts.launches.clearSavedTerminalLaunchOnAgentHook(event)
   const binding = resolveAgentStatusBinding(event.paneKey, runtime)
   identities.record(
     event.paneKey,

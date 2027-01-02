@@ -1,22 +1,22 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useFieldError } from '@/components/ui/field-error'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
-import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
+import { Popover, PopoverClose, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
 import { ChevronDown, Check, X, LoaderCircle } from 'lucide-react'
 import { TaskPageLinearIssueAttributes } from './IssueAttributes'
 export function TaskPageLinearIssueDialog({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'taskPage' | 'linearTeams' | 'newLinearIssue' | 'linearIssueActions'>
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { submitShortcutLabel } = groups.taskPage
+  const { availableTeams } = groups.linearTeams
   const {
-    submitShortcutLabel,
-    availableTeams,
     newLinearIssueOpen,
     setNewLinearIssueOpen,
     newLinearIssueTitle,
@@ -26,10 +26,9 @@ export function TaskPageLinearIssueDialog({
     newLinearIssueTeamId,
     setNewLinearIssueTeamId,
     newLinearIssueSubmitting,
-    newLinearIssueTargetTeam,
-    newLinearIssueTeamMismatch,
-    handleCreateNewLinearIssue
-  } = model
+    newLinearIssueTargetTeam
+  } = groups.newLinearIssue
+  const { newLinearIssueTeamMismatch, handleCreateNewLinearIssue } = groups.linearIssueActions
   const team = useFieldError(
     newLinearIssueTeamMismatch &&
       t(
@@ -48,6 +47,7 @@ export function TaskPageLinearIssueDialog({
     >
       <DialogContent
         showCloseButton={false}
+        scrollable
         className="sm:max-w-2xl bg-background border-border shadow-2xl p-0 overflow-hidden flex flex-col gap-0 rounded-xl"
         onKeyDown={(event) => {
           if (isScreenSubmitShortcut(event)) {
@@ -56,7 +56,7 @@ export function TaskPageLinearIssueDialog({
           }
         }}
       >
-        <div className="flex items-center justify-between border-b border-border/60 px-5 py-3 bg-muted/10">
+        <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-5 py-3 bg-muted/10">
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
               {t('auto.components.TaskPage.c11105dac5', 'New Issue')}
@@ -83,7 +83,7 @@ export function TaskPageLinearIssueDialog({
                     {t('auto.components.TaskPage.4f3cb99f41', 'Switch Team')}
                   </div>
                   {availableTeams.map((team) => (
-                    <button
+                    <PopoverClose
                       key={team.id}
                       type="button"
                       onClick={() => setNewLinearIssueTeamId(team.id)}
@@ -93,7 +93,7 @@ export function TaskPageLinearIssueDialog({
                         {team.key} — {team.name}
                       </span>
                       {newLinearIssueTeamId === team.id && <Check className="size-3" />}
-                    </button>
+                    </PopoverClose>
                   ))}
                 </PopoverContent>
               </Popover>
@@ -117,7 +117,7 @@ export function TaskPageLinearIssueDialog({
           </button>
         </div>
 
-        <div className="flex flex-col px-6 py-4 gap-3">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-sleek px-6 py-4 gap-3">
           {team.hint}
           <ImeInput
             autoFocus
@@ -126,6 +126,8 @@ export function TaskPageLinearIssueDialog({
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                 e.preventDefault()
+                // The dialog submits on Ctrl/Cmd+Enter, which this Enter can be.
+                e.stopPropagation()
                 void handleCreateNewLinearIssue()
               }
             }}
@@ -140,13 +142,13 @@ export function TaskPageLinearIssueDialog({
             placeholder={t('auto.components.TaskPage.9bc8aea407', 'Add description...')}
             rows={5}
             disabled={newLinearIssueSubmitting}
-            className="w-full min-w-0 text-sm bg-transparent border-none outline-none focus:outline-none focus:ring-0 focus-visible:ring-0 p-0 placeholder:text-muted-foreground text-foreground resize-none max-h-60 overflow-y-auto scrollbar-sleek py-1"
+            className="shrink-0 w-full min-w-0 text-sm bg-transparent border-none outline-none focus:outline-none focus:ring-0 focus-visible:ring-0 p-0 placeholder:text-muted-foreground text-foreground resize-none max-h-60 overflow-y-auto scrollbar-sleek py-1"
           />
 
-          <TaskPageLinearIssueAttributes model={model} />
+          <TaskPageLinearIssueAttributes groups={groups} />
         </div>
 
-        <div className="flex items-center justify-between border-t border-border/60 px-6 py-4 bg-muted/5">
+        <div className="flex shrink-0 items-center justify-between border-t border-border/60 px-6 py-4 bg-muted/5">
           <span className="text-[10px] text-muted-foreground/60 font-medium">
             {t('auto.components.TaskPage.shortcutToSubmit', '{{shortcut}} to submit.', {
               shortcut: submitShortcutLabel

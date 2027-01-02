@@ -1,4 +1,4 @@
-import type { ActiveRightSidebarTab } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { ActiveRightSidebarTab } from '#shared/ui-chrome/ui-chrome-types'
 import type { ActivityBarItem } from './activity-bar-buttons'
 
 type ResolveRightSidebarEffectiveTabParams = {
@@ -6,7 +6,7 @@ type ResolveRightSidebarEffectiveTabParams = {
   visibleItems: readonly Pick<ActivityBarItem, 'id'>[]
   activeFolderWorkspaceKey: string | null
   rememberedFolderTab: ActiveRightSidebarTab | null | undefined
-  /** A bot's page opens on its first tab (Activity) until a tab is picked there. */
+  /** A bot's page or a group home opens on its first tab (Home) until a tab is picked there. */
   leadWithFirstTab?: boolean
 }
 
