@@ -114,8 +114,20 @@ export function envWithPathRelativeTo<T extends Record<string, string | undefine
   cwd: string,
   platform: NodeJS.Platform = process.platform
 ): T {
-  const pathKey = platform === 'win32' ? firstWindowsPathEnvKey(env) : 'PATH'
-  if (env[pathKey] === undefined) {
+  let pathKey: string | undefined = platform === 'win32' ? undefined : 'PATH'
+  if (platform === 'win32') {
+    // Windows children select the first sorted alias (`overlayEnvironmentVariables`).
+    for (const name of Object.keys(env)) {
+      if (
+        name.toLowerCase() === 'path' &&
+        env[name] !== undefined &&
+        (pathKey === undefined || name < pathKey)
+      ) {
+        pathKey = name
+      }
+    }
+  }
+  if (pathKey === undefined || env[pathKey] === undefined) {
     return env
   }
   const next = { ...env, [pathKey]: pathEnvRelativeTo(env[pathKey], cwd, platform) }

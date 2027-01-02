@@ -102,11 +102,11 @@ describe('envWithPathRelativeTo', () => {
     expect(lowercase).toEqual({ path: 'C:\\work\\bin;C:\\Win' })
 
     const duplicate = envWithPathRelativeTo(
-      { Path: '.\\bin', PATH: '.\\stale', OTHER: '1' },
+      { Path: '.\\stale', PATH: '.\\bin', OTHER: '1' },
       'C:\\work',
       'win32'
     )
-    expect(duplicate).toEqual({ Path: 'C:\\work\\bin', OTHER: '1' })
+    expect(duplicate).toEqual({ PATH: 'C:\\work\\bin', OTHER: '1' })
   })
 
   it('keeps POSIX lookup case-sensitive', () => {
