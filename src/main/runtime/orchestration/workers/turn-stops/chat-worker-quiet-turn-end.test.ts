@@ -466,7 +466,7 @@ it('reports a chat turn end with its whole last message after a reply, once per 
       at: worker.now()
     })
     // Let the journal read kicked off on turn.end finish before jumping the fake clock 2s.
-    await worker.host.reads.agentReadPage(SESSION, 1)
+    await worker.host.reads.lastAssistantMessage(SESSION)
     await worker.advance(2 * SECOND)
   }
 
@@ -586,7 +586,7 @@ it('sends the last message whole when a tool call and a background task follow i
       outcome: 'success',
       at: worker.now()
     })
-    await worker.host.reads.agentReadPage(SESSION, 1)
+    await worker.host.reads.lastAssistantMessage(SESSION)
     await worker.advance(2 * SECOND)
   }
   const capability = `dcap_${'k'.repeat(40)}`

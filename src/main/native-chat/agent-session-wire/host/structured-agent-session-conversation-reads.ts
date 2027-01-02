@@ -1,3 +1,4 @@
+import { latestStructuredAgentSessionAssistantMessage } from '#shared/agent-session/requests/structured-agent-session-latest-request'
 import type { StructuredAgentSessionIdleSweep } from '../termination/structured-agent-session-idle-sweep'
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
@@ -118,6 +119,13 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       (await journalOf(sessionId)).reads.namingPrompt(hostStartedAt),
     approvalPrompt: async (sessionId: string, itemId: string) =>
       (await journalOf(sessionId)).reads.item(itemId),
+    /** The whole message the status previews, read as its one row. */
+    lastAssistantMessage: async (sessionId: string): Promise<string | undefined> => {
+      const { reads } = await journalOf(sessionId)
+      const { lastAssistantItemId } = await reads.statusState()
+      const item = lastAssistantItemId ? await reads.item(lastAssistantItemId) : null
+      return item ? latestStructuredAgentSessionAssistantMessage([item]) : undefined
+    },
     automationRun: async (sessionId: string, messageId: string, inputIds: readonly string[]) =>
       (await journalOf(sessionId)).reads.automationRun(messageId, inputIds),
     /** Opened at rest; pending prompts wait only while the conversation can answer them. */

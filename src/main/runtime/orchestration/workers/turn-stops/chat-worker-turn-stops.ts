@@ -38,29 +38,14 @@ type ChatStop = {
   promptId?: string
 }
 
-// Tool calls and background-task rows can follow a worker's last words.
-const LAST_MESSAGE_READ_ENTRIES = 50
-
-/** A chat's whole last assistant message, unless the read fails or a newer message follows it. */
+/** A chat's whole last assistant message; undefined when it can't be read. */
 export async function readChatWorkerLastMessage(
   sessionId: string,
-  read?: WorkerTurnStopReportDeps['readChatLastMessage']
+  read: WorkerTurnStopReportDeps['readChatLastMessage'] = async (id) =>
+    getStructuredAgentSessionHost()?.reads.lastAssistantMessage(id)
 ): Promise<string | undefined> {
   try {
-    if (read) {
-      return (await read(sessionId))?.trim() || undefined
-    }
-    const page = await getStructuredAgentSessionHost()?.reads.agentReadPage(
-      sessionId,
-      LAST_MESSAGE_READ_ENTRIES
-    )
-    // Background tasks and subagents show as system rows; a shortened one stands for a message too large to read.
-    const last = page?.entries.findLast(
-      (entry) => entry.kind === 'message' && (entry.role !== 'system' || entry.shortened === true)
-    )
-    return last?.kind === 'message' && last.role === 'assistant'
-      ? last.text.trim() || undefined
-      : undefined
+    return (await read(sessionId))?.trim() || undefined
   } catch {
     return undefined
   }
