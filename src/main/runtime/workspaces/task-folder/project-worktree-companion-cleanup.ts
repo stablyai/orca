@@ -24,10 +24,10 @@ import { rethrowWslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts
 import { removeCompanionCheckout } from './companion-checkout-removal'
 import { companionMarkerInodeMatches } from './companion-marker-identity'
 import {
-  assertCompanionCheckoutsDeletable,
   assertCompanionMembersCleanForRemoval,
   assertCompanionSubmodulesSafe,
-  assertNoWorktreeInsideCompanion
+  assertNoWorktreeInsideCompanion,
+  ensureCompanionsDeletable
 } from './companion-removal-preflight'
 import { isTaskFolderMemberDeleted } from './deleted-task-folder-member'
 import { runTaskFolderGit } from './task-folder-git'
@@ -42,7 +42,7 @@ import {
   verifyGitMemberCheckoutDir
 } from './task-folder-symlink'
 
-export { assertCompanionCheckoutsDeletable, assertCompanionMembersCleanForRemoval }
+export { assertCompanionMembersCleanForRemoval, ensureCompanionsDeletable }
 
 type WorktreeMetaStore = {
   getWorktreeMeta?: (worktreeId: string) => WorktreeMeta | undefined
@@ -66,7 +66,7 @@ export async function assertStoredWorktreeCompanionsClean(
   force?: boolean,
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
   discardSubmoduleWork = false,
-  checkForcedChanges = false
+  options: { checkForcedChanges?: boolean; beforeArchive?: boolean } = {}
 ): Promise<void> {
   if (!store) {
     return
@@ -82,9 +82,11 @@ export async function assertStoredWorktreeCompanionsClean(
     anchorCheckoutPath,
     force,
     discardSubmoduleWork,
-    checkForcedChanges
+    checkForcedChanges: options.checkForcedChanges
   })
-  await assertCompanionCheckoutsDeletable(meta.taskFolderMembers, anchorCheckoutPath)
+  if (!options.beforeArchive) {
+    await ensureCompanionsDeletable(meta, anchorCheckoutPath)
+  }
 }
 
 export async function cleanupStoredWorktreeCompanions(

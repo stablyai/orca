@@ -6,10 +6,14 @@ import {
   CheckoutIdentityRefusal,
   SUBMODULE_REMOVAL_REFUSAL
 } from '#shared/worktree/removal/removal'
-import { assertCheckoutDeletable } from '../../../filesystem/undeletable-folder'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { ensureCheckoutDeletable } from '../../../filesystem/undeletable-folder'
 import { resolveGitDir } from '../../../git/source-control/resolve-git-dir'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
-import { isWorktreePathDescendant } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import {
+  areWorktreePathsEqual,
+  isWorktreePathDescendant
+} from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
 import {
@@ -115,23 +119,18 @@ export async function assertNoWorktreeInsideCompanion({
   }
 }
 
-function gitCompanions(
-  members: readonly TaskFolderMemberCheckout[],
-  anchorCheckoutPath: string
-): TaskFolderMemberCheckout[] {
-  const anchor = anchorCheckoutPath ? path.resolve(anchorCheckoutPath) : null
-  return members.filter(
-    (member) => member.kind === 'git' && path.resolve(member.checkoutPath) !== anchor
-  )
-}
-
 /** Call after the archive script, which may make protected folders deletable, and before terminals stop. */
-export async function assertCompanionCheckoutsDeletable(
-  members: readonly TaskFolderMemberCheckout[],
-  anchorCheckoutPath: string
+export async function ensureCompanionsDeletable(
+  meta: Pick<WorktreeMeta, 'taskFolderRoot' | 'taskFolderMembers'> | undefined,
+  anchorCheckoutPath = ''
 ): Promise<void> {
-  for (const member of gitCompanions(members, anchorCheckoutPath)) {
-    await assertCheckoutDeletable(member.checkoutPath)
+  if (!meta?.taskFolderRoot || !meta.taskFolderMembers) {
+    return
+  }
+  for (const { kind, checkoutPath } of meta.taskFolderMembers) {
+    if (kind === 'git' && !areWorktreePathsEqual(checkoutPath, anchorCheckoutPath)) {
+      await ensureCheckoutDeletable(checkoutPath)
+    }
   }
 }
 
@@ -148,9 +147,16 @@ export async function assertCompanionMembersCleanForRemoval(request: {
   const args = { ...request, force: request.force || request.checkForcedChanges }
   // Before callers stop terminals: an offline member can't be checked or removed, forced or not.
   assertTaskFolderMembersOnlineForRemoval(args.members)
+  const normalizedAnchor = args.anchorCheckoutPath ? path.resolve(args.anchorCheckoutPath) : null
   const dirtyMembers: string[] = []
   const unreadableMembers: string[] = []
-  for (const member of gitCompanions(args.members, args.anchorCheckoutPath)) {
+  for (const member of args.members) {
+    if (
+      member.kind !== 'git' ||
+      (normalizedAnchor !== null && path.resolve(member.checkoutPath) === normalizedAnchor)
+    ) {
+      continue
+    }
     try {
       await assertCompanionSubmodulesSafe(member, args)
     } catch (error) {

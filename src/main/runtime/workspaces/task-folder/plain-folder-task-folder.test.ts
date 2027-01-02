@@ -8,9 +8,9 @@ import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import type { Repo } from '#shared/repository/repo-types'
 import { removeCompanionCheckout } from './companion-checkout-removal'
 import {
-  assertCompanionCheckoutsDeletable,
   assertCompanionMembersCleanForRemoval,
-  cleanupCompanionMembersForWorktree
+  cleanupCompanionMembersForWorktree,
+  ensureCompanionsDeletable
 } from './project-worktree-companion-cleanup'
 import {
   materializePlainFolderTaskFolder,
@@ -501,13 +501,14 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'refuses a delete while a companion holds a protected folder',
     async () => {
-      const { member } = await materializeApiCompanion()
+      const { taskRoot, member } = await materializeApiCompanion()
       const blocked = path.join(member.checkoutPath, 'data')
       await fs.mkdir(blocked)
       await fs.writeFile(path.join(blocked, 'rows'), 'x')
       await fs.chmod(blocked, 0o555)
       try {
-        await expect(assertCompanionCheckoutsDeletable([member], '')).rejects.toThrow(blocked)
+        const meta = { taskFolderRoot: taskRoot, taskFolderMembers: [member] }
+        await expect(ensureCompanionsDeletable(meta)).rejects.toThrow(blocked)
       } finally {
         await fs.chmod(blocked, 0o755)
       }
