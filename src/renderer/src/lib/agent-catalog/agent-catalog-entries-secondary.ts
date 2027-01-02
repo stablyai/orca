@@ -160,6 +160,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'san',
+      label: translate('auto.lib.agent.catalog.san_label', 'San'),
+      cmd: 'san',
+      homepageUrl: 'https://genai-io.github.io/san/getting-started.html'
     }
   ]
 }

@@ -84,6 +84,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // Cobra’s -- stops subcommands and flags from consuming prompt text such as help/config/-….
     argvPromptSeparator: '--'
   },
+  san: { detectCmd: 'san', promptInjectionMode: 'argv', argvPromptSeparator: '--' },
   opencode: {
     detectCmd: 'opencode',
     promptInjectionMode: 'flag-prompt',

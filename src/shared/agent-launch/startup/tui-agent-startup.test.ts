@@ -23,6 +23,42 @@ function promptLaunch(
 }
 
 describe('argv prompt separator (#48072)', () => {
+  it('passes a San prompt as text rather than a CLI flag', () => {
+    const plan = buildAgentStartupPlan({
+      agent: 'san',
+      prompt: '--help',
+      cmdOverrides: {},
+      platform: 'linux',
+      shell: 'posix'
+    })
+
+    expect(plan?.launchCommand).toBe("san '--' '--help'")
+  })
+
+  it('honors the San terminator in a resolved command, not the wrapper terminator', () => {
+    expect(promptLaunch('', 'posix', 'san', 'mise exec -- /opt/bin/san --resume --')).toBe(
+      "mise exec -- /opt/bin/san --resume -- 'Reply OK'"
+    )
+    expect(promptLaunch('', 'posix', 'san', 'mise exec -- /opt/bin/san --resume')).toBe(
+      "mise exec -- /opt/bin/san --resume '--' 'Reply OK'"
+    )
+  })
+
+  it.each([
+    '--plugin-dir',
+    '--persona',
+    '--model',
+    '--output',
+    '--tui-mode',
+    '--desk-as',
+    '--print',
+    '-p'
+  ])('adds a San terminator when %s consumes the existing `--`', (option) => {
+    expect(promptLaunch('--', 'posix', 'san', `san ${option}`)).toBe(
+      `san ${option} '--' '--' 'Reply OK'`
+    )
+  })
+
   it('ends option parsing so a trailing variadic flag cannot take the prompt', () => {
     expect(promptLaunch('--permission-mode auto --disallowedTools Agent', 'posix')).toBe(
       "claude '--permission-mode' 'auto' '--disallowedTools' 'Agent' '--' 'Reply OK'"
