@@ -30,6 +30,7 @@ type Leaving = {
   text?: string
   queued?: AgentSessionQueuedMessage
   storable?: boolean
+  deleteFingerprintCapable?: boolean
   /** Another phone saves its own change while this one stores the chat box. */
   rivalSaves?: boolean
 }
@@ -41,10 +42,12 @@ async function leaveEdit(
     text = 'Do NOT delete the tests',
     queued = message('/host/a.png'),
     storable = true,
+    deleteFingerprintCapable = false,
     rivalSaves = false
   }: Leaving = {}
 ) {
   const events: string[] = []
+  const deleteParams: unknown[] = []
   let row: string | null = null
   let holds = 'held'
   publishPageDeviceStore({
@@ -64,6 +67,9 @@ async function leaveEdit(
     sendRequest: async (method, params) => {
       const action = /"action":"(\w+)"/.exec(JSON.stringify(params))?.[1]
       events.push(action ?? method)
+      if (method === 'agentSession.queuedMessageDelete') {
+        deleteParams.push(params)
+      }
       const result = action ? { status: holds } : { ok: true, value: { deleted: true } }
       return { id: '1', ok: true, result, _meta: { runtimeId: 'r' } }
     }
@@ -75,6 +81,7 @@ async function leaveEdit(
       client,
       chatActive: true,
       enabled: true,
+      deleteFingerprintCapable,
       composerScopeKey: `host\0worktree-${tabId}\0${tabId}`,
       messages: [queued],
       cards: mobileQueuedMessageCards([queued], [], translate, { chatAgent: 'claude' }),
@@ -96,7 +103,12 @@ async function leaveEdit(
   events.length = 0
   closeMobileQueuedEditDraft(edit, true)
   await vi.waitFor(() => expect(events).toContain('release'))
-  return { events, saved: row === null ? null : decodeDeviceStoreValue(row) }
+  return {
+    events,
+    deleteParams,
+    fingerprint: edit.fingerprint,
+    saved: row === null ? null : decodeDeviceStoreValue(row)
+  }
 }
 
 afterEach(() => publishPageDeviceStore(null))
@@ -139,4 +151,14 @@ it('keeps a queued message that is for another agent', async () => {
   const queued = { ...message('/host/a.png'), targetAgent: 'codex' as const }
   const { events } = await leaveEdit('other-agent', { queued })
   expect(events.filter((event) => event !== 'stored')).toEqual(['release'])
+})
+
+it('sends expectedBodyFingerprint on replacement delete only when the host supports it', async () => {
+  const capable = await leaveEdit('delete-fp', { deleteFingerprintCapable: true })
+  expect(capable.deleteParams).toEqual([
+    expect.objectContaining({ messageId: 'queued', expectedBodyFingerprint: capable.fingerprint })
+  ])
+  const legacy = await leaveEdit('delete-legacy', { deleteFingerprintCapable: false })
+  expect(legacy.deleteParams).toHaveLength(1)
+  expect(legacy.deleteParams[0]).not.toHaveProperty('expectedBodyFingerprint')
 })
