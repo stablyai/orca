@@ -31,6 +31,8 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
   ...(await original<object>()),
   callRuntimeRpc: async () => {
     work.requests += 1
+    // One after the other, as machines do, so each answer could draw the question again.
+    await new Promise((resolve) => setTimeout(resolve, work.requests * 2))
     return { worktrees: [] }
   }
 }))
