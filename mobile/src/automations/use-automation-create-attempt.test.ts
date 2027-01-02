@@ -23,7 +23,6 @@ import {
   makeRow,
   makeRpcClient,
   mountAttempt,
-  mountEditForm,
   readObjectField,
   readStringField,
   seedNewDraft,
@@ -504,41 +503,6 @@ describe('useAutomationCreateAttempt regressions', () => {
       } finally {
         await act(async () => renderer.unmount())
       }
-    }
-  })
-
-  it('a later rebase keeps edits and a picked target, and drops fields put back to the saved value', async () => {
-    const session = await bootSession(new Map<string, string | null>())
-    const editKey = session.automationEditorDraftKey('later-rebase-host', undefined, 'auto-1')
-    const saved = makeDraft({ prompt: 'Saved', rrule: '0 9 * * *' })
-    const { form, unmount } = await mountEditForm(editKey, saved)
-    try {
-      await act(async () => form().rebase(saved))
-      await act(async () => {
-        form().choose(['rrule', 'prompt', 'setupId', 'workspaceMode', 'workspaceId'])
-        form().setDraft((now) => ({
-          ...now,
-          prompt: 'Typed',
-          workspaceId: 'picked',
-          targetEdited: true
-        }))
-      })
-      await act(async () =>
-        form().rebase({
-          ...saved,
-          rrule: '0 18 * * *',
-          workspaceMode: 'existing',
-          workspaceId: 'w2'
-        })
-      )
-      expect(form().draft).toMatchObject({
-        prompt: 'Typed',
-        rrule: '0 18 * * *',
-        workspaceMode: 'new_per_run',
-        workspaceId: 'picked'
-      })
-    } finally {
-      await unmount()
     }
   })
 

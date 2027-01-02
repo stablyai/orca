@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { act } from 'react-test-renderer'
+import { createElement } from 'react'
+import { act, create } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
 import {
@@ -20,7 +21,6 @@ import {
   makeRow,
   makeRpcClient,
   mountAttempt,
-  mountEditForm,
   readObjectField,
   readStringField,
   seedNewDraft,
@@ -32,7 +32,55 @@ afterEach(() => {
   vi.resetModules()
 })
 
+/** Mounts an automation's edit form as it opens on `listed`. */
+async function mountEditForm(editKey: string, listed: AutomationDraft) {
+  const { useAutomationEditorDraft } = await import('./use-automation-editor-draft')
+  let form!: ReturnType<typeof useAutomationEditorDraft>
+  function Harness() {
+    form = useAutomationEditorDraft(editKey, () => listed, undefined)
+    return null
+  }
+  let renderer!: ReturnType<typeof create>
+  await act(async () => void (renderer = create(createElement(Harness))))
+  return { form: () => form, unmount: () => act(async () => renderer.unmount()) }
+}
+
 describe('automation editor draft shrink and trimmed reset regressions', () => {
+  it('a later rebase keeps edits and a picked target, and drops fields put back to the saved value', async () => {
+    const session = await bootSession(new Map<string, string | null>())
+    const editKey = session.automationEditorDraftKey('later-rebase-host', undefined, 'auto-1')
+    const saved = makeDraft({ prompt: 'Saved', rrule: '0 9 * * *' })
+    const { form, unmount } = await mountEditForm(editKey, saved)
+    try {
+      await act(async () => form().rebase(saved))
+      await act(async () => {
+        form().choose(['rrule', 'prompt', 'setupId', 'workspaceMode', 'workspaceId'])
+        form().setDraft((now) => ({
+          ...now,
+          prompt: 'Typed',
+          workspaceId: 'picked',
+          targetEdited: true
+        }))
+      })
+      await act(async () =>
+        form().rebase({
+          ...saved,
+          rrule: '0 18 * * *',
+          workspaceMode: 'existing',
+          workspaceId: 'w2'
+        })
+      )
+      expect(form().draft).toMatchObject({
+        prompt: 'Typed',
+        rrule: '0 18 * * *',
+        workspaceMode: 'new_per_run',
+        workspaceId: 'picked'
+      })
+    } finally {
+      await unmount()
+    }
+  })
+
   it('a restored text edit does not put back the target the desktop has changed since', async () => {
     const session = await bootSession(new Map<string, string | null>())
     const editKey = session.automationEditorDraftKey('restored-text-host', undefined, 'auto-1')
