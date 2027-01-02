@@ -1,5 +1,6 @@
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
+  type ComposedSearchQuery,
   includesComposedSearchText,
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
@@ -24,6 +25,18 @@ type RankedPaletteFilterOptions = {
   unselectedIds: readonly string[]
   /** Selected rows omitted from ordered because there were too many to pin. */
   selectedCollapsed: boolean
+}
+
+const SEARCH_WORD_SEPARATOR = /\s+/
+
+function toSearchWords(query: string): readonly ComposedSearchQuery[] {
+  const trimmed = query.trim()
+  if (trimmed.length === 0) {
+    return []
+  }
+  return [...new Set(foldSearchText(trimmed).split(SEARCH_WORD_SEPARATOR))].map(
+    toComposedSearchQuery
+  )
 }
 
 export function buildPaletteFilterOptionSearchText(label: string, detail: string): string {
@@ -51,7 +64,7 @@ export function rankPaletteFilterOptions({
   query: string
   rankMode: FilterOptionRankMode
 }): RankedPaletteFilterOptions {
-  const composedQuery = toComposedSearchQuery(foldSearchText(query))
+  const searchWords = toSearchWords(query)
   const selected: PaletteFilterOption[] = []
   const unselected: PaletteFilterOption[] = []
   for (const option of options) {
@@ -59,8 +72,8 @@ export function rankPaletteFilterOptions({
     // Selected rows must stay reachable for unchecking even when they miss the query.
     if (
       !isSelected &&
-      composedQuery.lower &&
-      !includesComposedSearchText(option.searchText, composedQuery)
+      searchWords.length > 0 &&
+      !searchWords.every((word) => includesComposedSearchText(option.searchText, word))
     ) {
       continue
     }
