@@ -1,0 +1,47 @@
+[?2031$p]11;?\[?12l[?25h[6n[?2004h[?1l[?25l[0m[?7l[0m[J[0;1m Do you trust the files in this folder?[0m
+[0;38;2;156;156;161m /tmp/freehand-demo/work dir[0m
+[0;38;2;156;156;161m Either way, commands run with your permissions: Freehand has no sandbox. Use a container for code you do not trust.[0m
+
+[0;38;2;164;139;255;48;2;38;38;43m ❯ [0;38;2;164;139;255;48;2;38;38;43;1mYes, I trust this folder[0;38;2;164;139;255;48;2;38;38;43m  its AGENTS.md and project skills are loaded  [0;48;2;38;38;43m                                             [119C [0m
+[0m   [0mNo                      [0;38;2;156;156;161m  its AGENTS.md and project skills are left out[0m
+
+[0;38;2;156;156;161m ↑↓ move · enter select · esc cancel[36D[7A[?7h[0m[?12l[?25h[?25l[?7l[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[0m [39A[?7h[0m[?12l[?25h

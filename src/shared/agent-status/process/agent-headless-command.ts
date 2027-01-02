@@ -10,6 +10,7 @@ import { isReasonixHeadlessOneShotCommand } from './reasonix-headless-command'
 import { isMiniMaxCodeNonInteractiveCommand } from './minimax-code-non-interactive-command'
 import { isOpenClaudeHeadlessCommand } from './openclaude-headless-command'
 import { isPrintModeHeadlessOneShotCommand } from './print-mode-headless-command'
+import { isFreehandNonInteractiveCommand } from './freehand-headless-command'
 import type { TerminalAgent } from '../identity/terminal-agent'
 
 // Kiro's shell integration runs these from startup files, before any Kiro session exists.
@@ -35,7 +36,8 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   dsh: isDshNonInteractiveCommand,
   dsb: isDsbHeadlessOneShotCommand,
   reasonix: isReasonixHeadlessOneShotCommand,
-  kiro: isKiroShellHookCommand
+  kiro: isKiroShellHookCommand,
+  freehand: isFreehandNonInteractiveCommand
 }
 
 export function isHeadlessOneShotAgentCommand(

@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { antigravityListedEfforts } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import type { AgentSessionModelOption } from '../../agent-session/options/model-catalog/agent-session-model-option'
 import { checkAgentLaunchModelPreferences } from '../choices/agent-launch-model-preferences'
+import { resolveAgentSessionOptionLaunch } from '../../agent-session/options/launch/agent-session-option-launch'
 import { buildAgentStartupPlan } from './tui-agent-startup'
 
 const listed: AgentSessionModelOption[] = [
@@ -45,4 +46,32 @@ it('starts exactly the efforts the host lists for a model', () => {
   expect(launch('max', efforts).refused).toBe(true)
   expect(launch('xhigh', undefined).refused).toBe(true)
   expect(launch('high', undefined).refused).toBe(false)
+})
+
+it('composes Freehand model-only args without a default effort flag', () => {
+  expect(resolveAgentSessionOptionLaunch('freehand', { model: 'foo/bar' }).args).toEqual([
+    '--model',
+    'foo/bar'
+  ])
+  expect(resolveAgentSessionOptionLaunch('freehand', {}).args).toEqual([])
+  expect(
+    resolveAgentSessionOptionLaunch('freehand', { model: 'foo/bar', effort: 'low' }).args
+  ).toEqual(['--model', 'foo/bar', '--effort', 'low'])
+})
+
+it('refuses a Freehand effort launch without a model', () => {
+  expect(checkAgentLaunchModelPreferences({ agent: 'freehand', effort: 'low' })).toEqual({
+    refusal: { code: 'invalid_argument', message: '--effort requires --model.' }
+  })
+})
+
+it('accepts supported Freehand efforts and refuses minimal or persistent ones', () => {
+  for (const effort of ['minimal', 'persistent']) {
+    expect(
+      checkAgentLaunchModelPreferences({ agent: 'freehand', model: 'foo/bar', effort })
+    ).toMatchObject({ refusal: { code: 'invalid_argument' } })
+  }
+  expect(
+    checkAgentLaunchModelPreferences({ agent: 'freehand', model: 'foo/bar', effort: 'low' })
+  ).toEqual({ preferences: { model: 'foo/bar', effort: 'low' } })
 })

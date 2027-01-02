@@ -356,7 +356,17 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
-  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
+  freehand: {
+    detectCmd: 'freehand',
+    promptInjectionMode: 'stdin-after-start',
+    // Native Windows is untested and Freehand's own TUI gates on Git Bash there.
+    detectUnsupportedRuntimes: ['win32'],
+    // Trust and resume pickers draw `❯` lists and turn on bracketed paste themselves; neither draws a line-start `› ` row.
+    draftPasteReadySignal: 'freehand-composer-prompt',
+    composerReadyCaptures: ['freehand-composer-ready', 'freehand-post-trust-composer-ready'],
+    draftPasteReadyTimeoutMs: 20_000
+  }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(

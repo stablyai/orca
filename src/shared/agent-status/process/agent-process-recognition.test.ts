@@ -42,6 +42,65 @@ it.each([
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
 
+const freehandPython =
+  '/Users/me/.local/share/uv/tools/freehand-ai/bin/python /Users/me/.local/bin/freehand'
+it.each([
+  // Python console scripts have no .py suffix; args after it belong to Freehand, not Python.
+  [freehandPython, 'freehand'],
+  [`${freehandPython} -c`, 'freehand'],
+  [`${freehandPython} --resume abc`, 'freehand'],
+  [`${freehandPython} --mod models`, 'freehand'],
+  [`${freehandPython} --resume --model models`, 'freehand'],
+  [`${freehandPython} --model group/daily --effort low`, 'freehand'],
+  [`${freehandPython} --model -`, 'freehand'],
+  [`${freehandPython} "fix the failing test"`, 'freehand'],
+  ['python3 "/tmp/uv tools/bin/freehand" --continue', 'freehand'],
+  [`${freehandPython} -p fix`, null],
+  [`${freehandPython} -pfix`, null],
+  [`${freehandPython} --print=fix`, null],
+  [`${freehandPython} -p -`, null],
+  [`${freehandPython} --resume - -p fix`, null],
+  [`${freehandPython} models`, null],
+  [`${freehandPython} sessions --all`, null],
+  [`${freehandPython} hello acp`, null],
+  [`${freehandPython} -- models`, null],
+  [`${freehandPython} -h`, null],
+  [`${freehandPython} --help`, null],
+  [`${freehandPython} --version`, null],
+  ['freehand', 'freehand'],
+  ['freehand -p hi', null],
+  ['freehand status', null]
+])('recognizes only the interactive Freehand REPL in %s', (commandLine, agent) => {
+  expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
+})
+
+// Unquoted ps command= rows: only the first leftover positional after first_message can dispatch a subcommand
+// (`hello acp` really runs `acp`, and `fix status failed` hits subparser `status`). Once a non-subcommand first
+// leftover starts the tail (`fix the failing check`, `hello world models`), later subcommand-named words are treated
+// as prompt text: real quoted prompts are one argv string, while unquoted invalid-choice argv exits before persisting.
+it.each([
+  [`${freehandPython} fix the failing test`, 'freehand'],
+  [`${freehandPython} --model group/daily fix the failing test`, 'freehand'],
+  [`${freehandPython} -p fix the failing test`, null],
+  [`${freehandPython} -pfix the failing test`, null],
+  [`${freehandPython} hello acp`, null],
+  [`${freehandPython} hello world models`, 'freehand'],
+  [`${freehandPython} fix the failing check`, 'freehand'],
+  [`${freehandPython} "the check is broken models"`, 'freehand'],
+  // Accepted tradeoff, not an open bug: flattened `fix status failed` and unquoted `fix status failed` give the
+  // same tokens. Filtering first-leftover `status` protects long-lived subcommand servers even though it drops that prompt.
+  [`${freehandPython} fix status failed`, null],
+  [`${freehandPython} fix the status failed`, 'freehand'],
+  [`${freehandPython} fix check`, null],
+  [`${freehandPython} status failed`, null],
+  [`${freehandPython} models`, null],
+  [`${freehandPython} fix the failing test --effort bogus`, null],
+  [`${freehandPython} fix the failing test --unknown-flag`, null],
+  [`${freehandPython} --effort bogus fix the failing test`, null]
+])('handles flattened ps snapshot tokens for Freehand in %s', (commandLine, agent) => {
+  expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
+})
+
 it.each([
   ['qodercli --list-models', null],
   ['qoderclicn status --output json', null],
