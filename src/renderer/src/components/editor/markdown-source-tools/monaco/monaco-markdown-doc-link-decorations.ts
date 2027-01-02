@@ -1,4 +1,5 @@
 import type { editor, IDisposable, IRange } from 'monaco-editor'
+import { markdownHexSwatches } from '@/components/editor/markdown-source-tools/monaco/monaco-markdown-hex-swatches'
 import { getMarkdownDocLinkTarget } from '../../markdown/documents/markdown-doc-links'
 import {
   createMarkdownFenceRangeCursor,
@@ -111,6 +112,7 @@ export function createMarkdownDocLinkDecorationController(
   getLanguage: () => string
 ): MarkdownDocLinkDecorationController {
   const collection = editorInstance.createDecorationsCollection()
+  const swatchStyle = editorInstance.getContainerDomNode().ownerDocument.createElement('style')
   let refreshTimer: ReturnType<typeof setTimeout> | null = null
 
   const cancelPendingRefresh = (): void => {
@@ -125,18 +127,30 @@ export function createMarkdownDocLinkDecorationController(
     cancelPendingRefresh()
     const model = editorInstance.getModel()
     if (!model || getLanguage() !== 'markdown') {
+      swatchStyle.remove()
       collection.clear()
       return
     }
-    collection.set(
-      getMarkdownDocLinkDecorationRanges(model.getValue()).map((range) => ({
+    const content = model.getValue()
+    const { decorations, rules } = markdownHexSwatches(model, content)
+    if (rules !== swatchStyle.textContent) {
+      swatchStyle.textContent = rules
+    }
+    if (!rules) {
+      swatchStyle.remove()
+    } else if (!swatchStyle.isConnected) {
+      editorInstance.getContainerDomNode().append(swatchStyle)
+    }
+    collection.set([
+      ...decorations,
+      ...getMarkdownDocLinkDecorationRanges(content).map((range) => ({
         range,
         options: {
           inlineClassName: 'monaco-markdown-doc-link',
           stickiness: 1
         }
       }))
-    )
+    ])
   }
 
   const refresh = (): void => {
@@ -157,6 +171,7 @@ export function createMarkdownDocLinkDecorationController(
     dispose: () => {
       cancelPendingRefresh()
       listener.dispose()
+      swatchStyle.remove()
       collection.clear()
     }
   }
