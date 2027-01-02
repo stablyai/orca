@@ -7,18 +7,17 @@ import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { setNodeDistMirrorSettingReader } from '../node-runtime/node-dist-mirror-setting'
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
-import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
+import { initializeDesktopProfile, scheduleDesktopSecretReport } from './desktop-start-shared'
 import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { prepareFirstRunEducationState } from './profile-startup/onboarding-settlement'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { loadWslMoveFenceAndMovedChats } from '../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
-import { mayHaveWslDriveUncConversions } from '../wsl/filesystem/wsl-drive-unc-conversion-journal'
-import { wslHostsGateOpen, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
+import { finishJournaledProjectMoves } from './wsl-startup/journaled-project-moves'
+import { wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
 import { createProfileStateStoreForStartup } from '../persistence/profile-state/startup/profile-state-startup-authority'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
-import { scheduleSecretProtectionGapReport } from '../host/deferred-secret-protection-report'
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import { initSshHostKeyStoreFile } from '../ssh/host-keys/ssh-host-key-store'
 import { initOrcadHeldFenceTokenFile } from '../managed-server/activation/orcad-held-fence-tokens'
@@ -32,12 +31,15 @@ import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import { startDesktopBrowserHub } from './browser-hub-startup'
+import { isTeamBrowserExtensionsBlocked } from '../browser/browser-team-policy'
 import { initializeBrowserExtensionSupportIfEnabled } from '../browser/extensions/browser-extension-support'
-import { logStartupMilestone } from './diagnostics/startup-diagnostics'
-import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
+import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
 import { createStoreNativeSettingsProjection } from '../core-desktop/native-settings-projection'
-import { followNativeSettingChanges } from './native-setting-subscriptions'
+import {
+  followHttp1CompatibilityMode,
+  followNativeSettingChanges
+} from './native-setting-subscriptions'
 import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { updateHookTransport } from '../agent-hooks/installation/agent-hook-host-settings'
@@ -113,57 +115,22 @@ export async function initializeReadyFoundation(): Promise<void> {
       usesMockKeychain: app.commandLine.hasSwitch('use-mock-keychain')
     })
   }
-  // Managed WSL launchers live outside the bundle; reconcile launcher/bridge compatibility after app updates.
-  if (process.platform === 'win32' && app.isPackaged) {
-    state.managedWslCliReconciliationStatus = 'pending'
-    state.managedWslCliReconciliationReady =
-      import('../cli/wsl/wsl-cli-registration-reconciliation')
-        .then(async ({ logWslCliReconciliationResults, reconcileManagedWslCliRegistrations }) => {
-          const results = await reconcileManagedWslCliRegistrations({
-            isPackaged: app.isPackaged,
-            userDataPath: canonicalUserDataPath,
-            appVersion: app.getVersion()
-          })
-          logWslCliReconciliationResults(results)
-          state.managedWslCliReconciliationStatus = 'settled'
-        })
-        .catch((error) => {
-          state.managedWslCliReconciliationStatus = 'failed'
-          console.warn(
-            '[wsl-cli] Managed registration reconciliation discovery failed:',
-            error instanceof Error ? error.message : String(error)
-          )
-        })
-    const { createWslCliReconciliationStartupBarrier } =
-      await import('./wsl-startup/wsl-cli-reconciliation-startup-barrier')
-    state.managedWslCliStartupBarrierReady = createWslCliReconciliationStartupBarrier(
-      state.managedWslCliReconciliationReady
-    )
-  } else {
-    state.managedWslCliReconciliationStatus = 'settled'
-    state.managedWslCliReconciliationReady = Promise.resolve()
-    state.managedWslCliStartupBarrierReady = Promise.resolve()
-  }
-  const profile = ensureActiveOrcaProfile()
-  state.activeOrcaProfile = profile
+  const profile = await initializeDesktopProfile(canonicalUserDataPath)
   await initializeTeamCapabilities(getProfileUserDataPath(), profile.profile)
   // Read durable browser hosting ID before window argv stamps it or renderer and lease ownership diverge.
-  initializeBrowserClientHostId(profile.profileDirectory)
-  // Recover journaled conversions before the profile opens, on every platform.
+  await initializeBrowserClientHostId(profile.profileDirectory)
   const userDataPath = getAppEnvironment().getPath('userData')
-  if (wslHostsGateOpen() && mayHaveWslDriveUncConversions(userDataPath, profile.profile.id)) {
-    const { runPendingWslDriveUncConversions } =
-      await import('../wsl/filesystem/wsl-drive-unc-conversion-startup')
-    await runPendingWslDriveUncConversions({
-      userDataPath,
-      profileUserDataPath: getProfileUserDataPath(),
-      profileId: profile.profile.id
-    })
-  }
+  await finishJournaledProjectMoves(userDataPath, profile.profile.id)
   // Why before the store loads: its pane normalization tells a moved project's retained rows from
   // a rival host's, and no handler or runtime may give a moving project a new terminal.
   // Saved drive answers first: the fence and the move prune read them and never a drive.
-  const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath, state.isServeMode)
+  const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath, {
+    serveMode: state.isServeMode,
+    phoneHoldsMoves: async () =>
+      (await import('../ipc/wsl/wsl-move-phone-hold-at-launch')).phoneHoldsWslMoves(userDataPath),
+    noteStoppedMoves: async () =>
+      (await import('../ipc/wsl/wsl-move-stopped-hold-online')).noteSavedStoppedMoves(userDataPath)
+  })
   await loadWslMoveFenceAndMovedChats(userDataPath)
   const profileState = await createProfileStateStoreForStartup({
     userDataPath: getProfileUserDataPath(),
@@ -172,8 +139,8 @@ export async function initializeReadyFoundation(): Promise<void> {
     profileId: profile.profile.id,
     runtime: 'desktop',
     onboardingAgentSurfaceLaunch: activation.isBackgroundLaunch() ? 'background' : 'interactive',
-    initializeHomeWorkspace: !state.isServeMode,
     storageAuthority: state.isServeMode ? 'runtime' : 'desktop',
+    serverProfile: state.isServeMode,
     onPersistenceFailure: reportProfileStateWriteFailure,
     onPersistenceSaveDelayChanged: reportProfileStateSaveDelay
   })
@@ -218,7 +185,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   void state.initialProxyApplicationReady.then(async () => {
     if (app.isPackaged) {
       const { scheduleBunAotPolicyLiveUpdates } =
-        await import('../runtime/bun-aot-runtime-early-safety')
+        await import('../bun-runtime/bun-aot-runtime-early-safety')
       scheduleBunAotPolicyLiveUpdates({
         store,
         appVersion: app.getVersion(),
@@ -232,13 +199,7 @@ export async function initializeReadyFoundation(): Promise<void> {
       startWslHostsPolicyLiveUpdates()
     }
   })
-  // Wait for profile-sidecar location, then defer potentially blocking OS-keyring probes past first paint (STA-5765).
-  scheduleSecretProtectionGapReport({
-    dataFile: profile.dataFile,
-    force: process.env.ORCA_ALWAYS_REPORT_SECRET_PROTECTION === '1',
-    deferUntilFirstWindow: !state.isServeMode,
-    skipInDevelopment: !app.isPackaged
-  })
+  scheduleDesktopSecretReport(profile.dataFile)
   // Bind the profile host-key sidecar before connects or accepted trust records silently vanish each launch.
   initSshHostKeyStoreFile(profile.dataFile)
   initOrcadHeldFenceTokenFile(profile.dataFile)
@@ -258,7 +219,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   }
   if (process.platform === 'win32') {
     const { createWindowsShellPathHydration } =
-      await import('./shell-environment/windows-shell-path-hydration')
+      await import('../shell-environment/windows-shell-path-hydration')
     const windowsShellPathHydration = createWindowsShellPathHydration()
     state.windowsShellPathHydration = windowsShellPathHydration
     configureWindowsHostGitEnvironmentReadiness(windowsShellPathHydration.whenReady)
@@ -269,18 +230,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   }
   LazyWslHookRelay.setWslHookRelaySettingsResolver(() => state.store?.getSettings() ?? null)
   logStartupMilestone('store-loaded')
-  // Refresh the tiny pre-ready marker so next launch avoids reparsing settings.
-  writeHttp1CompatibilityMarker(
-    canonicalUserDataPath,
-    nativeSettings.getSettings().electronHttp1CompatibilityMode === true,
-    profile.profile.id
-  )
+  followHttp1CompatibilityMode(nativeSettings, canonicalUserDataPath, profile.profile.id)
   setDefaultWslDistroOverride(store.getSettings().terminalWindowsWslDistro ?? null)
-  followNativeSettingChanges(nativeSettings, {
-    canonicalUserDataPath,
-    profileId: profile.profile.id,
-    hangWatchdog
-  })
+  followNativeSettingChanges(nativeSettings, hangWatchdog)
   store.onSettingsChanged((updates, settings) => {
     if ('terminalWindowsWslDistro' in updates) {
       setDefaultWslDistroOverride(settings.terminalWindowsWslDistro ?? null)
@@ -304,7 +256,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   registerLazyDocPreviewGrantHandlers()
   // Session setup needs the extension support decision before loading profiles.
   await initializeBrowserExtensionSupportIfEnabled({
-    enabled: nativeSettings.getSettings().browserExtensionsEnabled !== false,
+    enabled:
+      nativeSettings.getSettings().browserExtensionsEnabled !== false &&
+      !isTeamBrowserExtensionsBlocked(),
     savedBrowserTabs: store
   })
   await startDesktopBrowserHub({

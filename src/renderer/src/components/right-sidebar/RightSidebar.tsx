@@ -1,4 +1,6 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { LazyBotNowProbe } from '../bots/needs-you/LazyBotNowProbe'
+import { botRefKey } from '@/lib/bot-hosts'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
 import { RightSidebarPendingBotChats } from './RightSidebarPendingBotChats'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
@@ -61,6 +63,8 @@ import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/wor
 import { appStoreActions } from '@/store/actions'
 
 const RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } }
+// Stable props keep one member's catalog update from re-rendering every probe.
+const MemberProbe = memo(LazyBotNowProbe)
 
 // Tracked across unmounts so a route request fired while the lazy sidebar was closed still focuses vault search on first mount.
 let seenVaultFocusRouteRequestId = 0
@@ -84,32 +88,17 @@ function RightSidebarInner(): React.JSX.Element {
   const [focusVaultSearch, setFocusVaultSearch] = useState(false)
   const setRightSidebarWidth = appStoreActions.setRightSidebarWidth
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
-  // Creation keeps the prior worktree active until handoff, so its panels would show that worktree.
-  const creatingWorktree = useAppStore(selectWorktreeCreationSurfaceShown)
   const pendingBot = useSharedBotPendingBot()
   const checksStatus = useAppStore((s) =>
-    s.rightSidebarOpen && !creatingWorktree ? getActiveChecksStatus(s) : null
+    s.rightSidebarOpen && !selectWorktreeCreationSurfaceShown(s) ? getActiveChecksStatus(s) : null
   )
   const activityBarPosition = useAppStoreKey('activityBarPosition')
   const setActivityBarPosition = appStoreActions.setActivityBarPosition
   const [topActivityStripWidth, setTopActivityStripWidth] = useState<number | null>(null)
-  const {
-    visibleItems: availableItems,
-    activeFolderWorkspaceKey,
-    pluginSystemEnabled,
-    pluginFetchStatus,
-    installedPluginTabKeys,
-    isBotPage,
-    botBadgeSource
-  } = useRightSidebarBotActivityItems({ rightSidebarOpen })
-  const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting({
-    visibleItems: availableItems,
-    activeFolderWorkspaceKey,
-    pluginSystemEnabled,
-    pluginFetchStatus,
-    installedPluginTabKeys,
-    isBotPage
-  })
+  const items = useRightSidebarBotActivityItems({ rightSidebarOpen })
+  const { visibleItems: availableItems, botBadgeSource, groupMembers, showsHomeTab } = items
+  const { effectiveTab, awaitsWorkspace, panelTab, selectActivityTab } =
+    useRightSidebarTabRouting(items)
 
   const { order, botOrder, hidden } = useAppStoreFields(
     ['activityBarOrder', 'activityBarBotOrder', 'activityBarHidden'],
@@ -123,8 +112,8 @@ function RightSidebarInner(): React.JSX.Element {
   const setBotOrder = appStoreActions.setActivityBarBotOrder
   const orderedItems = useMemo(
     () =>
-      arrangeActivityItems(availableItems, activityOrderForPage({ order, botOrder }, isBotPage)),
-    [availableItems, order, botOrder, isBotPage]
+      arrangeActivityItems(availableItems, activityOrderForPage({ order, botOrder }, showsHomeTab)),
+    [availableItems, order, botOrder, showsHomeTab]
   )
   const visibleItems = useMemo(
     () => orderedItems.filter((item) => !hidden.includes(item.id) || !item.pluginKey),
@@ -141,7 +130,7 @@ function RightSidebarInner(): React.JSX.Element {
 
   useEffect(() => {
     if (lastRouteRequestId.current === routeRequestId) {
-      if (!rightSidebarOpen || creatingWorktree || effectiveTab !== 'vault') {
+      if (!rightSidebarOpen || awaitsWorkspace || effectiveTab !== 'vault') {
         setFocusVaultSearch(false)
       }
       return
@@ -151,7 +140,7 @@ function RightSidebarInner(): React.JSX.Element {
     setFocusVaultSearch(
       routeFocusesVaultSearch &&
         rightSidebarOpen &&
-        !creatingWorktree &&
+        !awaitsWorkspace &&
         rightSidebarTab === 'vault' &&
         effectiveTab === 'vault' &&
         !settingsFocusRequested
@@ -161,7 +150,7 @@ function RightSidebarInner(): React.JSX.Element {
     rightSidebarOpen,
     rightSidebarTab,
     effectiveTab,
-    creatingWorktree,
+    awaitsWorkspace,
     settingsFocusRequested,
     routeFocusesVaultSearch
   ])
@@ -209,30 +198,36 @@ function RightSidebarInner(): React.JSX.Element {
   // A shown plugin panel takes the panel space from RetainedPluginPanels, which sits outside the
   // open/closed switch so a kept panel survives closing the sidebar. A pending shared-agent open
   // takes the panel space instead, so the plugin panel is hidden (and kept if it opted in).
-  const showsPanels = rightSidebarOpen && !creatingWorktree && !pendingBot
+  const showsPanels = rightSidebarOpen && !awaitsWorkspace && !pendingBot
   const shownPluginPanel = shownPluginPanelTab(showsPanels, effectiveTab)
   const panelContent = rightSidebarOpen ? (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden scrollbar-sleek-parent">
       {pendingBot ? (
         <RightSidebarPendingBotChats bot={pendingBot} />
-      ) : creatingWorktree ? (
-        <div className="flex flex-1 items-center justify-center px-4 text-center text-[11px] text-muted-foreground">
-          {t(
-            'auto.components.right.sidebar.index.creatingWorkspace',
-            'Available when the workspace is ready'
-          )}
-        </div>
       ) : (
-        // Keep panels mounted across worktree switches; remounts caused Windows IPC storms and multi-second freezes.
-        <RightSidebarGutterResizeProvider value={gutterResize}>
-          <RightSidebarPanelContent
-            effectiveTab={effectiveTab}
-            tabTitle={tabTitle}
-            rightSidebarOpen={rightSidebarOpen}
-            focusVaultSearch={focusVaultSearch}
-            onVaultSearchFocusHandled={() => setFocusVaultSearch(false)}
-          />
-        </RightSidebarGutterResizeProvider>
+        <>
+          {awaitsWorkspace && (
+            <div className="flex flex-1 items-center justify-center px-4 text-center text-[11px] text-muted-foreground">
+              {t(
+                'auto.components.right.sidebar.index.creatingWorkspace',
+                'Available when the workspace is ready'
+              )}
+            </div>
+          )}
+          {/* Keep panels mounted across worktree switches; remounts caused Windows IPC storms and multi-second freezes. */}
+          {panelTab && (
+            <RightSidebarGutterResizeProvider value={gutterResize}>
+              <RightSidebarPanelContent
+                effectiveTab={panelTab}
+                hidden={awaitsWorkspace}
+                tabTitle={tabTitle}
+                rightSidebarOpen={rightSidebarOpen}
+                focusVaultSearch={focusVaultSearch}
+                onVaultSearchFocusHandled={() => setFocusVaultSearch(false)}
+              />
+            </RightSidebarGutterResizeProvider>
+          )}
+        </>
       )}
     </div>
   ) : null
@@ -296,7 +291,7 @@ function RightSidebarInner(): React.JSX.Element {
     onChangeActivityBarPosition: setActivityBarPosition,
     arrangementItems: orderedItems,
     hiddenActiveItem,
-    isBotPage
+    isBotPage: showsHomeTab
   }
 
   return (
@@ -320,8 +315,8 @@ function RightSidebarInner(): React.JSX.Element {
           String(over.id)
         )
         if (next) {
-          const orders = reorderActivityOrders({ order, botOrder }, isBotPage, next)
-          if (isBotPage) {
+          const orders = reorderActivityOrders({ order, botOrder }, showsHomeTab, next)
+          if (showsHomeTab) {
             setBotOrder(orders.botOrder)
           } else {
             setOrder(orders.order)
@@ -347,13 +342,14 @@ function RightSidebarInner(): React.JSX.Element {
           {activityBarPosition === 'top' ? (
             <RightSidebarTopActivityBar {...topActivityBarProps} />
           ) : (
-            /* The 40px activity bar absorbs part of the 138px window-control overlay; inset the header by the remaining 98px. */
-            <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center justify-between border-b border-sidebar-border px-3 right-sidebar-header-side-inset right-sidebar-header-drag">
+            <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center border-b border-sidebar-border pl-3 right-sidebar-header-side-inset right-sidebar-header-drag">
               <span className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wider text-foreground">
                 {tabTitle}
               </span>
               <TooltipProvider>
-                <div className="flex items-center">{closeButton}</div>
+                <div className="flex items-center pr-1 right-sidebar-header-no-drag">
+                  {closeButton}
+                </div>
               </TooltipProvider>
             </div>
           )}
@@ -399,7 +395,7 @@ function RightSidebarInner(): React.JSX.Element {
                       arrangementItems={orderedItems}
                       activityBarPosition={activityBarPosition}
                       onChangeActivityBarPosition={setActivityBarPosition}
-                      isBotPage={isBotPage}
+                      isBotPage={showsHomeTab}
                     />
                   )}
                 </TooltipProvider>
@@ -411,12 +407,16 @@ function RightSidebarInner(): React.JSX.Element {
               onChangePosition={setActivityBarPosition}
               pluginKey={contextPlugin.pluginKey}
               itemId={contextPlugin.itemId}
+              activeTab={effectiveTab}
               items={orderedItems}
-              isBotPage={isBotPage}
+              isBotPage={showsHomeTab}
             />
           </ContextMenu>
         )}
         {botBadgeSource}
+        {/* Home already publishes each member's count while mounted. */}
+        {(!showsPanels || shownPluginPanel) &&
+          groupMembers.map((bot) => <MemberProbe key={botRefKey(bot)} bot={bot} />)}
       </div>
     </DndContext>
   )

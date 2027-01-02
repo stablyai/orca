@@ -4,22 +4,23 @@ import { join } from 'node:path'
 import type {
   DesktopCoreOwnerDisabledAfterFailure,
   DesktopCoreOwnerStatus
-} from '../../shared/backend/desktop-core-owner-contract'
+} from '#shared/backend/desktop-core-owner-contract'
 import {
   getDesktopCoreOwner,
   readDesktopCoreOwnerEnvOverride,
   setDesktopCoreOwnerForProcess,
   type DesktopCoreOwner
-} from '../../shared/backend/desktop-core-owner-switch'
+} from '#shared/backend/desktop-core-owner-switch'
 import { durableWriteTempPath, writeFileDurableSync } from '../filesystem/durable-file-write'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const DESKTOP_CORE_OWNER_FILE = 'desktop-core-owner.json'
-export const DESKTOP_CORE_OWNER_VERSION = 1
+const DESKTOP_CORE_OWNER_VERSION = 1
 const CRASH_LOOP_ATTEMPT_LIMIT = 2
 
 type PendingBootRecord = { appVersion: string; attempts: number }
 
-export type DesktopCoreOwnerRecord = {
+type DesktopCoreOwnerRecord = {
   version: typeof DESKTOP_CORE_OWNER_VERSION
   enabled: boolean
   pendingBoot?: PendingBootRecord
@@ -38,7 +39,7 @@ type DesktopCoreOwnerStoreState = {
   pendingFallbackFailure: DesktopCoreOwnerDisabledAfterFailure | null
 }
 
-export type InitializeDesktopCoreOwnerOptions = {
+type InitializeDesktopCoreOwnerOptions = {
   userDataPath: string
   appVersion: string
   isServeMode: boolean
@@ -52,12 +53,8 @@ function recordPath(userDataPath: string): string {
   return join(userDataPath, DESKTOP_CORE_OWNER_FILE)
 }
 
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function parsePendingBoot(value: unknown): PendingBootRecord | undefined {
-  if (!isObjectRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const { appVersion, attempts } = value
@@ -76,7 +73,7 @@ function parsePendingBoot(value: unknown): PendingBootRecord | undefined {
 function parseDisabledAfterFailure(
   value: unknown
 ): DesktopCoreOwnerDisabledAfterFailure | undefined {
-  if (!isObjectRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const { appVersion, reason, at } = value
@@ -100,7 +97,7 @@ function readRecord(userDataPath: string): DesktopCoreOwnerRecord {
   try {
     const parsed: unknown = JSON.parse(readFileSync(recordPath(userDataPath), 'utf-8'))
     if (
-      !isObjectRecord(parsed) ||
+      !isPlainRecord(parsed) ||
       parsed.version !== DESKTOP_CORE_OWNER_VERSION ||
       typeof parsed.enabled !== 'boolean'
     ) {
@@ -217,7 +214,7 @@ export function initializeDesktopCoreOwnerForStartup(
   return latchStartupState({
     ...base,
     appliedOwner: persisted ? 'backend' : 'main',
-    configuredEnabled: persisted,
+    configuredEnabled: true,
     pendingBootActive: persisted
   })
 }

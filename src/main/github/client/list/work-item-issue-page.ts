@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
+import type { ParsedTaskQuery } from '#shared/work-items/task-query'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
 import { noteRepositoryRateLimitSpend } from '../../api/rate-limit'
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
 import { fetchIssueWorkItem } from '../fetch/work-item-fetch'
@@ -10,7 +10,7 @@ import { mapIssueWorkItem } from '../map/work-item'
 import { restIssueActor } from '../map/issue-actor'
 import type { MainWorkItem } from '../map/work-item-field-coercion'
 import { buildWorkItemListRequest, type WorkItemRestGate } from './work-item-list-request'
-import { buildSearchQueryString } from './work-item-search-query'
+import { buildWorkItemSearch } from './work-item-search-query'
 import { searchWorkItemPage, usesGraphqlWorkItemSearch } from './work-item-search-page'
 
 type Actor = { __typename?: string; login: string; avatarUrl?: string }
@@ -46,6 +46,7 @@ export async function listIssueWorkItemPage(args: {
   connectionId?: string | null
   localGitOptions?: LocalGitExecOptions
   noCache?: boolean
+  skipExhausted?: boolean
   runRest?: WorkItemRestGate
 }): Promise<MainWorkItem[]> {
   const preferGraphql = usesGraphqlWorkItemSearch(args.ownerRepo, args.options)
@@ -54,13 +55,20 @@ export async function listIssueWorkItemPage(args: {
     : args.options
   if (preferGraphql) {
     try {
-      const nodes = await searchWorkItemPage<IssueNode>({
-        search: buildSearchQueryString(args.ownerRepo, { ...args.query, scope: 'issue' }),
+      const { search, advanced } = buildWorkItemSearch(args.ownerRepo, {
+        ...args.query,
+        scope: 'issue'
+      })
+      const { nodes, acceptEnd } = await searchWorkItemPage<IssueNode>({
+        search,
+        repository: args.ownerRepo,
+        searchType: advanced ? 'ISSUE_ADVANCED' : 'ISSUE',
         nodeSelection: ISSUE_NODE_SELECTION,
         limit: args.limit,
         page: args.page,
         options,
-        noCache: args.noCache
+        noCache: args.noCache,
+        skipExhausted: args.skipExhausted
       })
       const items: MainWorkItem[] = []
       for (const node of nodes) {
@@ -110,9 +118,14 @@ export async function listIssueWorkItemPage(args: {
           )
         )
       }
+      acceptEnd?.()
       return items
     } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') {
+      if (
+        error instanceof Error &&
+        // REST search reports a hidden repository only as a bare 422, so keep this clearer error.
+        (error.name === 'AbortError' || error.message.includes('Could not resolve to a Repository'))
+      ) {
         throw error
       }
       // REST retains exact search semantics when GraphQL is unavailable for this credential.

@@ -6,18 +6,18 @@ import {
   recordChatReadMarkMatch,
   type ChatReadMarkMatches,
   type ChatReadMarks
-} from '../../../shared/agent-session/view/chat-read-mark-move'
+} from '#shared/agent-session/view/chat-read-mark-move'
 import {
   capPaneKeyTimestampRecord,
   readPaneKeyTimestampRecord
-} from '../../../shared/agent-session/view/pane-key-timestamp-record'
-import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/agent-session/view/pane-key-timestamp-record'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   rewriteEveryPersonsActivityMarks,
   type PersonActivityMarks
-} from '../../../shared/agent-status/activity-marks/every-person-activity-marks'
+} from '#shared/agent-status/activity-marks/every-person-activity-marks'
 
 export function moveChatReadMarksAtLoad(state: PersistedState): PersistedState {
   // Read only once some person's marks need a saved tab, so a profile already moved skips the walk.

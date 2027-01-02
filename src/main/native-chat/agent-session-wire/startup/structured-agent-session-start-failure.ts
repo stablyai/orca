@@ -1,13 +1,14 @@
 // The adapter that holds the protocol connection decides whether a failed start may run again;
 // the host reads only this verdict, never provider error classes.
 
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ProviderRelayNoSpawnReason } from '../../../provider-relay/provider-relay-front-pins'
-import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   isAgentSessionRefusalError,
   isAgentSessionWireRefusalCode
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { errorMessage } from '#shared/errors/error-message'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
 import {
   providerExecutableMissing,
@@ -34,17 +35,21 @@ import {
 } from './structured-agent-session-failure-text'
 
 /** `safe`: the agent gave no answer before its output ended, or declared its answer temporary. */
-export type AgentSessionStartRetry = 'safe' | 'never'
+type AgentSessionStartRetry = 'safe' | 'never'
 
 /** An adapter's reading of one error in the chain: the agent's answer, final or declared
- *  temporary; Orca's own record of its transport ending with no answer once output drained; or
- *  an SDK's report of that ending, which tells less than Orca's record of it. */
+ *  temporary; Orca's own record of its transport ending with no answer once output drained; an
+ *  SDK's report of that ending, which tells less than Orca's record of it; or `never`, Orca's own
+ *  refusal, which only a later send may start again. */
 export type AgentSessionStartAnswer = (
   cause: Error
-) => 'final' | 'temporary' | 'exited' | 'reported' | undefined
+) => 'final' | 'temporary' | 'exited' | 'reported' | 'never' | undefined
 
 /** The closed names of start verdicts a send's start may replay once: logged, never free text. */
-export type AgentSessionStartReplayKey = 'claude-no-login' | 'codex-relay-no-spawn'
+export type AgentSessionStartReplayKey =
+  | 'claude-no-login'
+  | 'codex-relay-no-spawn'
+  | 'acp-empty-model-list'
 
 export class AgentSessionStartFailure extends Error {
   readonly fact: SubmissionRejectionFact
@@ -59,7 +64,7 @@ export class AgentSessionStartFailure extends Error {
     readonly replayAccount?: AgentSessionAccountHome,
     readonly replayReason?: ProviderRelayNoSpawnReason
   ) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    super(errorMessage(cause), { cause })
     this.name = 'AgentSessionStartFailure'
     this.fact = fact ?? providerStartupFailureFact(cause)
   }
@@ -117,7 +122,7 @@ function explanationRank(cause: unknown, answers: ReadonlySet<string | undefined
 }
 
 /** The adapter's verdict on an error where it read an answer or its own exit; otherwise none. */
-export function agentSessionStartVerdict(
+function agentSessionStartVerdict(
   error: unknown,
   answer: AgentSessionStartAnswer
 ): AgentSessionStartFailure | undefined {
@@ -199,7 +204,7 @@ export class AgentSessionStartEndings {
 }
 
 /** The verdict for an error no adapter converted, such as an acquisition the host wrapped. */
-export function agentSessionStartRetry(error: unknown): AgentSessionStartRetry {
+function agentSessionStartRetry(error: unknown): AgentSessionStartRetry {
   return error instanceof AgentSessionStartFailure ? error.retry : startDisposition(error).retry
 }
 

@@ -7,7 +7,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { refreshGitStatusForWorktree } from './git-status-refresh'
 import {
@@ -26,7 +26,7 @@ import { useGitStatusFileWatchRefresh } from './git-status-file-watch-refresh'
 import { useGitStatusPushSignalRefresh } from './git-status-push-signal-refresh'
 import { useGitStatusUpstreamRefWatch } from './use-git-status-upstream-ref-watch'
 import { useGitStatusTurnCompletion } from './use-git-status-turn-completion'
-import { selectRightSidebarPanelsShown } from '../../visibility/right-sidebar-visibility'
+import { selectRightSidebarPanelsShown } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import {
   admissionTierForGitStatusRefreshReason,
   createGitStatusRefreshPacing,
@@ -37,15 +37,22 @@ import {
 } from './git-status-refresh-scheduler'
 import { appStoreActions } from '@/store/actions'
 
-const STATUS_SAFETY_INTERVAL_MS = 60_000
-const STATUS_ACTIVITY_DEBOUNCE_MS = 125
-// Retain the pre-scheduler floor so sustained change signals cannot run Git back-to-back (#7983).
-const STATUS_ACTIVITY_MIN_GAP_MS = 3000
 // Duration-aware spacing keeps slow scans/probes from running nonstop beyond their timer cadence.
 export const SLOW_GIT_POLL_BACKOFF = {
   idleMultiplier: 1,
   changeSignalMultiplier: 1,
   maxIntervalMs: 5 * 60_000
+}
+/** How often a shown repository's status is read again. */
+export const GIT_STATUS_CADENCE = {
+  safetyIntervalMs: 60_000,
+  activityDebounceMs: 125,
+  // Retain the pre-scheduler floor so sustained change signals cannot run Git back-to-back (#7983).
+  activityMinGapMs: 3000,
+  slowTaskBackoff: SLOW_GIT_POLL_BACKOFF,
+  // Agents editing files behind another app must not drive (remote) git status every 3s.
+  cadenceScale: windowPollSlowdown,
+  activityCadenceScale: () => (windowPollSlowdown() === 1 ? 1 : 20)
 }
 
 /** Returns a coalesced refresh that runs through this observer's scheduler, tier and apply guards. */
@@ -151,7 +158,7 @@ export function useWorktreeGitStatusObservation(
         if (!copy) {
           return
         }
-        // Only the first status after the user's own switch here may start WSL (E9); polls, remounts
+        // Only the first status after the user's own switch here may start WSL; polls, remounts
         // and restores stay gated.
         const wakeWslDistro = takeRecentWorkspaceSwitchWake(activeWorktreeId, 'git-status')
         await refreshGitStatusForWorktree({
@@ -222,16 +229,7 @@ export function useWorktreeGitStatusObservation(
             !signal.aborted &&
             isWindowVisible()
         }),
-      {
-        safetyIntervalMs: STATUS_SAFETY_INTERVAL_MS,
-        activityDebounceMs: STATUS_ACTIVITY_DEBOUNCE_MS,
-        activityMinGapMs: STATUS_ACTIVITY_MIN_GAP_MS,
-        slowTaskBackoff: SLOW_GIT_POLL_BACKOFF,
-        pacing,
-        // Agents editing files behind another app must not drive (remote) git status every 3s.
-        cadenceScale: windowPollSlowdown,
-        activityCadenceScale: () => (windowPollSlowdown() === 1 ? 1 : 20)
-      }
+      { ...GIT_STATUS_CADENCE, pacing }
     )
     statusSchedulerRef.current = scheduler
     return () => {
@@ -247,7 +245,8 @@ export function useWorktreeGitStatusObservation(
   useGitStatusWindowPresence(
     statusSchedulerRef,
     canFetchActiveWorktreeGitStatus,
-    activeStatusPollScope
+    activeStatusPollScope,
+    activePushTarget
   )
 
   useRefreshOnHostContact(activeExecutionHostId, statusSchedulerRef, canApplyScheduledStatusRef)
@@ -305,6 +304,7 @@ export function useWorktreeGitStatusObservation(
   })
 
   useGitStatusPushSignalRefresh({
+    activeExecutionHostId,
     activeRepoId,
     activeWorktreeId,
     activeWorktreePath: worktreePath,

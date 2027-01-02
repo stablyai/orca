@@ -3,7 +3,7 @@ import {
   REMOTE_IMPORT_MAX_FILE_BYTES,
   REMOTE_IMPORT_MAX_TOTAL_BYTES
 } from '../../runtime-transfers/runtime-import-limits'
-import { constants } from 'node:fs'
+import { constants, type Stats } from 'node:fs'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { classifyImportSource } from './filesystem-import-source-stat'
 import {
@@ -16,7 +16,8 @@ import { readImageFileSignature } from '../../../filesystem/local-file-io/local-
 import type {
   StagedRuntimeUploadEntry as StagedExternalImportEntry,
   StagedRuntimeUploadSource as StagedExternalImportSource
-} from '../../../../shared/file-import/runtime-upload-staging-contract'
+} from '#shared/file-import/runtime-upload-staging-contract'
+import { errorMessage } from '#shared/errors/error-message'
 
 class RuntimeUploadSymlinkError extends Error {}
 
@@ -36,7 +37,11 @@ export function stagedRuntimeUploadByteLength(source: StagedExternalImportSource
 export async function stageOneSourceForRuntimeUpload(
   sourcePath: string,
   totalBytesBefore = 0,
-  options: { nameExtensionlessImages?: boolean } = {}
+  options: {
+    nameExtensionlessImages?: boolean
+    includeFolderEntries?: boolean
+    skipNestedSymlinks?: boolean
+  } = {}
 ): Promise<StagedExternalImportSource> {
   const resolvedSource = resolve(sourcePath)
 
@@ -48,15 +53,37 @@ export async function stageOneSourceForRuntimeUpload(
   const sourceName = basename(resolvedSource)
   try {
     if (sourceStat.isDirectory()) {
+      if (options.includeFolderEntries === false) {
+        return {
+          sourcePath,
+          status: 'staged',
+          name: sourceName,
+          kind: 'directory',
+          entries: []
+        }
+      }
+      const skipNestedSymlinks = options.skipNestedSymlinks === true
+      const stagedDirectory = await stageDirectoryEntries(
+        resolvedSource,
+        totalBytesBefore,
+        skipNestedSymlinks
+      )
+      if (stagedDirectory.fileCount === 0 && stagedDirectory.skippedSymlinkCount > 0) {
+        return { sourcePath, status: 'skipped', reason: 'symlink', kind: 'directory' }
+      }
       return {
         sourcePath,
         status: 'staged',
         name: sourceName,
         kind: 'directory',
-        entries: await stageDirectoryEntries(resolvedSource, totalBytesBefore)
+        entries: stagedDirectory.entries,
+        ...(stagedDirectory.skippedSymlinkCount > 0
+          ? { skippedSymlinkCount: stagedDirectory.skippedSymlinkCount }
+          : {})
       }
     }
     const staged = await stageFileEntry(resolvedSource, '', {
+      sourceStat,
       totalBytesBefore,
       detectImageExtension: options.nameExtensionlessImages === true && extname(sourceName) === ''
     })
@@ -75,70 +102,98 @@ export async function stageOneSourceForRuntimeUpload(
     return {
       sourcePath,
       status: 'failed',
-      reason: error instanceof Error ? error.message : String(error)
+      reason: errorMessage(error)
     }
   }
 }
 
 async function stageDirectoryEntries(
   rootPath: string,
-  totalBytesBefore: number
-): Promise<StagedExternalImportEntry[]> {
-  const entries: StagedExternalImportEntry[] = [{ relativePath: '', kind: 'directory' }]
+  totalBytesBefore: number,
+  skipNestedSymlinks: boolean
+): Promise<{
+  entries: StagedExternalImportEntry[]
+  fileCount: number
+  skippedSymlinkCount: number
+}> {
+  const entries: StagedExternalImportEntry[] = []
+  let fileCount = 0
+  let skippedSymlinkCount = 0
   let totalBytes = totalBytesBefore
+  // Pin canonical root first; visit() then lstats the root fresh so a swap-to-symlink race is caught.
   const rootRealPath = await realpath(rootPath)
 
-  async function visit(dirPath: string): Promise<void> {
-    const dirStat = await lstat(dirPath)
-    if (dirStat.isSymbolicLink()) {
-      throw new RuntimeUploadSymlinkError(
-        `Symlink not allowed in '${normalizeRelativeUploadPath(relative(rootPath, dirPath))}'`
-      )
-    }
-    if (!dirStat.isDirectory()) {
-      throw new Error(
-        `Unsupported file type in '${normalizeRelativeUploadPath(relative(rootPath, dirPath))}'`
-      )
-    }
-    await assertRealPathInsideRoot(
-      rootRealPath,
-      dirPath,
-      normalizeRelativeUploadPath(relative(rootPath, dirPath))
-    )
-    const dirEntries = await readdirWithFileTypes(dirPath)
-    for (const entry of dirEntries) {
-      const childPath = join(dirPath, entry.name)
-      const childRelativePath = normalizeRelativeUploadPath(relative(rootPath, childPath))
-      if (entry.isSymbolicLink()) {
-        throw new RuntimeUploadSymlinkError(`Symlink not allowed in '${childRelativePath}'`)
-      }
-      if (entry.isDirectory()) {
-        entries.push({ relativePath: childRelativePath, kind: 'directory' })
-        await visit(childPath)
-        continue
-      }
-      if (!entry.isFile()) {
-        throw new Error(`Unsupported file type in '${childRelativePath}'`)
-      }
+  async function stageNestedFile(childPath: string, childRelativePath: string): Promise<void> {
+    try {
       const stagedFile = await stageFileEntry(childPath, childRelativePath, {
         rootRealPath,
         totalBytesBefore: totalBytes
       })
       totalBytes += stagedFile.byteLength
+      fileCount += 1
       entries.push(stagedFile.entry)
+    } catch (error) {
+      if (skipNestedSymlinks && error instanceof RuntimeUploadSymlinkError) {
+        skippedSymlinkCount += 1
+        return
+      }
+      throw error
     }
   }
 
-  await visit(rootPath)
-  return entries
+  async function visit(dirPath: string, dirRelativePath: string): Promise<void> {
+    const dirStat = await lstat(dirPath)
+    if (dirStat.isSymbolicLink()) {
+      if (!skipNestedSymlinks || dirRelativePath === '') {
+        throw new RuntimeUploadSymlinkError(
+          `Symlink not allowed in '${dirRelativePath || basename(rootPath)}'`
+        )
+      }
+      skippedSymlinkCount += 1
+      return
+    }
+    if (!dirStat.isDirectory()) {
+      throw new Error(`Unsupported file type in '${dirRelativePath || basename(rootPath)}'`)
+    }
+    await assertRealPathInsideRoot(rootRealPath, dirPath, dirRelativePath)
+    entries.push({ relativePath: dirRelativePath, kind: 'directory' })
+    const dirEntries = await readdirWithFileTypes(dirPath)
+    for (const entry of dirEntries) {
+      const childPath = join(dirPath, entry.name)
+      const childRelativePath = normalizeRelativeUploadPath(relative(rootPath, childPath))
+      if (entry.isSymbolicLink()) {
+        if (!skipNestedSymlinks) {
+          throw new RuntimeUploadSymlinkError(`Symlink not allowed in '${childRelativePath}'`)
+        }
+        skippedSymlinkCount += 1
+        continue
+      }
+      if (entry.isDirectory()) {
+        await visit(childPath, childRelativePath)
+        continue
+      }
+      if (!entry.isFile()) {
+        throw new Error(`Unsupported file type in '${childRelativePath}'`)
+      }
+      await stageNestedFile(childPath, childRelativePath)
+    }
+  }
+
+  await visit(rootPath, '')
+  return { entries, fileCount, skippedSymlinkCount }
 }
 
 async function stageFileEntry(
   filePath: string,
   relativePath: string,
-  options: { rootRealPath?: string; totalBytesBefore: number; detectImageExtension?: boolean }
+  options: {
+    sourceStat?: Stats
+    rootRealPath?: string
+    totalBytesBefore: number
+    detectImageExtension?: boolean
+  }
 ): Promise<{ entry: StagedExternalImportEntry; byteLength: number; imageExtension?: string }> {
-  const statResult = await lstat(filePath)
+  const statResult = options.sourceStat ?? (await lstat(filePath))
   const displayPath = normalizeRelativeUploadPath(relativePath)
   // Keep the empty relative path in entries, but name the dropped file in errors.
   const displayName = displayPath || basename(filePath)
@@ -226,5 +281,6 @@ function assertRemoteUploadBudget(
 }
 
 function normalizeRelativeUploadPath(path: string): string {
-  return path.replace(/[\\/]+/g, '/').replace(/^\/+/, '')
+  // `\` is a legal name character on macOS and Linux.
+  return (sep === '\\' ? path.replaceAll('\\', '/') : path).replace(/\/+/g, '/').replace(/^\/+/, '')
 }

@@ -1,4 +1,5 @@
 import { runProcess } from '@orca/process-host'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type AwsSecretQuery = {
   secretId: string
@@ -31,7 +32,7 @@ async function defaultFetchAwsSecretString(
     '--query',
     'SecretString',
     '--output',
-    'text'
+    'json'
   ]
   if (query.region) {
     assertSafeAwsCliArg(query.region, 'region')
@@ -50,8 +51,16 @@ async function defaultFetchAwsSecretString(
     const detail = result.stderr.trim() || `aws cli exited with code ${result.code}`
     throw new Error(`AWS Secrets Manager failed for "${query.secretId}": ${detail}`)
   }
-  // Trim only a single trailing newline emitted by `--output text`, preserving multiline secrets.
-  return result.stdout.replace(/\r?\n$/, '')
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(result.stdout)
+  } catch {
+    throw new Error(`AWS secret "${query.secretId}" is not valid JSON for key "SecretString"`)
+  }
+  if (typeof parsed !== 'string') {
+    throw new Error(`AWS secret "${query.secretId}" is missing key "SecretString"`)
+  }
+  return parsed
 }
 
 function extractAwsJsonKey(secretString: string, secretId: string, jsonKey: string): string {
@@ -105,7 +114,7 @@ export async function resolveAwsSecretsBatch(
         : secretString
       resolved.set(item.name, value)
     } catch (error) {
-      errors.set(item.name, error instanceof Error ? error.message : String(error))
+      errors.set(item.name, errorMessage(error))
     }
   }
 

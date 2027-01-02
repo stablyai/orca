@@ -64,7 +64,12 @@ export function DocPreviewToolbar({
         navigate: () => {}
       }}
       addressSlot={
-        <DocPreviewAddressEdit identity={identity} previewId={previewId} worktreeId={worktreeId} />
+        <DocPreviewAddressEdit
+          identity={identity}
+          previewId={previewId}
+          worktreeId={worktreeId}
+          onReload={onReload}
+        />
       }
       reloadLabel={reloadLabel}
       includeReloadInOverflow={false}

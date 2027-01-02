@@ -22,15 +22,19 @@ export function createOrcadMigrationLeaveBehindView(
     getRepos: () => state.repos,
     getFolderWorkspaces: () => state.folderWorkspaces,
     getProjectGroups: () => state.projectGroups,
-    collectOrcadMigrationSourceDormantState: (source, catalog, destinationEnvironmentId) =>
-      collectOrcadMigrationSourceDormantState(
-        state,
-        source,
-        catalog,
-        storage,
-        destinationEnvironmentId
-      ).payload,
-    inspectOrcadMigrationUntransferredDependencies: (manifest) =>
-      collectOrcadMigrationUntransferredDependencyCensus(state, manifest, storage)
+    parts: {
+      orcadSourceExport: {
+        collectOrcadMigrationSourceDormantState: (source, catalog, destinationEnvironmentId) =>
+          collectOrcadMigrationSourceDormantState(
+            state,
+            source,
+            catalog,
+            storage,
+            destinationEnvironmentId
+          ).payload,
+        inspectOrcadMigrationUntransferredDependencies: (manifest) =>
+          collectOrcadMigrationUntransferredDependencyCensus(state, manifest, storage)
+      }
+    }
   }
 }

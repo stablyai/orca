@@ -5,9 +5,17 @@ import type {
   KeybindingMatchOptions
 } from './types'
 import { DEFINITIONS_BY_ID, DIGIT_INDEX_KEY_PATTERN, KEYBINDING_DEFINITIONS } from './definitions'
+import { getKeybindingPlatform } from './definitions-support'
+import { getMacShortcutLayout } from './mac-shortcut-layout'
 import { canonicalizeParsedKeybinding, hasModifier, parseKeybinding } from './parser'
+import {
+  isPunctuationKeyToken,
+  macOptionLayoutKeyToken,
+  macOptionPositionKeyToken
+} from './input-key-identities'
 import { digitKeyMatches } from './matching-key'
 import {
+  getActiveKeybindingsInContext,
   getDefaultBindings,
   getEffectiveKeybindingsForAction,
   keybindingIsActiveInContext
@@ -15,6 +23,8 @@ import {
 
 export { keybindingMatchesInput } from './matching-input'
 import { keybindingMatchesInput } from './matching-input'
+
+const ACCENTED_LATIN_LETTER = /^(?!\p{ASCII})\p{Script=Latin}$/u
 
 export function keybindingMatchesAction(
   actionId: KeybindingActionId,
@@ -27,11 +37,93 @@ export function keybindingMatchesAction(
   if (!definition) {
     return false
   }
-  if (!keybindingIsActiveInContext(definition, options)) {
+  const bindings = getActiveKeybindingsInContext(definition, platform, overrides, options)
+  if (bindings.some((binding) => keybindingMatchesInput(binding, input, platform))) {
+    return overrides?.[actionId] !== undefined || !macOptionTypesLetter(input, platform)
+  }
+  if (actionId !== 'zoom.in' || bindings.length === 0) {
     return false
   }
-  return getEffectiveKeybindingsForAction(actionId, platform, overrides).some((binding) =>
+  const shifted = shiftedZoomInput(input, platform)
+  if (!shifted) {
+    return false
+  }
+  // On layouts where '=' requires Shift, Mod+Equal still zooms in.
+  if (
+    !bindings.some(
+      (binding) =>
+        keybindingMatchesInput(binding, shifted, platform) ||
+        (shifted.key === '=' &&
+          keybindingMatchesInput(binding, { ...shifted, shift: false }, platform))
+    )
+  ) {
+    return false
+  }
+
+  // Keep the recorded key and explicit Shift+= shortcuts ahead of inferred zoom.
+  return !KEYBINDING_DEFINITIONS.some((other) => {
+    if (other.id === actionId) {
+      return false
+    }
+    return getActiveKeybindingsInContext(other, platform, overrides, options).some(
+      (binding) =>
+        keybindingMatchesInput(binding, input, platform) ||
+        keybindingMatchesInput(binding, shifted, platform)
+    )
+  })
+}
+
+// After resolving Zoom In, let a plugin keep the key it received before layout recovery.
+export function hasDirectZoomInBinding(
+  input: KeybindingInput,
+  platform: NodeJS.Platform,
+  overrides?: KeybindingOverrides
+): boolean {
+  return getEffectiveKeybindingsForAction('zoom.in', platform, overrides).some((binding) =>
     keybindingMatchesInput(binding, input, platform)
+  )
+}
+
+function shiftedZoomInput(
+  input: KeybindingInput,
+  platform: NodeJS.Platform
+): KeybindingInput | null {
+  const mac = platform === 'darwin'
+  if (
+    !hasModifier(input, 'shift') ||
+    hasModifier(input, 'meta') !== mac ||
+    hasModifier(input, 'control') === mac ||
+    hasModifier(input, 'alt') ||
+    // Number and letter keys can still belong to an editor or extension even when Shift types '='.
+    (input.code && !isPunctuationKeyToken(input.code)) ||
+    (input.key !== '-' && input.key !== ';' && input.key !== '=') ||
+    input.isComposing ||
+    input.keyCode === 229 ||
+    input.nativeEvent?.isComposing ||
+    input.nativeEvent?.keyCode === 229 ||
+    input.doubleTapModifier ||
+    input.altGraph ||
+    input.getModifierState?.('AltGraph')
+  ) {
+    return null
+  }
+  // Chromium reports the unshifted Command key on macOS (JIS '-' → '=' and ';' → '+').
+  const chars = mac && input.code && getMacShortcutLayout()?.[input.code]
+  let key: string = input.key
+  if (chars && key === (chars.command ?? chars.unmodified)) {
+    key = chars.commandShifted ?? (key === chars.unmodified ? chars.shifted : null) ?? key
+  }
+  return key === '=' || key === '+' ? { key, meta: mac, control: !mac, shift: true } : null
+}
+
+// Mac Option types letters (Polish Option+Z -> ż); only a chord the user set takes them from the text.
+function macOptionTypesLetter(input: KeybindingInput, platform: NodeJS.Platform): boolean {
+  return (
+    getKeybindingPlatform(platform) === 'darwin' &&
+    hasModifier(input, 'alt') &&
+    !hasModifier(input, 'meta') &&
+    !hasModifier(input, 'control') &&
+    ACCENTED_LATIN_LETTER.test(input.key ?? '')
   )
 }
 
@@ -62,6 +154,11 @@ export function keybindingRunsInChatPrompt(
 }
 
 export function digitFromInput(input: KeybindingInput, platform: NodeJS.Platform): string | null {
+  const layoutKey = macOptionLayoutKeyToken(input, platform)
+  if (layoutKey !== undefined) {
+    const key = macOptionPositionKeyToken(input, layoutKey) ?? layoutKey
+    return key !== null && DIGIT_INDEX_KEY_PATTERN.test(key) ? key : null
+  }
   for (let value = 1; value <= 9; value++) {
     const digit = String(value)
     if (digitKeyMatches(input, digit, platform)) {

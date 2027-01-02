@@ -2,14 +2,20 @@ import { Clipboard, Laptop, ScanQrCode } from 'lucide-react-native'
 import { useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { usePhoneAccountOn } from '../account/phone-account'
+import { isOneHeldBack, needsUpdate } from '../account/computers/account-computers'
+import { phoneComputers } from '../account/computers/phone-computers'
+import { usePhoneComputersState } from '../account/computers/use-account-computers'
+import { AccountUnreachable } from '../account/screens/AccountUnreachable'
+import { MobileStateView } from '../components/feedback/MobileStateView'
 import { AccountNoComputer } from '../account/screens/AccountNoComputer'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { SheetSecondaryButton } from '../components/sheets/SheetSecondaryButton'
-import { TextInputModal } from '../components/sheets/TextInputModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { PastePairingCodeSheet } from '../pairing/PastePairingCodeSheet'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { MobileHomeAppMoveBanner } from './MobileHomeAppMoveBanner'
+import { GetOrcaLine } from './GetOrcaLine'
 import { MobileHomeTabEmpty } from './tabs/MobileHomeTabEmpty'
 
 /** Feed with nothing paired: what to open on the computer, then Scan code or Paste code above the tabs. */
@@ -25,13 +31,28 @@ export function MobileHomeEmptyState(props: {
   const t = useMobileTranslation()
   const [pasting, setPasting] = useState(false)
   const account = usePhoneAccountOn()?.account
+  const computers = usePhoneComputersState()
+  const { list, problem } = computers
   const wide = props.isWideLayout && {
     maxWidth: props.contentMaxWidth,
     width: '100%' as const,
     alignSelf: 'center' as const
   }
   if (account && props.hostsRead) {
-    return <AccountNoComputer email={account.email} onScanCode={props.onScanCode} />
+    if (!list && !problem) {
+      return <MobileStateView loading title={t('common.loading', 'Loading…')} />
+    }
+    if (problem === 'unreachable' && (!list?.complete || isOneHeldBack([], computers))) {
+      return <AccountUnreachable onRetry={() => void phoneComputers.refresh()} />
+    }
+    return (
+      <AccountNoComputer
+        email={account.email}
+        unreachable={problem === 'unreachable'}
+        updateNeeded={needsUpdate([], computers)}
+        onScanCode={props.onScanCode}
+      />
+    )
   }
   return (
     <>
@@ -59,19 +80,11 @@ export function MobileHomeEmptyState(props: {
           label={t('app.pairScan.pasteCode', 'Paste code')}
           onPress={() => setPasting(true)}
         />
+        <GetOrcaLine />
       </View>
-      <TextInputModal
+      <PastePairingCodeSheet
         visible={pasting}
-        title={t('app.pairScan.pasteCodeTitle', 'Paste pairing code')}
-        message={t(
-          'app.pairScan.pasteCodeMessage',
-          'Copy the code shown under the QR on your computer.'
-        )}
-        placeholder={t(
-          'app.pairScan.pasteCodePlaceholder',
-          'orca://pair?code=... or paste the code'
-        )}
-        onSubmit={(code) => {
+        onCode={(code) => {
           setPasting(false)
           props.onPasteCode(code)
         }}

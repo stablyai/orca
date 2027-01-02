@@ -3,11 +3,11 @@
 import React from 'react'
 import { DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { BotToolEditor } from '@/components/bots/BotToolEditor'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { BotToolInput, BotToolServer } from '../../../../../shared/bot-tools'
-import type { McpServerWorkspaces } from '../../../../../shared/mcp-servers/mcp-servers'
-import { parseMcpServersPaste } from '../../../../../shared/bot-tool-paste'
+import { BotToolEditor } from '@/components/bots/tools/BotToolEditor'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { BotToolInput, BotToolServer } from '#shared/bot-tools'
+import type { McpServerWorkspaces } from '#shared/mcp-servers/mcp-servers'
+import { parseMcpServersPaste } from '#shared/bot-tool-paste'
 import { addMcpServer, type McpServerView } from '@/runtime/mcp-servers/mcp-servers-client'
 import { useMcpHostPlatform } from './mcp-server-agents'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -21,6 +21,7 @@ export function McpCustomServerStep({
   onAdded,
   workspaces,
   headerPrefixes = NO_PREFIXES,
+  onUnsavedChange,
   onCancel
 }: {
   target: RuntimeClientTarget
@@ -33,6 +34,7 @@ export function McpCustomServerStep({
   workspaces?: McpServerWorkspaces
   /** The servers added: one, or every one a paste named; only while the dialog shows. */
   onAdded: (servers: McpServerView[]) => void
+  onUnsavedChange: (unsaved: boolean) => void
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -97,6 +99,7 @@ export function McpCustomServerStep({
         }}
         parsePaste={(text) => parseMcpServersPaste(text, platform, t)}
         onCancel={onCancel}
+        onUnsavedChange={onUnsavedChange}
         onSave={async (config) => done([await add(config)])}
         onSaveMany={async (configs) => {
           const added: McpServerView[] = []

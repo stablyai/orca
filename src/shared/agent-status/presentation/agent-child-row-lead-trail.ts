@@ -56,7 +56,8 @@ export function agentChildRowDetailText(
     case 'operation':
       return formatAgentToolPreviewLine(
         { toolName: detail.toolName, toolInput: detail.input },
-        false
+        false,
+        row.displayState === 'working'
       )
     case 'monitoring':
       return copy.stateLabel('monitoring')

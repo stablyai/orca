@@ -48,7 +48,12 @@ export const WakeCommand = lazyZodSchema(() =>
 /** The window's start of one pane it shows that has no live terminal; main starts it, never the window. */
 export const StartPaneCommand = lazyZodSchema(() =>
   z
-    .object({ type: z.literal('startPane'), ...onTab(), paneKey: z.string().min(1) })
+    .object({
+      type: z.literal('startPane'),
+      ...onTab(),
+      paneKey: z.string().min(1),
+      automatic: z.literal(true).optional()
+    })
     .refine((command) => parsePaneKey(command.paneKey)?.tabId === command.tabId)
 )
 

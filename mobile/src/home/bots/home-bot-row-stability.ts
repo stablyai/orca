@@ -1,6 +1,7 @@
-import type { BotRowLine } from '../../../../src/shared/bots/bot-row-line'
-import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
+import type { BotRowLine } from '#shared/bots/sidebar/bot-row-line'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import type { MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
+import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import type { HomeBotRow } from './home-bot-row-views'
 
 export type HomeBotGroupFace = { id: string; name: string; avatar: MobileBotAvatarSource }
@@ -62,6 +63,8 @@ function sameBotRowLine(a: BotRowLine | null, b: BotRowLine | null): boolean {
     return false
   }
   switch (a.kind) {
+    case 'moving':
+      return b.kind === 'moving' && a.text === b.text
     case 'paused':
     case 'permissionNeeded':
     case 'reading':
@@ -77,6 +80,7 @@ function sameBotRowLine(a: BotRowLine | null, b: BotRowLine | null): boolean {
       return (
         b.kind === 'activity' &&
         a.text === b.text &&
+        a.isMessage === b.isMessage &&
         a.at === b.at &&
         a.paneKey === b.paneKey &&
         a.place?.source === b.place?.source &&
@@ -131,7 +135,8 @@ function sameHomeBotRow(a: HomeBotRow, b: HomeBotRow): boolean {
     a.unread !== b.unread ||
     a.needsYou !== b.needsYou ||
     a.activityAt !== b.activityAt ||
-    a.offline !== b.offline
+    a.offline !== b.offline ||
+    a.pending !== b.pending
   ) {
     return false
   }
@@ -143,6 +148,7 @@ function sameHomeBotRow(a: HomeBotRow, b: HomeBotRow): boolean {
       a.lineText === b.lineText &&
       a.itemsNeedingYou === b.itemsNeedingYou &&
       sameBotRowLine(a.line, b.line) &&
+      areStructurallyEqual(a.chats, b.chats) &&
       sameAccessRequests(a.accessRequests, b.accessRequests)
     )
   }

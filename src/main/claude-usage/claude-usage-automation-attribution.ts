@@ -1,7 +1,7 @@
-import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
-import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
-import type { ClaudeUsagePersistedState } from './types'
-import { estimateCostUsd } from './claude-model-pricing'
+import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
+import type { AutomationUsageInput } from '#shared/backend/backend-service-contract'
+import type { ClaudeUsagePersistedState, ClaudeUsageSession } from './types'
+import { estimateCostUsd, withoutFastLabel } from './claude-model-pricing'
 import {
   addBillableTokens,
   NO_TOKENS,
@@ -11,13 +11,17 @@ import {
 import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
 import {
   isRunWorktreeEntry,
-  matchAutomationUsageSessions
+  matchAutomationUsageSessions,
+  pinnedSessionPredatesRun
 } from '../usage/provider-lifecycle/automation-usage-session-match'
 
 type ClaudeUsageStateAccess = {
   getState: () => ClaudeUsagePersistedState
   refresh: (force: boolean) => Promise<{ lastScanError: string | null }>
   isScanning: () => boolean
+  readChatTurn?: (
+    turn: NonNullable<AutomationUsageInput['claudeChatTurn']>
+  ) => Promise<ClaudeUsageSession | null>
 }
 
 export type AutomationRunUsageOptions = {
@@ -28,6 +32,7 @@ export type AutomationRunUsageOptions = {
 
 const DEFAULT_RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const
 const RECENT_RUN_RETRY_WINDOW_MS = 30_000
+const NO_MATCH = 'No Claude usage session matched this run.'
 
 function waitWithAbort(delayMs: number, signal?: AbortSignal): Promise<boolean> {
   if (signal?.aborted) {
@@ -48,6 +53,24 @@ function waitWithAbort(delayMs: number, signal?: AbortSignal): Promise<boolean> 
     timer.unref?.()
     signal?.addEventListener('abort', onAbort, { once: true })
   })
+}
+
+/** Prices each model's own tokens; tokens with no known price use the session's model. */
+function estimateLocationsCostUsd(
+  sessionModel: string | null,
+  locations: ClaudeUsageSession['locationBreakdown']
+): number | null {
+  let costUsd = 0
+  for (const location of locations) {
+    for (const row of location.byModel ?? [{ ...location, model: sessionModel }]) {
+      const rowCostUsd = estimateCostUsd(row.model, row) ?? estimateCostUsd(sessionModel, row)
+      if (rowCostUsd === null) {
+        return null
+      }
+      costUsd += rowCostUsd
+    }
+  }
+  return costUsd
 }
 
 export async function resolveAutomationRunUsage(
@@ -74,7 +97,7 @@ export async function resolveAutomationRunUsage(
     estimatedCostSource: null,
     providerSessionId: null,
     attribution: null,
-    collectedAt: now(),
+    collectedAt,
     unavailableReason,
     unavailableMessage
   })
@@ -82,9 +105,25 @@ export async function resolveAutomationRunUsage(
   if (!access.getState().scanState.enabled) {
     return unavailable('usage_not_enabled', 'Claude usage tracking is not enabled.')
   }
+  if (input.claudeChatTurn !== undefined) {
+    const session = input.claudeChatTurn
+      ? await readCompletedChatTurn(input.claudeChatTurn, access, options, collectedAt)
+      : null
+    if (!access.getState().scanState.enabled) {
+      return unavailable('usage_not_enabled', 'Claude usage tracking is not enabled.')
+    }
+    return session
+      ? knownClaudeRunUsage(session, input.worktreeId, now())
+      : unavailable('no_matching_session', NO_MATCH)
+  }
   const providerSessionId = input.providerSessionId ?? null
   if ((!input.worktreeId && !providerSessionId) || !input.startedAt || !input.completedAt) {
     return unavailable('no_matching_session', 'Run session metadata is incomplete.')
+  }
+
+  // Rescans only move a session's start earlier, so this run can never match.
+  if (pinnedSessionPredatesRun(access.getState().sessions, input)) {
+    return unavailable('no_matching_session', NO_MATCH)
   }
 
   const scanState = await access.refresh(
@@ -161,7 +200,7 @@ export async function resolveAutomationRunUsage(
   }
 
   if (candidates.length === 0) {
-    return unavailable('no_matching_session', 'No Claude usage session matched this run.')
+    return unavailable('no_matching_session', NO_MATCH)
   }
   if (candidates.length > 1) {
     return unavailable(
@@ -170,18 +209,53 @@ export async function resolveAutomationRunUsage(
     )
   }
 
-  const session = candidates[0]
+  return knownClaudeRunUsage(candidates[0], input.worktreeId, now())
+}
+
+async function readCompletedChatTurn(
+  turn: NonNullable<AutomationUsageInput['claudeChatTurn']>,
+  access: ClaudeUsageStateAccess,
+  options: AutomationRunUsageOptions,
+  collectedAt: number
+): Promise<ClaudeUsageSession | null> {
+  const { readChatTurn } = access
+  if (!readChatTurn || options.signal?.aborted) {
+    return null
+  }
+  const read = () => readChatTurn(turn).catch(() => null)
+  let session = await read()
+  if (collectedAt - turn.completedAt <= RECENT_RUN_RETRY_WINDOW_MS) {
+    // Like fresh sessions, a completed turn's final reply can reach disk after the host observes it.
+    for (const delayMs of options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS) {
+      if (
+        session ||
+        !(await waitWithAbort(delayMs, options.signal)) ||
+        !access.getState().scanState.enabled
+      ) {
+        break
+      }
+      session = await read()
+    }
+  }
+  return options.signal?.aborted ? null : session
+}
+
+function knownClaudeRunUsage(
+  session: ClaudeUsageSession,
+  worktreeId: string | null,
+  collectedAt: number
+): AutomationRunUsage {
   const scopedLocations = session.locationBreakdown.filter((entry) =>
-    isRunWorktreeEntry(input.worktreeId, entry)
+    isRunWorktreeEntry(worktreeId, entry)
   )
   const locations = scopedLocations.length > 0 ? scopedLocations : session.locationBreakdown
   const totals = locations.reduce<ClaudeBillableTokens>(addBillableTokens, NO_TOKENS)
-  const estimatedCostUsd = estimateCostUsd(session.model, totals)
+  const estimatedCostUsd = estimateLocationsCostUsd(session.model, locations)
 
   return {
     status: 'known',
     provider: 'claude',
-    model: session.model,
+    model: session.model && withoutFastLabel(session.model),
     inputTokens: totals.inputTokens,
     outputTokens: totals.outputTokens,
     cacheReadTokens: totals.cacheReadTokens,
@@ -192,7 +266,7 @@ export async function resolveAutomationRunUsage(
     estimatedCostSource: estimatedCostUsd === null ? null : 'api_equivalent',
     providerSessionId: session.sessionId,
     attribution: 'provider_session_time_window',
-    collectedAt: now(),
+    collectedAt,
     unavailableReason: null,
     unavailableMessage: null
   }

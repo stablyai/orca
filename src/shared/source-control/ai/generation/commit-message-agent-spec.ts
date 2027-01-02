@@ -4,6 +4,7 @@ import {
   parseOmpModelList
 } from '../../../agent-session/options/model-catalog/omp-model-list-probe'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../../../agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../agent-launch/catalog/tui-agent-selection'
 import { labelFromModelId } from '../../../agent-session/options/model-catalog/model-id-label'
 import { buildPrimaryCommitMessageAgentSpecs } from './commit-message-agent-specs-primary'
@@ -72,6 +73,7 @@ export type CommitMessageAgentSpec = {
       model: string
       thinkingLevel?: string
       toolFree?: boolean
+      systemPrompt?: string
       userArgs?: readonly string[]
     }
   ) => (string | T)[]
@@ -111,6 +113,8 @@ export type CommitMessageModelCapability = {
   contextWindowTokens?: number
   /** The versioned model an alias row runs; absent from an older remote host. */
   resolvedModel?: string
+  /** Outside the agent's own model scope in the asking workspace; pickers list it only when current or searched. */
+  hidden?: boolean
 }
 
 export type CommitMessageAgentCapability = {
@@ -186,6 +190,19 @@ export function isCustomAgentId(id: string | null | undefined): id is CustomAgen
 
 export function getCommitMessageAgentSpec(agentId: TuiAgent): CommitMessageAgentSpec | undefined {
   return COMMIT_MESSAGE_AGENT_SPECS[agentId]
+}
+
+/** The workspace's running agent, or null when it can't generate Source Control text. */
+export function resolveWorkspaceTextAgent(
+  agent: string | undefined,
+  disabledTuiAgents?: Iterable<unknown> | null
+): TuiAgent | null {
+  return isTuiAgent(agent) &&
+    isTuiAgentEnabled(agent, disabledTuiAgents) &&
+    getCommitMessageAgentSpec(agent) &&
+    !isNamingOnlyTextAgent(agent)
+    ? agent
+    : null
 }
 
 export function resolveCommitMessageAgentChoice(

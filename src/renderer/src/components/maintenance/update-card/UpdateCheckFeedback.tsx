@@ -6,11 +6,13 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function UpdateCheckFeedback({
   icon,
   text,
+  wrap,
   onClose,
   action
 }: {
   icon: 'spinner' | 'check' | 'error'
   text: string
+  wrap?: boolean
   onClose?: () => void
   action?: { label: string; url: string }
 }): React.JSX.Element {
@@ -29,7 +31,7 @@ export function UpdateCheckFeedback({
         {icon === 'error' && <AlertCircle className="size-4" />}
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm truncate">{text}</p>
+        <p className={wrap ? 'text-sm wrap-anywhere' : 'text-sm truncate'}>{text}</p>
         {action && (
           <button
             type="button"

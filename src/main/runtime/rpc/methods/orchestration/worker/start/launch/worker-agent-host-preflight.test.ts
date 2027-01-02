@@ -1,205 +1,180 @@
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
-import { structuredAgentRuntimeMetadata } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
-import '../../../../../../orchestration/db/contract-constants'
-import '../../../../../../orchestration/db/messages/mailbox-routing-page'
-import '../../../../../../orchestration/db/dispatch-row-writer'
-import '../../../../../../orchestration/db/attempt-outcome-projection'
-import { createWorkerReleaseFixture } from '../../release/worker-release.test-fixture'
-import { nameRefusingComputer, preflightWorkerAgentOnHost } from './worker-agent-host-preflight'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { syncCustomAcpAgents } from '../../../../../../../acp/launch/custom-acp-launch-registry'
+import type * as StructuredAgentShellEnvironment from '../../../../../../agent-session/environment/structured-agent-shell-environment'
+import { partialRuntimeStore } from '../../../../../../construction/test-context/runtime-store-partial-fixture'
+import { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import { createWorkerLaunchReceipt } from './worker-launch-preferences'
+import { preflightWorkerLaunchMode, WORKER_AGENT_UNAVAILABLE } from './worker-agent-host-preflight'
 
-afterEach(() => {
-  vi.restoreAllMocks()
-})
+const shellState = vi.hoisted(
+  (): { pathEnv: string; onRefresh: ((askedAt: number) => void) | null } => ({
+    pathEnv: '',
+    onRefresh: null
+  })
+)
 
-it('refuses a worker whose agent its computer lacks before any terminal or Dispatch exists', async () => {
-  const { db, runtime, activeRunId, call } = createWorkerReleaseFixture()
-  vi.spyOn(runtime, 'showManagedTerminalWorkspace').mockResolvedValue(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker start reads only the workspace and repo ids.
-    { id: 'repo::worktree', repoId: 'repo' } as never
+vi.mock(
+  '../../../../../../agent-session/environment/structured-agent-shell-environment',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof StructuredAgentShellEnvironment>()
+    return {
+      ...actual,
+      hostShellEnvironment: async () => {
+        const env: NodeJS.ProcessEnv = { ...process.env }
+        delete env.PATH
+        delete env.Path
+        env[process.platform === 'win32' ? 'Path' : 'PATH'] = shellState.pathEnv
+        return env
+      },
+      refreshHostAgentBaseEnvironmentAfterMiss: async (askedAt: number) => {
+        shellState.onRefresh?.(askedAt)
+      }
+    }
+  }
+)
+
+function createExecutable(dir: string, baseName: string): string {
+  const fileName = process.platform === 'win32' ? `${baseName}.cmd` : baseName
+  const filePath = join(dir, fileName)
+  writeFileSync(
+    filePath,
+    process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\nexit 0\n',
+    'utf8'
   )
-  // The host's detection answer: only Claude is installed there.
-  vi.spyOn(runtime, 'detectProjectLaunchContext').mockResolvedValue({
-    agents: ['claude'],
-    workspaceKind: 'git-worktree',
-    executionContext: { kind: 'ssh' }
-  })
-  const task = db.createTask({ spec: 'needs codex', runId: activeRunId })
-
-  const refused = await call('orchestration.workerStart', {
-    task: task.id,
-    from: 'term_coord',
-    agent: 'codex'
-  }).catch((error: unknown) => error)
-
-  expect(refused).toMatchObject({
-    code: 'worker_agent_unavailable',
-    message: expect.stringContaining("Codex isn't installed on this computer")
-  })
-  expect(runtime.createTerminal).not.toHaveBeenCalled()
-  expect(
-    db.db.prepare('SELECT count(*) AS n FROM dispatch_contexts WHERE task_id = ?').get(task.id)
-  ).toEqual({ n: 0 })
-  // A paired server's refusal names that server, as this Orca calls it.
-  expect(nameRefusingComputer(refused, 'g16')).toMatchObject({
-    message: expect.stringContaining("Codex isn't installed on g16")
-  })
-  db.close()
-})
-
-/** A host whose repo `repo` has Claude installed, and whose chat support for it is `support`. */
-function repoHost(support: { supported: boolean; reason?: 'agent' }) {
-  const asked: string[] = []
-  const runtime = {
-    getStructuredAgentSessionCreateSupport: async (place: string | { repo: string }) => {
-      // A workspace about to be created has no worktree to ask about, only its repo.
-      if (typeof place === 'string') {
-        throw new Error(`asked about a worktree: ${place}`)
-      }
-      asked.push(place.repo)
-      return support
-    },
-    detectProjectLaunchContext: async () => ({
-      agents: ['claude' as const],
-      workspaceKind: 'git-worktree' as const,
-      executionContext: { kind: 'ssh' as const }
-    })
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the preflight reads only these runtime methods.
-  return { runtime: runtime as never, asked }
-}
-
-const DEFAULT_CHAT = {
-  mode: 'structured' as const,
-  preferred: 'structured' as const,
-  reason: 'user_default' as const,
-  detail: 'chat'
-}
-
-it("reads a new workspace's chat support from the repo it will be created in, before creating it", async () => {
-  const { runtime, asked } = repoHost({ supported: false, reason: 'agent' })
-  const mode = await preflightWorkerAgentOnHost({
-    runtime,
-    mode: DEFAULT_CHAT,
-    agent: 'claude',
-    creationTarget: { repoSelector: 'repo' }
-  })
-  expect(asked).toEqual(['repo'])
-  // A CLI too old for chats falls back to a terminal before any workspace exists.
-  expect(mode.mode).toBe('terminal')
-})
-
-it("refuses a new workspace's chat worker whose agent the repo's computer lacks", async () => {
-  const { runtime } = repoHost({ supported: true })
-  const refused = await preflightWorkerAgentOnHost({
-    runtime,
-    mode: DEFAULT_CHAT,
-    agent: 'codex',
-    creationTarget: { repoSelector: 'repo' }
-  }).catch((error: unknown) => error)
-  expect(refused).toMatchObject({ code: 'worker_agent_unavailable' })
-})
-
-it('accepts a chat-only dsh install on the native host for structured workers while refusing terminal, WSL, and missing installs', async () => {
-  const binDir = mkdtempSync(join(tmpdir(), 'orca-dsh-preflight-'))
-  const emptyDir = mkdtempSync(join(tmpdir(), 'orca-dsh-empty-'))
-  const binName = process.platform === 'win32' ? 'dsh.cmd' : 'dsh'
-  const binPath = join(binDir, binName)
-  writeFileSync(binPath, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n')
   if (process.platform !== 'win32') {
-    chmodSync(binPath, 0o755)
+    chmodSync(filePath, 0o755)
   }
-  const localHost = (
-    kind: 'local-host' | 'wsl',
-    pathDir: string
-  ): Parameters<typeof preflightWorkerAgentOnHost>[0]['runtime'] => ({
-    getStructuredAgentSessionCreateSupport: async () => ({ supported: true }),
-    detectProjectLaunchContext: async () => ({
-      agents: [],
-      workspaceKind: 'git-worktree',
-      executionContext: {
-        kind: 'host',
-        projectRuntime:
-          kind === 'local-host'
-            ? {
-                status: 'resolved',
-                runtime: {
-                  kind: 'local-host',
-                  hostPlatform: process.platform,
-                  projectId: 'repo',
-                  reason: 'non-windows',
-                  cacheKey: `repo:local-host:${process.platform}`
-                }
-              }
-            : {
-                status: 'resolved',
-                runtime: {
-                  kind: 'wsl',
-                  hostPlatform: 'wsl',
-                  projectId: 'repo',
-                  distro: 'Ubuntu',
-                  reason: 'project-override',
-                  cacheKey: 'repo:wsl:Ubuntu'
-                }
-              }
-      }
-    }),
-    requireStore: () => {
-      const store = {
-        getSettings: () => ({
-          agentDefaultEnv: { dsh: { PATH: pathDir } },
-          nativeChatInheritShellEnvironment: false,
-          nativeChatShellEnvironmentVariables: []
-        })
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: observeChatProgram reads only agentDefaultEnv and shell-env settings from the store.
-      return store as never
+  return baseName
+}
+
+function createPreflightRuntime(): OrcaRuntimeService {
+  const runtime = new OrcaRuntimeService(partialRuntimeStore())
+  vi.spyOn(runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
+    supported: true
+  })
+  return runtime
+}
+
+describe('preflightWorkerLaunchMode custom ACP availability', () => {
+  const dirs: string[] = []
+
+  afterEach(() => {
+    syncCustomAcpAgents([])
+    shellState.pathEnv = ''
+    shellState.onRefresh = null
+    vi.restoreAllMocks()
+    for (const dir of dirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true })
     }
   })
 
-  try {
-    const structured = await preflightWorkerAgentOnHost({
-      runtime: localHost('local-host', binDir),
-      mode: DEFAULT_CHAT,
-      agent: 'dsh',
-      creationTarget: { repoSelector: 'repo' }
-    })
-    expect(structured.mode).toBe('structured')
-
-    // Isolate the missing-program branch from any host-installed `/opt/homebrew/bin/dsh`.
-    const dshProgram = structuredAgentRuntimeMetadata('dsh')?.chatProgram
-    vi.spyOn(dshProgram!, 'resolve').mockResolvedValueOnce({
-      command: 'dsh',
-      prefixArgs: [],
-      env: { PATH: emptyDir }
-    })
-    const missingRefused = await preflightWorkerAgentOnHost({
-      runtime: localHost('local-host', emptyDir),
-      mode: DEFAULT_CHAT,
-      agent: 'dsh',
-      creationTarget: { repoSelector: 'repo' }
-    }).catch((error: unknown) => error)
-    expect(missingRefused).toMatchObject({ code: 'worker_agent_unavailable' })
-
-    const terminalRefused = await preflightWorkerAgentOnHost({
-      runtime: localHost('local-host', binDir),
-      mode: { ...DEFAULT_CHAT, mode: 'terminal', preferred: 'terminal' },
-      agent: 'dsh',
-      creationTarget: { repoSelector: 'repo' }
-    }).catch((error: unknown) => error)
-    expect(terminalRefused).toMatchObject({ code: 'worker_agent_unavailable' })
-
-    const wslRefused = await preflightWorkerAgentOnHost({
-      runtime: localHost('wsl', binDir),
-      mode: DEFAULT_CHAT,
-      agent: 'dsh',
-      creationTarget: { repoSelector: 'repo' }
-    }).catch((error: unknown) => error)
-    expect(wslRefused).toMatchObject({ code: 'worker_agent_unavailable' })
-  } finally {
-    rmSync(binDir, { recursive: true, force: true })
-    rmSync(emptyDir, { recursive: true, force: true })
+  function tempDir(prefix: string): string {
+    const dir = mkdtempSync(join(tmpdir(), prefix))
+    dirs.push(dir)
+    return dir
   }
+
+  function runPreflight(agent: string, workspacePath: string) {
+    return preflightWorkerLaunchMode({
+      runtime: createPreflightRuntime(),
+      mode: { mode: 'structured', preferred: 'structured', reason: 'requested', detail: 'chat' },
+      agent: undefined,
+      params: { from: 'term_coord', spec: 'Do work', agent },
+      resolvedWorktree: { id: 'wt_1', repoId: 'repo_1', path: workspacePath },
+      chat: null,
+      resolvedLaunch: {
+        launch: {
+          customAcpAgent: agent,
+          preferences: undefined,
+          receipt: createWorkerLaunchReceipt({ agent })
+        }
+      }
+    })
+  }
+
+  it('refreshes the cached shell PATH on miss so a newly installed custom ACP program starts', async () => {
+    const emptyBin = tempDir('orca-acp-empty-')
+    const installedBin = tempDir('orca-acp-bin-')
+    const workspace = tempDir('orca-acp-ws-')
+    const command = createExecutable(installedBin, 'sta43146-late-acp')
+    syncCustomAcpAgents([{ id: 'late-path-acp', name: 'Late PATH ACP', command, args: [] }])
+
+    const fixedNow = 1_700_000_000_000
+    vi.spyOn(Date, 'now').mockReturnValue(fixedNow)
+    let refreshedAt: number | undefined
+    shellState.pathEnv = emptyBin
+    shellState.onRefresh = (askedAt) => {
+      refreshedAt = askedAt
+      shellState.pathEnv = installedBin
+    }
+
+    const result = await runPreflight('late-path-acp', workspace)
+    expect(result.mode.mode).toBe('structured')
+    expect(result.launch.customAcpAgent).toBe('late-path-acp')
+    expect(refreshedAt).toBe(fixedNow)
+  })
+
+  it('skips refreshing the shell PATH when the custom ACP program is already on cached PATH', async () => {
+    const installedBin = tempDir('orca-acp-hit-')
+    const workspace = tempDir('orca-acp-ws-hit-')
+    const command = createExecutable(installedBin, 'sta43146-hit-acp')
+    syncCustomAcpAgents([{ id: 'cached-hit-acp', name: 'Cached Hit ACP', command, args: [] }])
+
+    shellState.pathEnv = installedBin
+    shellState.onRefresh = () => {
+      throw new Error('should not refresh shell environment on cached PATH hit')
+    }
+
+    const result = await runPreflight('cached-hit-acp', workspace)
+    expect(result.mode.mode).toBe('structured')
+  })
+
+  it('skips refreshing the shell PATH for a missing explicit path with a separator', async () => {
+    const emptyBin = tempDir('orca-acp-explicit-missing-')
+    const workspace = tempDir('orca-acp-ws-explicit-')
+    syncCustomAcpAgents([
+      {
+        id: 'explicit-missing-acp',
+        name: 'Explicit Missing ACP',
+        command: join(emptyBin, 'missing-binary'),
+        args: []
+      }
+    ])
+
+    shellState.pathEnv = emptyBin
+    shellState.onRefresh = () => {
+      throw new Error('should not refresh shell environment for an explicit missing path')
+    }
+
+    await expect(runPreflight('explicit-missing-acp', workspace)).rejects.toMatchObject({
+      code: WORKER_AGENT_UNAVAILABLE,
+      data: { effectsApplied: false, agent: 'explicit-missing-acp', reason: 'not_installed' }
+    })
+  })
+
+  it('still refuses when the custom ACP program remains absent after refreshing PATH', async () => {
+    const emptyBin = tempDir('orca-acp-still-missing-')
+    const workspace = tempDir('orca-acp-ws-missing-')
+    syncCustomAcpAgents([
+      {
+        id: 'missing-acp',
+        name: 'Missing ACP',
+        command: 'sta43146-nonexistent-acp-bin',
+        args: []
+      }
+    ])
+
+    shellState.pathEnv = emptyBin
+    shellState.onRefresh = () => {
+      shellState.pathEnv = emptyBin
+    }
+
+    await expect(runPreflight('missing-acp', workspace)).rejects.toMatchObject({
+      code: WORKER_AGENT_UNAVAILABLE,
+      data: { effectsApplied: false, agent: 'missing-acp', reason: 'not_installed' }
+    })
+  })
 })

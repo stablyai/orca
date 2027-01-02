@@ -5,15 +5,11 @@ export const REPO_SEARCH_REFS_DEFAULT_LIMIT = 25
 export const REPO_SEARCH_REFS_MAX_LIMIT = 1_000
 
 /** One extra row lets runtime callers report whether the page was truncated. */
-export const REPO_SEARCH_REFS_MAX_SCAN_LIMIT = REPO_SEARCH_REFS_MAX_LIMIT + 1
+const REPO_SEARCH_REFS_MAX_SCAN_LIMIT = REPO_SEARCH_REFS_MAX_LIMIT + 1
 
 /** A positive safe integer is a valid caller request; the execution cap is applied separately. */
 export function isRepoSearchRefsRequestLimit(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
-}
-
-export function isRepoSearchRefsLimit(value: unknown): value is number {
-  return isRepoSearchRefsRequestLimit(value) && value <= REPO_SEARCH_REFS_MAX_LIMIT
 }
 
 export function isRepoSearchRefsScanLimit(value: unknown): value is number {

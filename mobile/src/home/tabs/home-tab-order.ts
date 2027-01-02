@@ -1,10 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useSyncExternalStore } from 'react'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** Everything the owner can place after Feed, in the default order. */
 export const HOME_DESTINATIONS = [
   'bots',
   'agents',
+  'workspaces',
   'activity',
   'usage',
   'automations',
@@ -21,7 +23,10 @@ export const HOME_TAB_ORDER_KEY = 'orca:homeTabOrder:v1'
 const isDestination = (value: unknown): value is HomeDestinationId =>
   HOME_DESTINATIONS.some((id) => id === value)
 
-/** Unknown and repeated ids drop out; ones the saved order predates join the end, under More. */
+const BEFORE_WORKSPACES = HOME_DESTINATIONS.filter((id) => id !== 'workspaces')
+
+/** Unknown and repeated ids drop out; ones the saved order predates join the end, under More. An order from
+ *  before Workspaces was a tab keeps the bar its owner picked, with Workspaces first under More. */
 export function decodeHomeTabOrder(raw: string | null): readonly HomeDestinationId[] {
   let parsed: unknown = null
   try {
@@ -29,9 +34,18 @@ export function decodeHomeTabOrder(raw: string | null): readonly HomeDestination
   } catch {
     return HOME_DESTINATIONS
   }
-  return Array.isArray(parsed)
-    ? [...new Set([...parsed.filter(isDestination), ...HOME_DESTINATIONS])]
-    : HOME_DESTINATIONS
+  if (!Array.isArray(parsed)) {
+    return HOME_DESTINATIONS
+  }
+  const saved = parsed.filter(isDestination)
+  if (saved.includes('workspaces')) {
+    return [...new Set([...saved, ...HOME_DESTINATIONS])]
+  }
+  const older = [...new Set([...saved, ...BEFORE_WORKSPACES])]
+  // Reset saved the default of its day, which is no choice of the owner's.
+  return older.every((id, index) => id === BEFORE_WORKSPACES[index])
+    ? HOME_DESTINATIONS
+    : [...older.slice(0, HOME_BAR_SLOTS), 'workspaces', ...older.slice(HOME_BAR_SLOTS)]
 }
 
 /** Applies a reorder of the listed ids; ones not listed (Artifacts, when no computer has it) keep their place. */
@@ -51,13 +65,11 @@ let current: readonly HomeDestinationId[] = HOME_DESTINATIONS
 let revision = 0
 let saved = current
 let writeChain: Promise<void> = Promise.resolve()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function publish(next: readonly HomeDestinationId[]): void {
   current = next
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 /** Takes the boot batch's read, so the bar's first frame already has the saved order. */
@@ -89,15 +101,8 @@ export function setHomeTabOrder(next: readonly HomeDestinationId[], onFailure: (
   })
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
 const read = (): readonly HomeDestinationId[] => current
 
 export function useHomeTabOrder(): readonly HomeDestinationId[] {
-  return useSyncExternalStore(subscribe, read, read)
+  return useSyncExternalStore(listeners.subscribe, read, read)
 }

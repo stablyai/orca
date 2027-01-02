@@ -1,8 +1,8 @@
 import React from 'react'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import type { DiscardAllArea } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { ConflictResolution } from '#shared/source-control/listing/source-control-entry-actions'
+import type { SourceControlViewMode } from '#shared/ui-chrome/ui-chrome-types'
+import type { DiscardAllArea } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import {
   getSubmoduleExpansionKey,
   isExpandableSubmoduleEntry,
@@ -14,7 +14,7 @@ import { getSourceControlDirectoryActionPaths } from './directory-action-paths'
 import { SourceControlTreeDirectoryRow } from './tree-directory-rows'
 import { SubmodulePlaceholderRow } from './submodule-placeholder-row'
 import { UncommittedEntryRow } from './uncommitted-entry-row'
-import { VirtualizedList } from '../../../ui/virtualized-list'
+import { SourceControlFileList } from './file-list'
 
 const getTreeRowKey = (node: RenderableSourceControlNode): string => node.key
 const getListRowKey = (row: RenderableSubmoduleListItem): string =>
@@ -80,7 +80,9 @@ export function SourceControlSectionFileList({
   workingTreeAbsentPaths: ReadonlySet<string>
 }): React.JSX.Element {
   return sourceControlViewMode === 'tree' ? (
-    <VirtualizedList
+    <SourceControlFileList
+      worktreeId={currentWorktreeId}
+      connectionId={activeConnectionId}
       rows={treeRows}
       scrollElement={fileListScrollElement}
       getRowKey={getTreeRowKey}
@@ -130,7 +132,6 @@ export function SourceControlSectionFileList({
             onSelect={handleSelect}
             onContextMenu={handleContextMenu}
             onRevealInExplorer={revealInExplorer}
-            connectionId={activeConnectionId}
             onOpen={handleOpenDiff}
             onStage={handleStage}
             onResolveConflict={handleResolveConflict}
@@ -145,7 +146,9 @@ export function SourceControlSectionFileList({
       }}
     />
   ) : (
-    <VirtualizedList
+    <SourceControlFileList
+      worktreeId={currentWorktreeId}
+      connectionId={activeConnectionId}
       rows={listRows}
       scrollElement={fileListScrollElement}
       getRowKey={getListRowKey}
@@ -181,7 +184,6 @@ export function SourceControlSectionFileList({
             onSelect={handleSelect}
             onContextMenu={handleContextMenu}
             onRevealInExplorer={revealInExplorer}
-            connectionId={activeConnectionId}
             onOpen={handleOpenDiff}
             onStage={handleStage}
             onResolveConflict={handleResolveConflict}

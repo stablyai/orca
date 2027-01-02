@@ -1,14 +1,14 @@
-import { reportBrowserPageFitScale } from './browser-page-fit-scale-report'
-import type { BrowserViewportPresetId } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { reportBrowserPageFitScale } from '@/lib/browser/guest/browser-page-fit-scale-report'
+import type { BrowserViewportPresetId } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserViewportPresetToOverride,
   getBrowserViewportPreset
-} from '../../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
+} from '#shared/browser/guest-lifecycle/browser-viewport-presets'
 import {
   getBrowserPageViewportContainer,
   readBrowserPageViewportScrollState,
   setBrowserPageViewportPresetSize
-} from './browser-page-viewport'
+} from '@/lib/browser/guest/browser-page-viewport'
 
 /** CDP viewport overrides don't survive cross-origin nav, so a local page reapplies its own on dom-ready. */
 export function reapplyBrowserPageViewportOnLoad(

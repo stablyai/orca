@@ -64,7 +64,13 @@ export type LayoutGroup = { id: string; tabOrder: string[] }
 /** An open editor file minus its unsaved draft (the view's) and what its tab and workspace hold. */
 export type LayoutEditorFile = Omit<
   PersistedOpenFile,
-  'dirtyDraftContent' | 'lastKnownDiskSignature' | 'isPreview' | 'worktreeId'
+  | 'dirtyDraftContent'
+  | 'lastKnownDiskSignature'
+  | 'strandedDrafts'
+  | 'fromProjectMove'
+  | 'workspaceMissing'
+  | 'isPreview'
+  | 'worktreeId'
 >
 
 /** A browser tab minus the live page state its host view reports. */
@@ -88,6 +94,8 @@ export type LayoutLeaf = {
   /** Rises on each pty bind, retire and rollback of this pane in this process. In memory only. */
   ptyGeneration?: number
   incarnationId?: string
+  /** The terminal this pane brought from another workspace, whose id still names that workspace. Void once `ptyId` differs. */
+  movedPtyId?: string
   title?: string
   /** Last grid used to size the terminal at startup. */
   lastGrid?: TerminalGrid
@@ -118,7 +126,7 @@ export type WorkspaceLayout = {
 export type WorkspaceLayoutRecords = {
   defaultTabsAppliedByWorkspace?: Record<string, true>
   clientHostedBrowserPagesByWorkspace?: Record<string, PersistedClientHostedBrowserPage[]>
-  /** Panes main dropped while their terminals may run on (layout-owner builds). */
+  /** Panes main dropped while their terminals may run on. */
   closedTerminalPanesByPaneKey?: ClosedTerminalPanesByPaneKey
 }
 

@@ -1,12 +1,14 @@
 import type React from 'react'
 import { useCallback, useMemo, useRef, useState } from 'react'
-import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
+import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
+import { snapToDevicePixels } from './snap-to-device-pixels'
 import { usePanZoomManualView } from './use-pan-zoom-manual-view'
 import {
   type PanZoomCursor,
   type PanZoomGeometry,
   type PanZoomViewport,
   fittedPanZoomView,
+  panManualView,
   settleView,
   usePanZoomAltHeld,
   usePanZoomViewportSize,
@@ -17,15 +19,15 @@ import {
   type PanZoomInsets,
   type PanZoomPoint,
   type PanZoomSize,
+  canPanPanZoomView,
   getFittedPanZoomView,
   getMaxPanZoom,
   getMinPanZoom,
   getPanZoomFitScale,
   getPanZoomViewOffset,
   isPointOnPanZoomContent,
-  panView,
   zoomViewAt
-} from '../../../../../shared/document-preview/pan-zoom-view'
+} from '#shared/document-preview/pan-zoom-view'
 
 type ZoomStep = (zoom: number, fitScale: number) => number
 
@@ -55,6 +57,7 @@ export function usePanZoomViewport({
   actualSizeClickZoom,
   zoomedDragPans = false,
   metaWheelZooms = false,
+  allowOuterScroll = false,
   cacheKey,
   cacheOwner,
   onClickOutsideContent
@@ -74,6 +77,7 @@ export function usePanZoomViewport({
   zoomedDragPans?: boolean
   /** ⌘+wheel zooms like pinch, as macOS image viewers do; otherwise it pans like a plain wheel. */
   metaWheelZooms?: boolean
+  allowOuterScroll?: boolean
   /** Optional per-pane cache key to preserve pan/zoom transforms across unmount/remount. */
   cacheKey?: string | null
   cacheOwner?: EditorTabViewStateOwner
@@ -144,9 +148,14 @@ export function usePanZoomViewport({
         ? fittedPanZoomView(geometry)
         : (manualView ?? (content ? getFittedPanZoomView(content) : null))
   const scale = geometry && view ? geometry.fitScale * view.zoom : 0
-  const offset = geometry && view ? getPanZoomViewOffset(view, geometry.viewport, scale) : null
+  const offset =
+    geometry && view
+      ? snapToDevicePixels(getPanZoomViewOffset(view, geometry.viewport, scale), scale)
+      : null
 
-  usePanZoomWheel(canvas, geometry, setManualView, metaWheelZooms)
+  const passWheelThrough =
+    allowOuterScroll && !!geometry && !!view && !canPanPanZoomView(view, geometry)
+  usePanZoomWheel(canvas, geometry, setManualView, metaWheelZooms, passWheelThrough)
 
   const zoomTo = useCallback(
     (getNextZoom: ZoomStep) => {
@@ -246,17 +255,7 @@ export function usePanZoomViewport({
         gesture.last = { x: event.clientX, y: event.clientY }
         const delta = { x: event.clientX - last.x, y: event.clientY - last.y }
         // Compose every pointer move even when several arrive before React renders.
-        setManualView((current) => {
-          const from = current ? settleView(current, geometry) : fittedPanZoomView(geometry)
-          return panView(
-            from,
-            delta,
-            geometry.fitScale * from.zoom,
-            geometry.content,
-            geometry.contain ? geometry.viewport : null,
-            geometry.insets
-          )
-        })
+        setManualView((current) => panManualView(current, delta, geometry))
       },
       onPointerUp: (event) => {
         const gesture = ownGesture(event)
@@ -298,10 +297,12 @@ export function usePanZoomViewport({
     ]
   )
 
+  // A viewer that a click beside the image closes keeps its zoom cursor, drawn on the image alone.
+  const showsGrab = zoomedDragPans && !onClickOutsideContent && !atFit
   let cursor: PanZoomCursor | null = null
   if (dragging) {
     cursor = 'grabbing'
-  } else if (altHeld) {
+  } else if (altHeld || (showsGrab && geometry && view && canPanPanZoomView(view, geometry))) {
     cursor = 'grab'
   } else if (geometry && view && (!atFit || clickZoom)) {
     // Zoom is relative to the fit, so a click's target is clickZoom from the fit and 1 otherwise.

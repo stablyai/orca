@@ -5,10 +5,14 @@ import { z } from 'zod'
 import { spawnProcess } from '@orca/process-host'
 import { electronIsolatedProfileSwitches } from '../../../../shared/app-lifecycle/launch/electron-isolated-profile-switches'
 import { headlessServeOzonePlatformSwitches } from '../../../../shared/app-lifecycle/launch/headless-serve-ozone-platform'
-import { BROWSER_SIDECAR_OWNER_ENV } from '../../../../shared/browser/runtime/browser-sidecar-lifetime'
+import {
+  BROWSER_SIDECAR_COOKIE_WARNING,
+  BROWSER_SIDECAR_OWNER_ENV
+} from '#shared/browser/runtime/browser-sidecar-lifetime'
 import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { sliceTailAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { readRuntimeMetadataAsync } from '../../../runtime/rpc/server/runtime-metadata'
 import { electronServeEnvironment } from './electron-serve-browser-environment'
 import { reserveLoopbackPort } from './loopback-port-reservation'
@@ -92,7 +96,7 @@ function formatLaunchFailure(
   stderr: string
 ): string {
   if (spawnError) {
-    const detail = spawnError instanceof Error ? spawnError.message : String(spawnError)
+    const detail = errorMessage(spawnError)
     return `Installed Electron browser provider did not become ready: ${detail}`
   }
   const exitDetail = child.signalCode
@@ -143,6 +147,12 @@ export async function launchElectronSidecarRuntime(options: {
     serialization: 'json'
   })
   onSpawn(child)
+  // Persistence can fail after a healthy startup. Only relay this known warning.
+  child.on('message', (message: unknown) => {
+    if (message === BROWSER_SIDECAR_COOKIE_WARNING) {
+      console.warn(BROWSER_SIDECAR_COOKIE_WARNING)
+    }
+  })
   let spawnError: unknown = null
   // Bundle swaps can race restart; report ENOENT as start failure without crashing orcad.
   const onSpawnError = (error: unknown): void => {

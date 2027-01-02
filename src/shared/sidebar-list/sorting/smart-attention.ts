@@ -24,8 +24,7 @@ import type { MigrationUnsupportedPtyEntry } from '../../agent-status/contracts/
 import { parsePaneKey } from '../../workspace-layout/stable-pane-id'
 
 /** Attention priority: 1 Needs you; 2 recent unrequested Done; 3 Working; 4 stale evidence with a live PTY;
- * 5 Idle (including stopped/aged Done or stale without live PTY). Lower wins; ties use attention timestamps.
- * See docs/smart-worktree-order-redesign.md. */
+ * 5 Idle (including stopped/aged Done or stale without live PTY). Lower wins; ties use attention timestamps. */
 export type SmartClass = 1 | 2 | 3 | 4 | 5
 
 /** Per-sort resolution. Timestamps: needs-you entry start; Done completion; Working latest prior attention
@@ -75,7 +74,7 @@ export function hasFreshAttributedAgentStatus(
 }
 
 /** Latest prior Done/blocked/waiting timestamp, excluding user-stopped turns; null when none qualifies. */
-export function mostRecentAttentionInHistory(history: AgentStateHistoryEntry[]): number | null {
+function mostRecentAttentionInHistory(history: AgentStateHistoryEntry[]): number | null {
   let max = 0
   for (const h of history) {
     // Why: history rows keep the verdict, so filter a stopped turn like the current entry.
@@ -90,6 +89,16 @@ export function mostRecentAttentionInHistory(history: AgentStateHistoryEntry[]):
     }
   }
   return max > 0 ? max : null
+}
+
+/** Sorts Class 3 by most recent prior attention so a just-started turn outranks one working for an hour. */
+function workingAttentionAt(entry: AgentStatusEntry): number {
+  const prior = mostRecentAttentionInHistory(entry.stateHistory)
+  if (prior === null) {
+    return entry.stateStartedAt
+  }
+  // Why: Command Code has no UserPromptSubmit hook; a new prompt only bumps stateStartedAt, so max beats stale prior-attention.
+  return entry.agentType === 'command-code' ? Math.max(prior, entry.stateStartedAt) : prior
 }
 
 /** Fresh hooks outrank title heuristics per pane, never for an entire worktree. */
@@ -113,24 +122,19 @@ export function resolveAttention(panes: PaneInput[], now: number): WorktreeAtten
       const entry = pane.entry
       if (!isAgentStatusFresh(entry, now, AGENT_STATUS_STALE_AFTER_MS)) {
         // Retained PTYs outrank empty panes without claiming completion or outranking reporting panes.
-        if (resolveDecayedAgentRowState(entry, pane.hasLivePty) === 'unverifiable') {
-          const observedAt = agentStatusEvidenceObservedAt(entry)
-          if (
-            Number.isFinite(observedAt) &&
-            (4 < bestCls || (bestCls === 4 && observedAt > bestTs))
-          ) {
-            bestCls = 4
-            bestTs = observedAt
-          }
+        if (resolveDecayedAgentRowState(entry, pane.hasLivePty) !== 'unverifiable') {
+          continue
         }
+        const observedAt = agentStatusEvidenceObservedAt(entry)
+        if (!Number.isFinite(observedAt)) {
+          continue
+        }
+        cls = 4
+        ts = observedAt
+      } else if (!Number.isFinite(entry.stateStartedAt)) {
+        // Why: non-finite stateStartedAt (NaN/Infinity) would poison comparisons; treat as a missing entry.
         continue
-      }
-      // Why: non-finite stateStartedAt (NaN/Infinity) would poison comparisons; treat as a missing entry.
-      if (!Number.isFinite(entry.stateStartedAt)) {
-        continue
-      }
-
-      if (entry.state === 'blocked' || entry.state === 'waiting') {
+      } else if (entry.state === 'blocked' || entry.state === 'waiting') {
         cls = 1
         ts = entry.stateStartedAt
       } else if (entry.state === 'done') {
@@ -147,29 +151,18 @@ export function resolveAttention(panes: PaneInput[], now: number): WorktreeAtten
         ts = completedAt
       } else {
         cls = 3
-        // Why: sort Class 3 by most recent prior attention so a just-started turn outranks one working for an hour.
-        const prior = mostRecentAttentionInHistory(entry.stateHistory)
-        if (prior === null) {
-          ts = entry.stateStartedAt
-        } else if (entry.agentType === 'command-code') {
-          // Why: Command Code has no UserPromptSubmit hook; a new prompt only bumps stateStartedAt, so max beats stale prior-attention.
-          ts = Math.max(prior, entry.stateStartedAt)
-        } else {
-          ts = prior
-        }
+        ts = workingAttentionAt(entry)
       }
-    } else {
+    } else if (pane.status === 'permission') {
       // Title-heuristic fallback: only fires for panes with no fresh hook entry.
-      if (pane.status === 'permission') {
-        cls = 1
-        // Why now: title detector exposes no stateStartedAt; `now` pins it to the top of Class 1 until a hook event.
-        ts = now
-      } else if (pane.status === 'working') {
-        cls = 3
-        ts = pane.worktreeLastActivityAt
-      } else {
-        continue
-      }
+      cls = 1
+      // Why now: title detector exposes no stateStartedAt; `now` pins it to the top of Class 1 until a hook event.
+      ts = now
+    } else if (pane.status === 'working') {
+      cls = 3
+      ts = pane.worktreeLastActivityAt
+    } else {
+      continue
     }
 
     // Min class wins (higher priority); tie-break on max timestamp so the freshest attention event wins.
@@ -318,7 +311,7 @@ export function collectTabPaneInputs(
     return panes
   }
 
-  // Why: split-pane tabs host multiple agents, one title each; mirrors getWorkingAgentsPerWorktree precedence.
+  // Why: split-pane tabs host multiple agents, one title each.
   const tabLayout = sources.terminalLayoutsByTabId?.[tab.id]
   for (const runtimePaneId in paneTitles) {
     if (!Object.hasOwn(paneTitles, runtimePaneId)) {

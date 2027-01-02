@@ -1,9 +1,9 @@
 // Prefer canonical task IDs across resumes; write provisional child rows immediately and correct them in place.
 
-import type { AgentJournalProducerLinkage } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalProducerLinkage } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ClaudeSubagentIds } from './claude-subagent-id-aliases'
 
-export type ClaudeSubagentLinkageVerdict =
+type ClaudeSubagentLinkageVerdict =
   | { kind: 'linked'; linkage: AgentJournalProducerLinkage }
   /** Write with settledLinkageFor now; track a correction for the later announcement. */
   | { kind: 'pending' }
@@ -22,9 +22,9 @@ export type ClaudeAgentLinkageSource = {
   linkageForAgent: (agentId: string) => AgentJournalProducerLinkage
 }
 
-export type ClaudeSubagentLinkageEntry = { attempt: number }
+type ClaudeSubagentLinkageEntry = { attempt: number }
 
-export type ClaudeSubagentLinkageDeps = {
+type ClaudeSubagentLinkageDeps = {
   ids: ClaudeSubagentIds
   trackedFor: (canonicalId: string) => ClaudeSubagentLinkageEntry | null
   /** Forwarded spawn calls may receive announcements; this gates correction tracking, never child attribution. */

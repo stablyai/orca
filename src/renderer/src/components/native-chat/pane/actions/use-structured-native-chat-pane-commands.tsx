@@ -2,30 +2,30 @@ import { useCallback, useMemo } from 'react'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { resolveStructuredSessionOrcaSessionId } from '../../../../runtime/native-chat/orchestration/structured-session-orca-session-id'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
-import type { NativeChatHandOff } from './use-native-chat-hand-off'
 import {
   runNativeChatTerminalPaneShortcut,
   type NativeChatPaneShortcut
 } from '../routing/native-chat-pane-shortcut'
 import type { NativeChatSurfaceMenu } from '../../use-native-chat-surface'
+import { runChatPaneCommand } from '../routing/chat-pane-navigation'
 import { runNativeChatSplitTarget } from '../routing/native-chat-layout-actions'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 
 /** A structured chat's own menu rows and split target, for its chat surface. */
 export function useStructuredNativeChatPaneCommands({
   pane,
-  handOff,
   ownerWorktreeId,
   composerRef,
   sessionContext,
+  handOff,
   rewind
 }: {
   pane: Omit<NativeChatStructuredViewProps, 'mode'>
-  handOff: NativeChatHandOff
-  sessionContext: { messages: readonly NativeChatMessage[]; epoch: string | null }
+  sessionContext: { readMessages: () => readonly NativeChatMessage[]; epoch: string | null }
   ownerWorktreeId: string | null
   composerRef: React.RefObject<NativeChatComposerHandle | null>
+  handOff: NativeChatSurfaceMenu['handOff']
   rewind?: NativeChatSurfaceMenu['rewind']
 }): { menu: NativeChatSurfaceMenu; onSplit: (shortcut: NativeChatPaneShortcut) => boolean } {
   const { tabId, groupId, isVisible, sessionId, target } = pane
@@ -43,21 +43,21 @@ export function useStructuredNativeChatPaneCommands({
       if (terminalPaneActions) {
         return runNativeChatTerminalPaneShortcut(shortcut, terminalPaneActions)
       }
-      // Tab groups have no equalize command; only terminal panes do.
-      return groupId && shortcut !== 'equalize'
+      if (!groupId || shortcut === 'equalize') {
+        return false
+      }
+      return shortcut === 'right' || shortcut === 'down'
         ? runNativeChatSplitTarget(
             { kind: 'workspace-tab', unifiedTabId: tabId, groupId },
             shortcut
           )
-        : false
+        : !!ownerWorktreeId && runChatPaneCommand(ownerWorktreeId, groupId, tabId, shortcut)
     },
-    [groupId, tabId, terminalPaneActions]
+    [ownerWorktreeId, groupId, tabId, terminalPaneActions]
   )
   const menu: NativeChatSurfaceMenu = {
     rewind,
-    // A chat in a terminal pane already hands off through that pane's own menu row.
-    handOffDisabled: handOff.preparing || handOff.dialog !== null,
-    onHandOff: terminalPaneActions === undefined && handOff.available ? handOff.open : undefined,
+    handOff,
     actions: terminalPaneActions,
     resolveOrcaSessionId,
     showTerminalPaneActions: terminalPaneActions !== undefined,

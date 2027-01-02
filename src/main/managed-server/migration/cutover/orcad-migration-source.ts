@@ -1,14 +1,12 @@
 /** Expose fenced-source checks/release through the cutover port; conversion owns terminal assessment, export and fence acquisition. */
-import type { OrcadMigrationSourceKind } from '../../../../shared/orcad-migration/orcad-migration-source-kind'
+import type { OrcadMigrationSourceKind } from '#shared/orcad-migration/orcad-migration-source-kind'
 import type {
   OrcadMigrationCatalogPayload,
   OrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { OrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
-import type {
-  OrcadMigrationExportedBlob,
-  OrcadMigrationManifestExportOptions
-} from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-migration-manifest-export'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import type { OrcadMigrationSourceCutover } from '#shared/orcad-migration/orcad-migration-source-cutover'
+import type { OrcadMigrationExportedBlob } from '../../../persistence/migrating-orcad-catalog/source/automations/orcad-automation-run-history-export'
+import type { OrcadMigrationManifestExportOptions } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-migration-manifest-export'
 import type {
   OrcadMigrationFenceResult,
   OrcadMigrationFenceState

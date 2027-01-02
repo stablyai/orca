@@ -382,6 +382,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     for (const failure of failures) {
       console.error(failure.message ?? failure)
     }
-    process.exit(1)
+    // Allow a pending termination signal to finish releasing the host lease.
+    process.exitCode = 1
   }
 }

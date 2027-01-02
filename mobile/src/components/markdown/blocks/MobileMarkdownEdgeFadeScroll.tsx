@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import {
   Platform,
   ScrollView,
@@ -10,7 +10,8 @@ import {
   type ViewStyle
 } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
-import { hexToRgb } from '../../../../../src/shared/color/rgba-contrast'
+import { hexToRgb } from '#shared/color/rgba-contrast'
+import { scrollsNearScreen } from './scrolls-near-screen'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import type { MarkdownStyles } from '../mobile-markdown-styles'
 
@@ -70,6 +71,8 @@ function TableEdgeFade({
   )
 }
 
+export const MarkdownTableContext = createContext(false)
+
 /** Framed horizontal table scroll wrapper with edge fades when columns overflow the viewport. */
 export function MobileMarkdownTable({
   styles,
@@ -84,7 +87,7 @@ export function MobileMarkdownTable({
       contentContainerStyle={styles.tableScroll}
       fadeColor={String(styles.tableFade.backgroundColor)}
     >
-      {children}
+      <MarkdownTableContext.Provider value>{children}</MarkdownTableContext.Provider>
     </MobileMarkdownEdgeFadeScroll>
   )
 }
@@ -150,6 +153,7 @@ export function MobileMarkdownEdgeFadeScroll({
   return (
     <View style={[localStyles.frame, frameStyle]}>
       <ScrollView
+        ref={scrollsNearScreen}
         horizontal
         showsHorizontalScrollIndicator={false}
         scrollEventThrottle={16}

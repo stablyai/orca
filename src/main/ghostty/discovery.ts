@@ -30,7 +30,7 @@ function windowsRoamingConfigPaths(): string[] {
     : []
 }
 
-export function getGhosttyConfigPaths(): string[] {
+function getGhosttyConfigPaths(): string[] {
   const home = homedir()
   const plat = platform()
 
@@ -76,9 +76,4 @@ export async function findGhosttyConfigPaths(): Promise<string[]> {
   const found = await existingFiles(getGhosttyConfigPaths())
   // Fallback only: discovered files merge with later ones overriding, so Roaming must not shadow Ghostty's own config.
   return found.length > 0 ? found : existingFiles(windowsRoamingConfigPaths())
-}
-
-export async function findGhosttyConfigPath(): Promise<string | null> {
-  const paths = await findGhosttyConfigPaths()
-  return paths[0] ?? null
 }

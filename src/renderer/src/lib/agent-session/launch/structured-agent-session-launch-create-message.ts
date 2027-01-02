@@ -22,7 +22,7 @@ import {
   structuredAgentSessionOptionView,
   structuredAgentSessionSendSelection
 } from '../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
-import { firstFrameOptionState } from '@/components/native-chat/session/options/structured/structured-agent-session-option-first-frame'
+import { firstFrameOptionState } from '@/lib/agent-session/options/structured-agent-session-option-first-frame'
 import {
   applyStructuredLaunchHeldOptions,
   applyStructuredLaunchExplicitOptions,
@@ -36,7 +36,7 @@ import { structuredAgentSessionOwnValue } from '../../../../../shared/agent-sess
 
 /** Freeze what create carries once; later evidence must join this exact input.
  *  `hostTakesExplicitOptions`: the host advertises the create options-mode capability. */
-export function prepareStructuredLaunchCreateMessage(
+function prepareStructuredLaunchCreateMessage(
   state: StructuredLaunchState,
   hostTakesExplicitOptions: boolean
 ): void {

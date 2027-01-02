@@ -1,12 +1,12 @@
 import { execFile } from 'node:child_process'
 import { windowsPowerShellPath, windowsSystemRoot } from '@orca/process-host/windows-system-binary'
-import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../../../../../shared/shell/launch/powershell-command-encoding'
+import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '#shared/shell/launch/powershell-command-encoding'
 
 const POWERSHELL_TIMEOUT_MS = 3_000
 
 type PowerShellRunner = (script: string, timeoutMs: number) => Promise<string>
 
-export type WindowsDefaultRouteEnvironment = {
+type WindowsDefaultRouteEnvironment = {
   platform: NodeJS.Platform
   systemRoot?: string
   runPowerShell?: PowerShellRunner
@@ -44,7 +44,7 @@ $names = @(Get-NetRoute -ErrorAction Stop | Where-Object { $_.State -eq 'Alive' 
 ConvertTo-Json -InputObject $names -Compress`
 }
 
-export function createPowerShellRunner(systemRoot?: string): PowerShellRunner {
+function createPowerShellRunner(systemRoot?: string): PowerShellRunner {
   const powershellPath = windowsPowerShellPath(
     systemRoot !== undefined ? { SystemRoot: systemRoot } : process.env
   )

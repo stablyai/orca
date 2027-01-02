@@ -1,12 +1,14 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { HOST_COPY, hostCopyStatusRowCode } from '../../../../shared/host-copy/host-copy'
-import type { SkillDiscoverySource } from '../../../../shared/skills/discovery/skills'
-import { hostCopyDataCode } from '../../../../shared/host-copy/host-copy-error'
+import { HOST_COPY, hostCopyStatusRowCode } from '#shared/host-copy/host-copy'
+import type { SkillDiscoverySource } from '#shared/skills/discovery/skills'
+import { hostCopyDataCode, hostCopyDataParams } from '#shared/host-copy/host-copy-error'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { antigravityHostCopyText } from '@/components/settings/accounts/antigravity-host-copy-text'
-import { orcaAccountRefusalText } from '@/components/orca-profiles/orca-account-refusal-copy'
-import { googleHostCopyText } from '@/components/bots/google/google-host-copy-text'
+import { antigravityHostCopyText } from '@/lib/host-copy/antigravity-host-copy-text'
+import { branchSwitchHostCopyText } from '@/lib/host-copy/branch-switch-host-copy-text'
+import { claudeHostCopyText } from '@/lib/host-copy/claude-host-copy-text'
+import { orcaAccountRefusalText } from '@/lib/host-copy/orca-account-refusal-copy'
+import { googleHostCopyText } from '#shared/google/google-host-copy-text'
 
 /** A host's fixed sentence in the UI language; any other text is shown as the host sent it. */
 export function hostCopyMessageText(message: string, t: Translate = translate): string {
@@ -17,6 +19,14 @@ export function hostCopyMessageText(message: string, t: Translate = translate): 
       return t('hostCopy.mcpServerRemoved', HOST_COPY.mcpServerRemoved)
     case HOST_COPY.commandNotStarted:
       return t('hostCopy.commandNotStarted', HOST_COPY.commandNotStarted)
+    case HOST_COPY.chatCopyNoConversation:
+      return t('auto.lib.nativeChatCliFork.noSavedConversation', HOST_COPY.chatCopyNoConversation)
+    case HOST_COPY.chatCopySaveUnconfirmed:
+      return t('hostCopy.chatCopySaveUnconfirmed', HOST_COPY.chatCopySaveUnconfirmed)
+    case HOST_COPY.chatCopyNotOnHost:
+      return t('hostCopy.chatCopyNotOnHost', HOST_COPY.chatCopyNotOnHost)
+    case HOST_COPY.chatCopyAfterRewind:
+      return t('hostCopy.chatCopyAfterRewind', HOST_COPY.chatCopyAfterRewind)
     default:
       return message
   }
@@ -34,6 +44,8 @@ export function hostCopyCodeText(
   }
   return (
     antigravityHostCopyText(code, t) ??
+    branchSwitchHostCopyText(code, t, params) ??
+    claudeHostCopyText(code, t, params) ??
     orcaAccountRefusalText(code, t, params) ??
     googleHostCopyText(code, t)
   )
@@ -43,7 +55,7 @@ export function hostCopyCodeText(
  *  else the message as the host sent it. */
 export function hostRpcErrorText(error: Error, t: Translate = translate): string {
   const data = error instanceof RuntimeRpcCallError ? error.response.error.data : undefined
-  return hostCopyCodeText(hostCopyDataCode(data), t) ?? error.message
+  return hostCopyCodeText(hostCopyDataCode(data), t, hostCopyDataParams(data)) ?? error.message
 }
 
 /** A host result's coded sentence in the UI language; no code or an unknown one keeps the host's English. */
@@ -53,12 +65,37 @@ export function hostCopyCodedText(
   t: Translate = translate
 ): string {
   switch (code) {
+    case 'gitLabJobTraceHeadOmitted':
+      return t('hostCopy.gitLabJobTraceHeadOmitted', HOST_COPY.gitLabJobTraceHeadOmitted)
     case 'gitAmInProgress':
       return t('hostCopy.gitAmInProgress', HOST_COPY.gitAmInProgress)
     case 'noMergeInProgress':
       return t('hostCopy.noMergeInProgress', HOST_COPY.noMergeInProgress)
     case 'rebaseStateChanged':
       return t('hostCopy.rebaseStateChanged', HOST_COPY.rebaseStateChanged)
+    case 'workspacePortInvalidTarget':
+      return t('hostCopy.workspacePortInvalidTarget', HOST_COPY.workspacePortInvalidTarget)
+    case 'workspacePortCannotStopSelf':
+      return t('hostCopy.workspacePortCannotStopSelf', HOST_COPY.workspacePortCannotStopSelf)
+    case 'workspacePortOwnershipTimeout':
+      return t('hostCopy.workspacePortOwnershipTimeout', HOST_COPY.workspacePortOwnershipTimeout)
+    case 'workspacePortNotListening':
+      return t('hostCopy.workspacePortNotListening', HOST_COPY.workspacePortNotListening)
+    case 'workspacePortLocalOwnedOnly':
+      return t('hostCopy.workspacePortLocalOwnedOnly', HOST_COPY.workspacePortLocalOwnedOnly)
+    case 'workspacePortOwnershipChanged':
+      return t('hostCopy.workspacePortOwnershipChanged', HOST_COPY.workspacePortOwnershipChanged)
+    case 'workspacePortStopFailed':
+      return t('hostCopy.workspacePortStopFailed', HOST_COPY.workspacePortStopFailed)
+    case 'workspacePortHostMismatch':
+      return t('hostCopy.workspacePortHostMismatch', HOST_COPY.workspacePortHostMismatch)
+    case 'workspacePortSshStopUnsupported':
+      return t(
+        'hostCopy.workspacePortSshStopUnsupported',
+        HOST_COPY.workspacePortSshStopUnsupported
+      )
+    case 'workspacePortNotOnServer':
+      return t('hostCopy.workspacePortNotOnServer', HOST_COPY.workspacePortNotOnServer)
     case undefined:
     default:
       return english

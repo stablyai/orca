@@ -1,5 +1,6 @@
 // Thin REST helpers, host/app resolution, ownership verification, and waking-thread checks for `orca lark`.
-import { botLarkApps, type Bot, type BotLarkLink } from '../../shared/bot-types'
+import { botLarkApps, type Bot, type BotLarkLink } from '#shared/bot-types'
+import { larkAppOfKey } from '#shared/connector-bot-lark-contract'
 import {
   abortedLocalAction,
   resolveLocalActionHost,
@@ -14,7 +15,7 @@ import type { ParsedLarkRef } from './lark-action-refs'
 
 const enc = encodeURIComponent
 
-export type LarkReactionRecord = {
+type LarkReactionRecord = {
   reactionId: string
   emojiType: string
   operatorId: string
@@ -141,7 +142,11 @@ function isLarkActionHost(value: unknown): value is LarkActionHost {
 
 /** Resolves the running LarkHostService (starting it lazily if configured on this host). */
 export function resolveLarkHost(runtime: LocalChatActionRuntime): Promise<LarkActionHost | null> {
-  return resolveLocalActionHost(runtime.larkHost, runtime.larkHostLifecycle, isLarkActionHost)
+  return resolveLocalActionHost(
+    runtime.parts.bots.larkHost,
+    runtime.parts.bots.larkHostLifecycle,
+    isLarkActionHost
+  )
 }
 
 /** Checks that `appId` belongs to `bot` and returns its live REST client and bot open_id. */
@@ -178,7 +183,9 @@ export function isOwnLarkMessage(
   if (!msg.senderId) {
     return false
   }
-  return msg.senderId === appId || (Boolean(botOpenId) && msg.senderId === botOpenId)
+  // Read directly, the id is the server's own; through the client it is Orca's.
+  const sameApp = msg.senderId === appId || msg.senderId === larkAppOfKey(appId).appId
+  return sameApp || (Boolean(botOpenId) && msg.senderId === botOpenId)
 }
 
 /** Checks whether a resolved Lark destination targets the exact conversation/thread that woke this run. */
@@ -198,7 +205,11 @@ export function matchesParsedWaking(
     thread?.threadId ?? (wakingContainerId.startsWith('omt_') ? wakingContainerId : undefined)
   if (wakingThreadId) {
     if (dest.kind === 'thread') {
-      return dest.threadId === wakingThreadId
+      // A thread opened on a chain's question is known only by that message.
+      return (
+        dest.threadId === wakingThreadId ||
+        (!!fetchedMessage && fetchedMessage.messageId === wakingThreadId)
+      )
     }
     if (dest.kind === 'message') {
       if (

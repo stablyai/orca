@@ -1,15 +1,12 @@
 // Hand to bot… on the phone: the desktop's move under the bot's home, then bots.takeOver, through the
 // shared sequence that puts the workspace back when the bot can't take it.
 import * as z from 'zod'
-import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
-import {
-  handOverWorkspace,
-  type HandOverOutcome
-} from '../../../../src/shared/bots/hand-over-workspace'
-import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
-import type { ListedBot } from '../../bots/host-bots-operations'
+import { formatMobileAgentTypeLabel } from '../../agents/mobile-tui-agents'
+import { handOverWorkspace, type HandOverOutcome } from '#shared/bots/work/hand-over-workspace'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { ListedBot } from '../../bots/core/host-bots-operations'
 import { translate } from '../../i18n/mobile-i18n'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
@@ -88,8 +85,8 @@ export function handToBotOwner<B extends Pick<ListedBot, 'folderWorkspaceId'>>(
 }
 
 /** The workspace's agents, as its card names them; they keep running and work for the bot. */
-export function handToBotAgents(row: Worktree): string[] {
-  return (row.agents ?? []).map((agent) => formatAgentTypeLabel(agent.agentType))
+function handToBotAgents(row: Worktree, hostId?: string | null): string[] {
+  return (row.agents ?? []).map((agent) => formatMobileAgentTypeLabel(agent.agentType, hostId))
 }
 
 /** Why a hand-over didn't happen, and where that left the workspace, in the desktop's words. */
@@ -150,7 +147,7 @@ export function handWorkspaceToBot(args: {
               name: handToBotName(row),
               ...(row.repo ? { project: row.repo } : {})
             },
-            agents: handToBotAgents(row),
+            agents: handToBotAgents(row, client.getHostScope?.()),
             ...(goal ? { goal } : {})
           }
         })

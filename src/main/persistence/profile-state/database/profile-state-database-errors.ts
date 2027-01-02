@@ -1,4 +1,6 @@
-export type ProfileStateDatabaseOpenErrorCode =
+import { isSqliteReadOnly } from '../../../sqlite/sqlite-read-failure'
+
+type ProfileStateDatabaseOpenErrorCode =
   | 'unreadable'
   | 'identity-mismatch'
   | 'invalid-profile-id'
@@ -20,6 +22,8 @@ export class ProfileStateDatabaseOpenError extends Error {
 export function isNonCorruptProfileStateOpenError(error: unknown): boolean {
   return (
     error instanceof ProfileStateDatabaseOpenError &&
-    (error.code === 'newer-schema' || error.code === 'wal-shm-unsupported')
+    (error.code === 'newer-schema' ||
+      error.code === 'wal-shm-unsupported' ||
+      isSqliteReadOnly(error.cause))
   )
 }

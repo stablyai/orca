@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
+  useStructuredAgentSessionHostChecksQueuedDeleteText,
+  useStructuredAgentSessionHostChecksQueuedSendText,
   useStructuredAgentSessionHostEditsQueuedMessages,
   useStructuredAgentSessionHostEditsQueuedImages,
   useStructuredAgentSessionHostEditsQueuedSkills,
@@ -17,8 +19,30 @@ export function useQueuedMessageEditTransport(
   const imagesCapable = useStructuredAgentSessionHostEditsQueuedImages(target)
   const skillsCapable = useStructuredAgentSessionHostEditsQueuedSkills(target)
   const reorderCapable = useStructuredAgentSessionHostReordersQueuedMessages(target)
+  const sendFingerprintCapable = useStructuredAgentSessionHostChecksQueuedSendText(target)
+  const deleteFingerprintCapable = useStructuredAgentSessionHostChecksQueuedDeleteText(target)
   return useMemo(
-    () => ({ target, sessionId, capable, imagesCapable, skillsCapable, reorderCapable, write }),
-    [target, sessionId, capable, imagesCapable, skillsCapable, reorderCapable, write]
+    () => ({
+      target,
+      sessionId,
+      capable,
+      imagesCapable,
+      skillsCapable,
+      reorderCapable,
+      sendFingerprintCapable,
+      deleteFingerprintCapable,
+      write
+    }),
+    [
+      target,
+      sessionId,
+      capable,
+      imagesCapable,
+      skillsCapable,
+      reorderCapable,
+      sendFingerprintCapable,
+      deleteFingerprintCapable,
+      write
+    ]
   )
 }

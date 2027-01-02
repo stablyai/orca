@@ -1,7 +1,7 @@
 /// <reference types="chrome" />
 import { z } from 'zod'
-import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
-import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
+import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-extension-url'
+import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
 import { notifyBrowserExtensionListChanged } from '../installation/browser-extension-list-changes'
@@ -48,7 +48,7 @@ function manifestIcons(
  * Chrome's ExtensionInfo. `loaded` is the extension as this profile's session runs it (present
  * only while enabled there); description and icons come from it.
  */
-export function describeManagedBrowserExtension(
+function describeManagedBrowserExtension(
   installed: InstalledBrowserExtension,
   enabled: boolean,
   loaded: Pick<Electron.Extension, 'manifest'> | null

@@ -2,7 +2,7 @@ import type {
   WorkspacePortKillRequest,
   WorkspacePortProbe,
   WorkspacePortScanResult
-} from '../../shared/workspace/ports/workspace-ports'
+} from '#shared/workspace/ports/workspace-ports'
 import { advertisedUrlWatcher, type AdvertisedUrlWatcher } from './advertised-url-watcher'
 import {
   attributePortToNormalizedWorkspaces,

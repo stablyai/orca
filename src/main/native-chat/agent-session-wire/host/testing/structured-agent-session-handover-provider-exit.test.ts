@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   agentJournalSubmissionKey,
   parseAgentJournalItemKey
-} from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { PROVIDER_EXIT_ROW_PREFIX } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
-import { agentSubmissionNeverHandedOver } from '../../../../../shared/agent-session/requests/agent-did-not-start'
-import { dispatchRejectedByTransientStartFailure } from '../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { PROVIDER_EXIT_ROW_PREFIX } from '#shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
+import { agentSubmissionNeverHandedOver } from '#shared/agent-session/requests/agent-did-not-start'
+import { dispatchRejectedByTransientStartFailure } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { StructuredAgentSessionRequestFailure } from '../../observations/structured-agent-session-request-failures'
 import {
   HOST_TEST_NOW,
@@ -60,7 +60,10 @@ function pauseDispatchForFreshAdmission(current: QueuedMessageTestRig): Promise<
       }
       signal?.addEventListener('abort', () => resolve(), { once: true })
     })
-    await admitFreshInput!(() => ({ kind: 'sent' as const, response: Promise.resolve() }), signal)
+    await admitFreshInput!(
+      () => ({ kind: 'write' as const, send: () => Promise.resolve() }),
+      signal
+    )
     return { state: 'admitted' as const }
   })
   return entered
@@ -214,7 +217,7 @@ describe('pre-dispatch handover provider exit', () => {
     })
 
     const sub = (await rig.submission(sent.id))!
-    expect(sub.rejection).toMatchObject({ kind: 'cancelled' })
+    expect(sub.rejection).toMatchObject({ kind: 'cancelled', neverReachedAgent: true })
     expect(agentSubmissionNeverHandedOver(sub)).toBe(false)
     expect(dispatchRejectedByTransientStartFailure(sub)).toBe(false)
     expect(failures).toEqual([])

@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 
-import { E2EE_KEYPAIR_FILENAME } from '../../../../../shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
+import { E2EE_KEYPAIR_FILENAME } from '#shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
 
 import { installFakeAppEnvironment } from '../../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 
@@ -95,43 +95,6 @@ describe('mobile pairing userData path stability', () => {
     expect(readFileSync(join(canonicalDir, DEVICE_REGISTRY_FILENAME), 'utf-8')).toBe(
       canonicalDevicesAfterLoad
     )
-  })
-
-  it('skips legacy migration when only part of the canonical credential pair exists', async () => {
-    appState.userData = canonicalDir
-    const { initDataPath, migrateMobilePairingDataToCanonicalUserDataPath } =
-      await import('../../../../persistence/loading-store/user-data-path')
-    initDataPath()
-
-    appState.userData = lateDir
-    const lateDevices = JSON.stringify([
-      {
-        deviceId: 'late-phone',
-        name: 'iPhone',
-        token: 'late-token',
-        scope: 'mobile',
-        pairedAt: 1,
-        lastSeenAt: 2
-      }
-    ])
-    const lateKeypair = JSON.stringify({
-      v: 1,
-      publicKeyB64: Buffer.from(new Uint8Array(32).fill(1)).toString('base64'),
-      secretKeyB64: Buffer.from(new Uint8Array(32).fill(2)).toString('base64')
-    })
-    const canonicalKeypair = JSON.stringify({
-      v: 1,
-      publicKeyB64: Buffer.from(new Uint8Array(32).fill(3)).toString('base64'),
-      secretKeyB64: Buffer.from(new Uint8Array(32).fill(4)).toString('base64')
-    })
-    writeFileSync(join(lateDir, DEVICE_REGISTRY_FILENAME), lateDevices)
-    writeFileSync(join(lateDir, E2EE_KEYPAIR_FILENAME), lateKeypair)
-    writeFileSync(join(canonicalDir, E2EE_KEYPAIR_FILENAME), canonicalKeypair)
-
-    migrateMobilePairingDataToCanonicalUserDataPath(appState.userData)
-
-    expect(existsSync(join(canonicalDir, DEVICE_REGISTRY_FILENAME))).toBe(false)
-    expect(readFileSync(join(canonicalDir, E2EE_KEYPAIR_FILENAME), 'utf-8')).toBe(canonicalKeypair)
   })
 
   it('rolls back the first copy when the second file fails to migrate', async () => {

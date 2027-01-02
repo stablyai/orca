@@ -1,6 +1,6 @@
-import type { RuntimeFileOpenResult } from '../../shared/file-access/runtime-editor-file-open'
+import type { RuntimeFileOpenResult } from '#shared/file-access/runtime-editor-file-open'
 
-export type FileOpenMode = 'edit' | 'diff'
+type FileOpenMode = 'edit' | 'diff'
 export type OpenChangedMode = FileOpenMode | 'both'
 
 export type FileOpenRecord = {
@@ -13,7 +13,7 @@ export type FileOpenRecord = {
   reason?: string
 }
 
-export type FileOpenChangedResult = {
+type FileOpenChangedResult = {
   worktree: string
   mode: OpenChangedMode
   opened: FileOpenRecord[]

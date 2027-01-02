@@ -1,19 +1,27 @@
-import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import type { RegisterSshRequest } from '../../ssh/application/ssh-application-requests'
 import {
   enrichSshForwardEntries,
   getWorktreeIdsForConnection
 } from '../../ports/ssh-advertised-url-enrichment'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
-import { connectionManager, persistedStore, portForwardManager } from './ssh-ipc-context'
-import { persistPortForwards } from './ssh-port-forward-persistence'
-import { serializePortForwardChange } from './ssh-managed-port-forward-restore'
-import { clearForwardFailure, listUnrestoredPortForwards } from './ssh-port-forward-unrestored'
+import {
+  connectionManager,
+  persistedStore,
+  portForwardManager
+} from '../../ssh/application/ssh-application-context'
+import { persistPortForwards } from '../../ssh/port-forwarding/ssh-port-forward-persistence'
+import { serializePortForwardChange } from '../../ssh/port-forwarding/ssh-managed-port-forward-restore'
+import {
+  clearForwardFailure,
+  listUnrestoredPortForwards
+} from '../../ssh/port-forwarding/ssh-port-forward-unrestored'
 import { PortForwardTornDownError } from '../../ssh/port-forwarding/ssh-port-forward'
 import { addForwardOnFreeLocalPort } from '../../ssh/port-forwarding/forward-local-port-choice'
+import { assertNoLocalServerShadowed } from '../../ssh/port-forwarding/local-server-shadow-check'
 import { savedForwardLocalPorts } from '../../ports/paired-forwards/paired-port-forward-saved'
-import { sshLoopbackPortForwardHost } from '../../../shared/workspace/ports/port-forward-loopback-host'
-import { broadcastPortForwards, enrichDetected } from './ssh-renderer-broadcast'
+import { sshLoopbackPortForwardHost } from '#shared/workspace/ports/port-forward-loopback-host'
+import { broadcastPortForwards, enrichDetected } from '../../ssh/application/ssh-renderer-broadcast'
 
 // Covers a fresh OpenSSH login through a jump host; past it the click reports a failure.
 const FORWARD_LISTENER_TIMEOUT_MS = 20_000
@@ -33,6 +41,7 @@ export function registerSshPortForwardHandlers(handle: RegisterSshRequest): void
         if (!conn) {
           throw new Error(`SSH connection "${args.targetId}" not found`)
         }
+        await assertNoLocalServerShadowed(args.localPort)
         const entry = await portForwardManager!.addForward(
           args.targetId,
           conn,
@@ -144,10 +153,12 @@ export function registerSshPortForwardHandlers(handle: RegisterSshRequest): void
             // The caller opens the address next; a slow SSH login must not hand it a port nothing answers yet.
             listening: {
               timeoutMs: FORWARD_LISTENER_TIMEOUT_MS,
-              isOpen: (started) =>
+              isOpen: async (started) =>
                 connectionManager!.getConnection(targetId) === conn &&
                 !conn.isDisposed() &&
-                portForwardManager!.isForwardServing(started.id, conn)
+                portForwardManager!.isForwardOpen(started.id, conn),
+              // An ssh2 forward already listens; probing it would use up the remote's first connection.
+              listensOnStart: (started) => portForwardManager!.forwardListensOnStart(started.id)
             }
           })
         } catch (error) {
@@ -192,6 +203,10 @@ export function registerSshPortForwardHandlers(handle: RegisterSshRequest): void
         const previous = portForwardManager!
           .listForwards(args.targetId)
           .find((forward) => forward.id === args.id)
+        // Before the edit touches anything, so a refusal leaves the current forward as it was.
+        if (previous && previous.localPort !== args.localPort) {
+          await assertNoLocalServerShadowed(args.localPort)
+        }
         try {
           const entry = await portForwardManager!.updateForward(
             args.id,

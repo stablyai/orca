@@ -1,9 +1,9 @@
 import path from 'node:path'
 import { nativeTheme, type WebContents } from 'electron'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { TerminalConfigImportPreview } from '../../shared/terminal/appearance/terminal-config-import-preview'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TerminalConfigImportPreview } from '#shared/terminal/appearance/terminal-config-import-preview'
 import type { Store } from '../persistence/loading-store/store'
-import { withImportedTerminalColorOverrides } from '../../shared/terminal-themes/terminal-theme-selection'
+import { withImportedTerminalColorOverrides } from '#shared/terminal-themes/terminal-theme-selection'
 import { validateImportSource } from '../configuration-import/import-source-validation'
 import { translateMain } from '../i18n/main-i18n'
 import { chooseTerminalConfigFile } from './choose-config-file'
@@ -23,7 +23,7 @@ export type TerminalConfigMapping = Pick<
   'diff' | 'unsupportedKeys' | 'terminalThemes'
 >
 
-export type TerminalConfigMappingContext = {
+type TerminalConfigMappingContext = {
   currentSettings: GlobalSettings
   /** Directory of a file the user picked, for resolving theme files beside it. */
   pickedConfigDir?: string

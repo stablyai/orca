@@ -23,6 +23,7 @@ import type { PluginLanguagePackRegistration } from '../../../shared/plugins/art
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { supportedIntlLocale } from './intl-locale-support'
 import { createOrcaI18n } from '../../../shared/i18n/orca-i18n-instance'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 
 // Fetch catalogs as data: Chromium caches rejected module imports for the document's lifetime.
 const NON_DEFAULT_LOCALE_URLS: Record<Exclude<SupportedUiLocale, 'en'>, string> = {
@@ -91,34 +92,24 @@ let plainTranslationCacheScope = ''
 // translate() reads only the active language and its fallbacks, so bundles added for other
 // languages (catalog prefetch, plugin packs) must not re-render every useTranslate() consumer.
 let activeResourceVersion = 0
-const translationScopeListeners = new Set<() => void>()
-const notifyTranslationScope = (): void => {
-  for (const listener of translationScopeListeners) {
-    listener()
-  }
-}
+const translationScopeListeners = createListenerSet()
 const onBundleChange = (language: string): void => {
   if (language === i18n.language || i18n.languages?.includes(language)) {
     activeResourceVersion += 1
-    notifyTranslationScope()
+    translationScopeListeners.notify()
   }
 }
 i18n.store.on('added', onBundleChange)
 i18n.store.on('removed', onBundleChange)
 // The language is part of the scope itself, so re-selecting the same one changes nothing.
-i18n.on('languageChanged', notifyTranslationScope)
+i18n.on('languageChanged', translationScopeListeners.notify)
 
 /** Changes exactly when translate() results can change: init, active language or its resources. */
 export function getTranslationScope(): string {
   return `${i18n.isInitialized}\0${i18n.language}\0${activeResourceVersion}`
 }
 
-export function subscribeTranslationScope(listener: () => void): () => void {
-  translationScopeListeners.add(listener)
-  return () => {
-    translationScopeListeners.delete(listener)
-  }
-}
+export const subscribeTranslationScope = translationScopeListeners.subscribe
 
 export function translate(key: string, fallback: string, options?: TOptions): string {
   if (options !== undefined) {
@@ -189,14 +180,52 @@ export function getUiLanguageTag(): string {
 }
 
 /** getUiLanguageTag() when Intl supports it, else the default locale. */
-export function getIntlLocale(): string {
+export function getUiIntlLocale(): string {
   return supportedIntlLocale(getUiLanguageTag(), Intl.DateTimeFormat)
+}
+
+/** The clock picked on this computer; undefined leaves it to the UI language. */
+export const systemHourCycle =
+  typeof window === 'undefined' ? undefined : window.api?.platform?.get?.()?.hourCycle
+
+type IntlHourCycle = Intl.ResolvedDateTimeFormatOptions['hourCycle']
+
+/** systemHourCycle, else the clock of this computer's region. */
+const localHourCycle: IntlHourCycle =
+  systemHourCycle ??
+  new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle
+
+const hourCycleLocales = new Map<string, string>()
+
+function withHourCycle(locale: string, hourCycle: IntlHourCycle): string {
+  if (!hourCycle) {
+    return locale
+  }
+  const key = `${locale}\0${hourCycle}`
+  let tagged = hourCycleLocales.get(key)
+  if (tagged === undefined) {
+    tagged = new Intl.Locale(locale, { hourCycle }).toString()
+    hourCycleLocales.set(key, tagged)
+  }
+  return tagged
+}
+
+/** `locale`'s words on this computer's clock, even when only its region sets that clock. */
+export function withLocalClock(locale: string): string {
+  return withHourCycle(locale, localHourCycle)
+}
+
+/** getUiIntlLocale() carrying the system clock choice, for formatting. */
+export function getIntlLocale(): string {
+  return withHourCycle(getUiIntlLocale(), systemHourCycle)
 }
 
 /** getIntlLocale() for values inside `key`'s copy; English when that copy falls back to English. */
 export function getIntlLocaleForCopy(key: string): string {
   const copy = i18n.getResource(i18n.language, 'translation', key)
-  return typeof copy === 'string' && copy !== '' ? getIntlLocale() : DEFAULT_UI_LOCALE
+  return typeof copy === 'string' && copy !== ''
+    ? getIntlLocale()
+    : withHourCycle(DEFAULT_UI_LOCALE, systemHourCycle)
 }
 
 export function setRendererPluginLanguagePacks(

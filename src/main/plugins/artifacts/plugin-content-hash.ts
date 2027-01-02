@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { pluginPathSegmentError } from '../../../shared/plugins/installation/plugin-path-safety'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { isNestedWorktree } from './plugin-nested-worktree'
 
 // Immutable installs use sorted path/content hashes and reject symlinks to stay self-contained.
@@ -106,6 +107,7 @@ export async function hashPluginTree(
   root: string,
   options: {
     fileDigests?: Map<string, string>
+    fileDigestPaths?: ReadonlySet<string>
     devFolder?: boolean
     manifestPaths?: ReadonlySet<string>
     only?: ReadonlySet<string>
@@ -141,7 +143,10 @@ export async function hashPluginTree(
       hashLength(hash, Buffer.byteLength(rel, 'utf8'))
       hash.update(rel, 'utf8')
       hashLength(hash, file.size)
-      const fileHash = options.fileDigests ? createHash('sha256') : null
+      const fileHash =
+        options.fileDigests && (!options.fileDigestPaths || options.fileDigestPaths.has(rel))
+          ? createHash('sha256')
+          : null
       await hashFileBounded(hash, file, fileHash)
       if (fileHash) {
         options.fileDigests?.set(rel, fileHash.digest('hex'))
@@ -155,7 +160,7 @@ export async function hashPluginTree(
       totalBytes
     }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
 }
 

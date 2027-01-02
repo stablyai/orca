@@ -10,7 +10,7 @@ export type EditorBufferRouteState = WorktreeOperationRouteState & {
 }
 
 /** Every state field a file's identity can read; a change by reference re-resolves identities. */
-export const EDITOR_BUFFER_ROUTE_INPUT_KEYS = [
+const EDITOR_BUFFER_ROUTE_INPUT_KEYS = [
   'repos',
   'worktreesByRepo',
   'detectedWorktreesByRepo',
@@ -21,6 +21,7 @@ export const EDITOR_BUFFER_ROUTE_INPUT_KEYS = [
   'removedRuntimeEnvironmentIds',
   'runtimeEnvironments',
   'settings',
+  'wslMovedProjects',
   'editorBufferIdentityRevision'
 ] as const satisfies readonly (keyof EditorBufferRouteState)[]
 
@@ -111,7 +112,7 @@ export function editorBufferRouteInputsChanged(
 
 const propertyIsEnumerable = Object.prototype.propertyIsEnumerable
 
-/** Merge only the 11 route inputs without cloning the full monolithic store state. */
+/** Merge only the route inputs without cloning the full monolithic store state. */
 export function mergeEditorBufferRouteState(
   state: EditorBufferRouteState,
   write: Partial<EditorBufferRouteState>

@@ -7,8 +7,8 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 
 /** full: "Send 3 notes", short: "Send 3", icon: send icon + count. */
-export type SendNotesTier = 'full' | 'short' | 'icon'
-export type SendNotesNoun = 'notes' | 'comments'
+type SendNotesTier = 'full' | 'short' | 'icon'
+type SendNotesNoun = 'notes' | 'comments'
 /** md is 28px; sm (24px) is only for rows shorter than 36px. */
 export type SendNotesButtonSize = 'md' | 'sm'
 
@@ -175,7 +175,7 @@ export function SendNotesSlot({
   )
 }
 
-export type SendNotesButtonProps = Omit<
+type SendNotesButtonProps = Omit<
   React.ComponentProps<typeof Button>,
   'children' | 'size' | 'variant'
 > & {
@@ -189,6 +189,8 @@ export type SendNotesButtonProps = Omit<
   chevron?: boolean
   /** In a row sized by 24px controls, lay out as 24px so the row keeps its height. */
   flush?: boolean
+  /** Shown in the tooltip while disabled, in place of the button's action label. */
+  disabledReason?: string
 }
 
 export const SendNotesButton = React.forwardRef<HTMLButtonElement, SendNotesButtonProps>(
@@ -202,6 +204,7 @@ export const SendNotesButton = React.forwardRef<HTMLButtonElement, SendNotesButt
       chevron = true,
       flush = false,
       disabled,
+      disabledReason,
       ...props
     },
     ref
@@ -220,6 +223,7 @@ export const SendNotesButton = React.forwardRef<HTMLButtonElement, SendNotesButt
     const tier = tierProp ?? slot?.tier ?? 'full'
     const name = sendNotesAccessibleName(t, count, noun)
     const isDisabled = Boolean(disabled) || sending
+    const showDisabledReason = isDisabled && Boolean(disabledReason)
     const button = (
       <Button
         ref={ref}
@@ -229,6 +233,7 @@ export const SendNotesButton = React.forwardRef<HTMLButtonElement, SendNotesButt
         className={flush ? '-my-0.5' : undefined}
         disabled={isDisabled}
         aria-label={sending ? t('components.notes.sendButton.sending', 'Sending…') : name}
+        aria-description={showDisabledReason ? disabledReason : undefined}
         {...props}
       >
         <SendNotesFaceContent face={{ count, noun, size, sending, chevron }} tier={tier} />
@@ -236,10 +241,18 @@ export const SendNotesButton = React.forwardRef<HTMLButtonElement, SendNotesButt
     )
     return (
       <Tooltip>
-        <TooltipTrigger asChild>{button}</TooltipTrigger>
+        <TooltipTrigger asChild>
+          {showDisabledReason ? (
+            <span className="inline-flex" aria-disabled>
+              {button}
+            </span>
+          ) : (
+            button
+          )}
+        </TooltipTrigger>
         {!sending ? (
           <TooltipContent side="bottom" sideOffset={6}>
-            {name}
+            {showDisabledReason ? disabledReason : name}
           </TooltipContent>
         ) : null}
       </Tooltip>

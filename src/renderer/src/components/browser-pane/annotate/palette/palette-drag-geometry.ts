@@ -34,7 +34,7 @@ export function measurePaletteSizes(bounds: HTMLElement, palette: HTMLElement): 
   }
 }
 
-export function paletteBottomClearance(bottomInset: number): number {
+function paletteBottomClearance(bottomInset: number): number {
   return Math.max(0, bottomInset - PALETTE_BOTTOM_INSET_PX)
 }
 
@@ -59,7 +59,7 @@ export function samePaletteSizes(a: PaletteSizes, b: PaletteSizes): boolean {
 }
 
 /** The sizes a drag was measured against, where it started, and the saved position it started from. */
-export type PaletteDragStart = {
+type PaletteDragStart = {
   boundsWidth: number
   boundsHeight: number
   paletteWidth: number

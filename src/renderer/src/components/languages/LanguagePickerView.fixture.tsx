@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { XIcon } from 'lucide-react'
 import { Dialog } from '@/components/ui/dialog'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import { SUPPORTED_UI_LOCALES } from '../../../../shared/i18n/ui-locale'
+import { SUPPORTED_UI_LOCALES } from '#shared/i18n/ui-locale'
 import { getUiLanguageNativeLabel } from '@/i18n/supported-languages'
 import type { LanguageRowModel } from './LanguagePackRow'
 import { LanguagePickerView, type LanguagePickerViewProps } from './LanguagePickerView'
@@ -89,6 +89,7 @@ const base: LanguagePickerViewProps = {
   onQueryChange: noop,
   pinned: null,
   builtIns: builtIns('system'),
+  official: [pack('fr', 'stablyai', { needsInstall: false })],
   community: allCommunity(),
   catalogStatus: 'ready',
   catalogSupported: true,

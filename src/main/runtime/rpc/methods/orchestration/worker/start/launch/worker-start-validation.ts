@@ -19,18 +19,18 @@ import type { FederationAttachStartInput } from '../../../../../../../../shared/
 import {
   assertWorkerLaunchPreferencesCreateTerminal,
   createWorkerLaunchReceipt,
-  resolveWorkerLaunchPreferences
+  formatDroppedInheritedLaunchWarning,
+  resolveWorkerLaunchPreferences,
+  type ResolvedWorkerLaunch
 } from './worker-launch-preferences'
 import type { WorkerStartInput } from '../worker-start-input'
-
-type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences>
 
 const inFlightMissingAgentDetection = new Map<string, Promise<string[] | null>>()
 
 function detectHostAgentsForHint(runtime: OrcaRuntimeService): Promise<string[] | null> {
   let host = HOST_DEFAULT_AGENT_DETECTION
   try {
-    host = resolveConfiguredWindowsAgentDetectionHost(runtime.requireStore())
+    host = resolveConfiguredWindowsAgentDetectionHost(runtime.parts.host.requireStore())
   } catch {
     host = HOST_DEFAULT_AGENT_DETECTION
   }
@@ -55,6 +55,51 @@ function detectHostAgentsForHint(runtime: OrcaRuntimeService): Promise<string[] 
 const TERMINAL_WITH_AGENT_REFUSAL =
   '--terminal continues the agent already running there, in its current conversation. To start fresh, use --worktree or --agent without --terminal.'
 
+function rejectCreationAndSetupOptions(
+  params: {
+    name?: string
+    repo?: string
+    baseBranch?: string
+    setup?: string
+    setupSource?: string
+    terminal?: string
+  },
+  creation: { remote: boolean; selectors: readonly string[] }
+): void {
+  const options = [
+    ...(params.name ? ['--name'] : []),
+    ...(params.repo ? ['--repo'] : []),
+    ...(params.baseBranch ? ['--base-branch'] : []),
+    ...(params.setup ? ['--setup'] : []),
+    ...(params.setupSource ? ['setupSource'] : [])
+  ]
+  if (options.length === 0) {
+    return
+  }
+  const list = options.join(', ')
+  const target = `${creation.remote ? 'remote ' : ''}${creation.selectors.join(' or ')} worktrees`
+  const selectorHint = creation.selectors.map((selector) => `--worktree ${selector}`).join(' or ')
+  const extras = [
+    ...(creation.remote && !params.repo ? ['--repo <repo>'] : []),
+    ...(params.terminal ? ['--agent <agent>'] : [])
+  ]
+  const extraText = extras.length > 0 ? ` with ${extras.join(' and ')}` : ''
+  const folderRepoHint =
+    creation.remote || params.repo ? '' : ' A folder workspace also needs --repo <repo>.'
+  const createPrefix = params.terminal ? 'Or remove --terminal and pass' : 'Or pass'
+  throw new OrchestrationError(
+    'invalid_argument',
+    `Creation and setup options (${list}) apply only to ${target}.`,
+    {
+      invalidOptions: options,
+      nextSteps: [
+        `Remove ${list} when reusing an existing worktree or terminal.`,
+        `${createPrefix} ${selectorHint}${extraText} to create a new worktree.${folderRepoHint}`
+      ]
+    }
+  )
+}
+
 export function validateFederatedWorkerStartPlacement(
   params: WorkerStartInput,
   createsWorktree: boolean
@@ -71,11 +116,11 @@ export function validateFederatedWorkerStartPlacement(
       '--terminal cannot combine with remote new-worktree creation.'
     )
   }
-  if (!createsWorktree && (params.name || params.repo || params.baseBranch || params.setup)) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Creation and setup options apply only to remote new-child or new-top-level worktrees.'
-    )
+  if (!createsWorktree) {
+    rejectCreationAndSetupOptions(params, {
+      remote: true,
+      selectors: ['new-child', 'new-top-level']
+    })
   }
   if (params.terminal && params.agent) {
     throw new OrchestrationError('invalid_argument', TERMINAL_WITH_AGENT_REFUSAL)
@@ -93,7 +138,8 @@ export async function prepareLocalWorkerStart(args: {
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
-}): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
+  listedEfforts?: readonly string[] | null
+}): Promise<{ agent: TuiAgent | undefined; launch: ResolvedWorkerLaunch; warning?: string }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
   if (params.terminal && params.agent) {
@@ -105,11 +151,35 @@ export async function prepareLocalWorkerStart(args: {
       '--terminal cannot combine with new-worktree creation.'
     )
   }
-  if (!createsWorktree && (params.name || params.repo || params.baseBranch || params.setup)) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Creation and setup options apply only to new-child or new-top-level worktrees.'
-    )
+  if (!createsWorktree) {
+    rejectCreationAndSetupOptions(params, {
+      remote: false,
+      selectors: ['new-child', 'new-top-level']
+    })
+  }
+  // Local aliases have resolved to built-in IDs. Only a registered chat connector can remain.
+  if (params.agent && !isTuiAgent(params.agent)) {
+    const preferences = params.model || params.effort
+    if (createsWorktree || (preferences && !params.inheritedLaunchPreferences)) {
+      throw new OrchestrationError(
+        'capability_unsupported',
+        'A custom ACP worker needs an existing workspace and uses its configured chat settings.'
+      )
+    }
+    return {
+      agent: undefined,
+      warning: preferences
+        ? formatDroppedInheritedLaunchWarning(
+            params,
+            'custom ACP workers use their configured chat settings.'
+          )
+        : undefined,
+      launch: {
+        customAcpAgent: params.agent,
+        preferences: undefined,
+        receipt: createWorkerLaunchReceipt({ agent: params.agent })
+      }
+    }
   }
   return resolveWorkerStartAgent({
     runtime,
@@ -119,6 +189,7 @@ export async function prepareLocalWorkerStart(args: {
     agent: params.agent,
     model: params.model,
     effort: params.effort,
+    listedEfforts: args.listedEfforts,
     inheritedLaunchPreferences: params.inheritedLaunchPreferences,
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
@@ -129,7 +200,7 @@ export async function prepareFederationAttachmentWorkerStart(args: {
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
-}): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
+}): Promise<{ agent: TuiAgent | undefined; launch: ResolvedWorkerLaunch }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
   if (createsWorktree && !params.repo) {
@@ -144,14 +215,8 @@ export async function prepareFederationAttachmentWorkerStart(args: {
       '--terminal cannot combine with remote new-worktree creation.'
     )
   }
-  if (
-    !createsWorktree &&
-    (params.name || params.repo || params.baseBranch || params.setup || params.setupSource)
-  ) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Creation and setup options apply only to remote new-top-level worktrees.'
-    )
+  if (!createsWorktree) {
+    rejectCreationAndSetupOptions(params, { remote: true, selectors: ['new-top-level'] })
   }
   if (params.terminal && params.agent) {
     throw new OrchestrationError('invalid_argument', TERMINAL_WITH_AGENT_REFUSAL)
@@ -179,16 +244,17 @@ async function resolveWorkerStartAgent(args: {
   agent?: string
   model?: string
   effort?: string
+  listedEfforts?: readonly string[] | null
   inheritedLaunchPreferences?: boolean
   missingAgentMessage: string
-}): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
+}): Promise<{ agent: TuiAgent | undefined; launch: ResolvedWorkerLaunch }> {
   const agent = args.agent
     ? isTuiAgent(args.agent)
       ? args.agent
-      : args.runtime.resolveOrchestrationAgentLauncher?.(args.agent)
+      : args.runtime.parts.workers.resolveOrchestrationAgentLauncher(args.agent)
     : undefined
   if (!args.terminal && !agent) {
-    const { disabledTuiAgents } = args.runtime.getClientSettings()
+    const { disabledTuiAgents } = args.runtime.parts.host.getClientSettings()
     const enabled = TUI_AGENT_AUTO_PICK_ORDER.filter((id) =>
       isTuiAgentEnabled(id, disabledTuiAgents)
     )
@@ -211,19 +277,23 @@ async function resolveWorkerStartAgent(args: {
     )
   }
   if (agent) {
-    args.runtime.validateOrchestrationAgentLauncher(agent)
-    return {
+    args.runtime.parts.workers.validateOrchestrationAgentLauncher(agent)
+    const launch = resolveWorkerLaunchPreferences({
       agent,
-      launch: resolveWorkerLaunchPreferences({
-        agent,
-        openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
-        createsWorktree: args.createsWorktree,
-        ...(args.surface ? { surface: args.surface } : {}),
-        model: args.model,
-        effort: args.effort,
-        inheritedLaunchPreferences: args.inheritedLaunchPreferences
-      })
-    }
+      openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
+      createsWorktree: args.createsWorktree,
+      ...(args.surface ? { surface: args.surface } : {}),
+      model: args.model,
+      effort: args.effort,
+      listedEfforts: args.listedEfforts,
+      inheritedLaunchPreferences: args.inheritedLaunchPreferences
+    })
+    // The command builder needs the listing that admitted this effort, or it drops the flag.
+    const preferences =
+      launch.preferences?.effort && args.listedEfforts
+        ? { ...launch.preferences, listedEfforts: args.listedEfforts }
+        : launch.preferences
+    return { agent, launch: { ...launch, preferences } }
   }
   return {
     agent: undefined,

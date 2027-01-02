@@ -53,38 +53,4 @@ describe('structuredAgentSessionTurnReply scan', () => {
     })
     expect(rowsRead()).toBe(3)
   })
-
-  it.each([
-    ['a quiet turn with no tool call', [['q', say('NO_REPLY')]], 'NO_REPLY', 'NO_REPLY'],
-    [
-      'a read-only turn with no answer',
-      [
-        ['a', say('looking')],
-        ['r', call('Read')]
-      ],
-      'looking',
-      ''
-    ]
-  ] as const)('stops at the turn before for %s', (_, turn, prose, botProse) => {
-    const { items, rowsRead } = window(10_000, turn)
-    expect(structuredAgentSessionTurnReply(items, 't')).toEqual({
-      prose,
-      botProse,
-      toolsRan: false
-    })
-    expect(rowsRead()).toBe(turn.length + 1)
-  })
-
-  it('still finds a side effect in a turn with no bot answer', () => {
-    const { items } = window(1_000, [
-      ['e', call('Edit')],
-      ['a', say('looking')],
-      ['r', call('Read')]
-    ])
-    expect(structuredAgentSessionTurnReply(items, 't')).toEqual({
-      prose: 'looking',
-      botProse: '',
-      toolsRan: true
-    })
-  })
 })

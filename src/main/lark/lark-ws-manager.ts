@@ -1,9 +1,10 @@
 // Manages 1 outbound WebSocket Long Connection per Feishu/Lark Custom App via LarkWsClient.
 import {
+  larkAppOfKey,
   larkEndpoints,
   type LarkRegion,
   type LarkWsFailureReason
-} from '../../shared/connector-bot-lark-contract'
+} from '#shared/connector-bot-lark-contract'
 import { resolveLarkEndpoints } from './lark-endpoint-overrides'
 import { larkConnectorOn } from './lark-switch'
 import type { LarkStateStore } from './lark-state-store'
@@ -41,14 +42,14 @@ export type LarkWsHistoryEntry = {
   detail?: string
 }
 
-export type LarkWsAppConfig = {
+type LarkWsAppConfig = {
   appId: string
   appSecret: string
   region: LarkRegion
   domainOverride?: string
 }
 
-export type LarkWsHandlers = {
+type LarkWsHandlers = {
   onMessage?: (event: LarkInboundMessageEvent) => void | Promise<void>
   onCardAction?: (
     event: LarkCardActionEvent
@@ -57,10 +58,12 @@ export type LarkWsHandlers = {
   onStateChange?: (appId: string, state: LarkWsConnectionState, detail?: string) => void
 }
 
-export type LarkWsManagerOptions = {
+type LarkWsManagerOptions = {
   stateStore: LarkStateStore
   handlers: LarkWsHandlers
   isEnabled?: () => boolean
+  /** Its bot is being moved: a message is refused, so that Lark sends it again, to whoever has the bot. */
+  turnsAway?: (appId: string) => boolean
   now?: () => number
   cardActionTimeoutMs?: number
   failedRestartDelayMs?: number
@@ -86,7 +89,7 @@ export class LarkWsManager {
   private readonly restartTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly failedRestartDelayMs: number
 
-  constructor(options: LarkWsManagerOptions) {
+  constructor(private readonly options: LarkWsManagerOptions) {
     this.stateStore = options.stateStore
     this.handlers = options.handlers
     this.isEnabled = options.isEnabled ?? larkConnectorOn
@@ -106,7 +109,8 @@ export class LarkWsManager {
     if (!this.isEnabled()) {
       return false
     }
-    if (!LARK_APP_ID_PATTERN.test(config.appId)) {
+    const { appId: wireAppId, serverAddress } = larkAppOfKey(config.appId)
+    if (!LARK_APP_ID_PATTERN.test(wireAppId)) {
       console.warn('[lark-ws] refusing to connect: malformed app id')
       return false
     }
@@ -128,10 +132,10 @@ export class LarkWsManager {
     const history = this.historyByApp.get(config.appId) ?? []
     this.historyByApp.set(config.appId, history)
 
-    const domain = resolveLarkEndpoints(
-      larkEndpoints(config.region).openApiBaseUrl,
-      config.domainOverride
-    ).wsBaseUrl
+    const domain = serverAddress
+      ? `https://${serverAddress}`
+      : resolveLarkEndpoints(larkEndpoints(config.region).openApiBaseUrl, config.domainOverride)
+          .wsBaseUrl
     this.configFailures.delete(config.appId)
 
     const recordState = (
@@ -154,9 +158,10 @@ export class LarkWsManager {
     }
 
     const client = new LarkWsClient({
-      appId: config.appId,
+      appId: wireAppId,
       appSecret: config.appSecret,
       domain,
+      serverAddress,
       onReady: () => recordState('connected'),
       onReconnecting: () => {
         // An auto-retry after failure hitting a transient error must keep showing failed until connected.
@@ -191,6 +196,9 @@ export class LarkWsManager {
         const decoded = decodeInboundMessageEvent(config.appId, raw)
         if (!decoded) {
           return
+        }
+        if (this.options.turnsAway?.(config.appId)) {
+          throw new Error('its bot is being moved')
         }
         // Official Feishu/Lark rule: deduplicate on message_id, NOT event_id.
         if (!this.stateStore.markMessageSeen(config.appId, decoded.messageId, this.now())) {

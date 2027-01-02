@@ -8,33 +8,13 @@ import {
   type CodexPromptClaim,
   type CodexPromptRegistry
 } from './codex-prompt-registry'
+import { decodeQuestionOptionId } from '../../../../shared/agent-session/requests/prompts/question-option-id'
 
 export const CODEX_APPROVAL_DECISIONS = ['accept', 'acceptForSession', 'decline', 'cancel'] as const
 export type CodexApprovalDecision = (typeof CODEX_APPROVAL_DECISIONS)[number]
 
 function isCodexApprovalDecision(optionId: string): optionId is CodexApprovalDecision {
   return CODEX_APPROVAL_DECISIONS.some((decision) => decision === optionId)
-}
-
-export function encodeCodexQuestionOptionId(questionId: string, answer: string): string {
-  return `${encodeURIComponent(questionId)}:${encodeURIComponent(answer)}`
-}
-
-export function decodeCodexQuestionOptionId(
-  optionId: string
-): { questionId: string; answer: string } | null {
-  const separator = optionId.indexOf(':')
-  if (separator <= 0) {
-    return null
-  }
-  try {
-    return {
-      questionId: decodeURIComponent(optionId.slice(0, separator)),
-      answer: decodeURIComponent(optionId.slice(separator + 1))
-    }
-  } catch {
-    return null
-  }
 }
 
 export type CodexPreparedAnswer =
@@ -48,7 +28,10 @@ export function prepareCodexPromptAnswer(
   response: AgentSessionPromptResponse
 ): CodexPreparedAnswer {
   if (prompt.formReply) {
-    return { kind: 'reply', reply: Object.assign({}, prompt.formReply(response), { _meta: null }) }
+    return {
+      kind: 'reply',
+      reply: Object.assign({ content: null }, prompt.formReply(response), { _meta: null })
+    }
   }
   if (prompt.method !== CODEX_USER_INPUT_METHOD) {
     if (response.kind !== 'option' || !isCodexApprovalDecision(response.optionId)) {
@@ -68,7 +51,7 @@ export function prepareCodexPromptAnswer(
   const decoded =
     optionId === undefined
       ? { questionId: entry.questionId, answer: entry.other?.trim() ?? '' }
-      : (prompt.optionAnswers.get(optionId) ?? decodeCodexQuestionOptionId(optionId))
+      : (prompt.optionAnswers.get(optionId) ?? decodeQuestionOptionId(optionId))
   const questionId =
     (decoded?.questionId
       ? (prompt.questionIdAliases.get(decoded.questionId) ?? decoded.questionId)
@@ -97,7 +80,7 @@ function codexMcpElicitationReply(decision: CodexApprovalDecision): Record<strin
 }
 
 /** Accumulate answers until Codex's single reply can include every question. */
-export function applyCodexPromptAnswer(
+function applyCodexPromptAnswer(
   prompt: CodexPendingPrompt,
   prepared: CodexPreparedAnswer
 ): Record<string, unknown> | null {

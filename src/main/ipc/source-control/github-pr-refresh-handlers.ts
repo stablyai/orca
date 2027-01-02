@@ -2,8 +2,8 @@ import type {
   GitHubPRRefreshCandidate,
   GitHubPRRefreshEnqueueResult,
   GitHubPRRefreshReason
-} from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { RuntimeEventsPart } from '../../runtime/events/runtime-events-part'
 import type { GitHubPRBranchLookupOptions } from '../../github/client/lookup/pull-request-lookup-data'
 import {
   clearVisiblePRRefreshWindow,
@@ -21,6 +21,7 @@ import { pullRequestChangeObserver } from '../../github/pull-requests/refresh/pu
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StatsCollector } from '../../stats/collector'
+import { countPR } from '../../stats/count-pr'
 import { recordFoundPRStats } from '../../stats/pr-refresh-stats-feed'
 import {
   applyRegisteredRepoToPRRefreshCandidate,
@@ -31,7 +32,7 @@ import {
   isPRRefreshCandidateRegistered,
   readGitHubRepoUnlessWslStopped,
   validateAutomaticPRRefreshCandidate
-} from './github-repo-routing'
+} from '../../github/repositories/github-repo-routing'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 
 const visibilityCleanupRegistered = new Set<number>()
@@ -39,7 +40,7 @@ const visibilityCleanupRegistered = new Set<number>()
 export function registerGitHubPRRefreshHandlers(
   store: Store,
   stats: StatsCollector,
-  runtime: Pick<OrcaRuntimeService, 'notifyPullRequestChangedForRemoteClients'>,
+  events: Pick<RuntimeEventsPart, 'notifyPullRequestChangedForRemoteClients'>,
   ipc: IpcHandleRegistrar,
   rendererPort: PRRefreshRendererPort
 ): void {
@@ -47,7 +48,7 @@ export function registerGitHubPRRefreshHandlers(
   setPRRefreshRendererPort(rendererPort)
   // Only the desktop drives the coordinator; serve and orcad have no publisher, so phones keep polling there.
   addPRRefreshOutcomeObserver(
-    pullRequestChangeObserver((change) => runtime.notifyPullRequestChangedForRemoteClients(change))
+    pullRequestChangeObserver((change) => events.notifyPullRequestChangedForRemoteClients(change))
   )
   setPRRefreshRegistrationCheck((candidate) =>
     isPRRefreshCandidateRegistered(candidate, store.getRepos())
@@ -102,7 +103,7 @@ export function registerGitHubPRRefreshHandlers(
       const lookupOptionArgs: [] | [GitHubPRBranchLookupOptions] = lookupOptions
         ? [lookupOptions]
         : []
-      // The sidebar card fallback polls this; only a manual refresh may start the distro (E9).
+      // The sidebar card fallback polls this; only a manual refresh may start the distro.
       const { getPRForBranch } = await import('../../github/client/lookup/get-pr-for-branch')
       const pr = await readGitHubRepoUnlessWslStopped(
         store,
@@ -118,13 +119,8 @@ export function registerGitHubPRRefreshHandlers(
           ),
         { wake: args.wakeWslDistro === true }
       )
-      if (pr && !stats.hasCountedPR(pr.url)) {
-        stats.record({
-          type: 'pr_created',
-          at: Date.now(),
-          repoId: repo.id,
-          meta: { prNumber: pr.number, prUrl: pr.url }
-        })
+      if (pr) {
+        countPR(stats, repo.id, pr)
       }
       return pr
     }

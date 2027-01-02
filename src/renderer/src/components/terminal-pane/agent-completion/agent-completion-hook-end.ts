@@ -1,8 +1,5 @@
 import type { AgentCompletionStatusSnapshot } from './agent-completion-coordinator-types'
-
-function isFiniteTurnCompletedAt(value: number | undefined): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
-}
+import { isFiniteNumber } from '#shared/validation/finite-number'
 
 export function completionIdentityFor(
   state: string,
@@ -43,10 +40,10 @@ export function sameCompletionIdentity(
 export function hookCompletionIdentity(payload: AgentCompletionStatusSnapshot): string | null {
   // State clocks can remain pinned across turns/done restatements; host turn-end stamps distinguish actual completions.
   const namedByHostTurnEnd =
-    !isFiniteTurnCompletedAt(payload.turnCompletedAt) &&
+    !isFiniteNumber(payload.turnCompletedAt) &&
     payload.state === 'done' &&
-    isFiniteTurnCompletedAt(payload.turnEndedAt)
-  const timestamp = isFiniteTurnCompletedAt(payload.turnCompletedAt)
+    isFiniteNumber(payload.turnEndedAt)
+  const timestamp = isFiniteNumber(payload.turnCompletedAt)
     ? payload.turnCompletedAt
     : namedByHostTurnEnd
       ? payload.turnEndedAt

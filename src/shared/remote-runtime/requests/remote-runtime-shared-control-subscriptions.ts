@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 import {
   getCleanupRequest,
-  getSubscriptionId
+  getSubscriptionId,
+  isEndResult
 } from '../control/remote-runtime-shared-control-protocol'
 import {
   finishSharedControlSubscription,
@@ -46,6 +47,10 @@ export function handleSharedControlLogicalResponse(args: {
   }
   if (args.response.ok) {
     const subscriptionId = getSubscriptionId(args.response.result)
+    // Pre-ready snapshot/live frames carry no server ID yet; wait for ready or end.
+    if (!subscriptionId && !isEndResult(args.response.result)) {
+      return
+    }
     if (subscriptionId) {
       args.subscription.remoteSubscriptionId = subscriptionId
     }

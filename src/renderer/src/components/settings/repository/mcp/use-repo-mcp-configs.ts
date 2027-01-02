@@ -3,19 +3,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { composeWorktreeId, getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { composeWorktreeId, getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
   getWorktreeExecutionHostId,
   parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   canInspectLocalMcpConfigRoot,
-  inspectMcpConfigContent,
-  MCP_CONFIG_CANDIDATES,
   MCP_STARTER_CONFIG
-} from '../../../../../../shared/mcp/configuration/mcp-config'
+} from '#shared/mcp/configuration/mcp-config'
 import { useAppStore } from '../../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStoreWithHostStatuses } from '../../../../store/slices/runtime-status/views/use-runtime-status-view'
@@ -36,11 +34,11 @@ import { writeRuntimeFile } from '@/runtime/files/mutations/runtime-file-mutatio
 import {
   assertFileWriteApplied,
   missingOrIdenticalPrecondition
-} from '../../../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { appStoreActions } from '@/store/actions'
 
@@ -131,15 +129,7 @@ export function useRepoMcpConfigs(repo: Repo) {
       ),
     [configs]
   )
-  const missingInspections = useMemo(
-    () =>
-      MCP_CONFIG_CANDIDATES.map((candidate): LoadedMcpConfigInspection => ({
-        ...inspectMcpConfigContent(candidate, null),
-        absolutePath: joinPath(targetRootPath, candidate.relativePath)
-      })),
-    [targetRootPath]
-  )
-  const canCreateStarter = detectedCount === 0 && !inspectionUnavailable
+  const canCreateStarter = configs.length > 0 && detectedCount === 0 && !inspectionUnavailable
 
   const loadConfigs = useCallback(async (): Promise<void> => {
     if (!mountedRef.current) {
@@ -149,7 +139,7 @@ export function useRepoMcpConfigs(repo: Repo) {
     const isCurrent = (): boolean => mountedRef.current && loadGenerationRef.current === generation
     const failUnavailable = (message: string): void => {
       if (isCurrent()) {
-        setConfigs(missingInspections)
+        setConfigs([])
         setInspectionUnavailableMessage(message)
       }
     }
@@ -205,7 +195,6 @@ export function useRepoMcpConfigs(repo: Repo) {
     connectionId,
     fileContext,
     isWindows,
-    missingInspections,
     mountedRef,
     runtimeEnvironmentId,
     sshConnectionStatus,
@@ -315,5 +304,3 @@ export function useRepoMcpConfigs(repo: Repo) {
     handleCreateStarter
   }
 }
-
-export type RepoMcpConfigs = ReturnType<typeof useRepoMcpConfigs>

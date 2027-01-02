@@ -12,11 +12,12 @@ import type {
   CmdJRankedProjectSearchResult
 } from '@/components/cmd-j/palette-project-results'
 import type { RecentWorkspaceTabRow } from '@/lib/workspace/search/palette/recent-workspace-tab-rows'
-import type { Worktree } from '../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { CREATE_WORKSPACE_QUICK_ACTION_ID } from '@/components/cmd-j/quick-actions'
 import type { CREATE_WORKTREE_ITEM_ID } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 
 import type { CmdJTaskSearchResult } from '../cmd-j/task-search-results'
+import type { PaletteChat } from '../cmd-j/palette-chat-names'
 import type { PaletteExtraResult } from '../cmd-j/palette-extra-results'
 
 export type TaskPaletteItem = { id: string; type: 'task'; result: CmdJTaskSearchResult }
@@ -69,6 +70,7 @@ export type ExtraPaletteItem = {
   type: 'extra'
   sourceId: string
   result: PaletteExtraResult
+  chat?: PaletteChat
 }
 
 export type SectionHeader = { id: string; type: 'section-header'; label: string }
@@ -85,7 +87,7 @@ export type HintRow = {
   label: string
   onSeeMore?: () => void
 }
-export type CreateWorktreePaletteItem = {
+type CreateWorktreePaletteItem = {
   id: typeof CREATE_WORKTREE_ITEM_ID
   type: 'create-worktree'
 }

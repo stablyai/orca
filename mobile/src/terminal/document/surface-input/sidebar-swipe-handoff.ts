@@ -2,9 +2,9 @@
 // decides with the same thresholds as the page's own content swipe, then forwards the touch.
 
 /** A swipe is decided once it has moved this far (CSS px). */
-export const SIDEBAR_SWIPE_SLOP = 10
+const SIDEBAR_SWIPE_SLOP = 10
 /** How much more sideways than vertical a swipe must be to count as sideways. */
-export const SIDEBAR_SWIPE_HORIZONTAL_DOMINANCE = 1.5
+const SIDEBAR_SWIPE_HORIZONTAL_DOMINANCE = 1.5
 
 /** Whether a drag that has moved (dx, dy) is a leftward sideways swipe; null while it hasn't decided. */
 export function isLeftwardSwipe(dx: number, dy: number): boolean | null {

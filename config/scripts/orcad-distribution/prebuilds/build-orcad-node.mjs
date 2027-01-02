@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Builds one orcad package for a server target and, for the build host's own target, places the
-// pinned Node it references at `<out>/../runtimes/node-<sha256>/` (design D2).
+// pinned Node it references at `<out>/../runtimes/node-<sha256>/`.
 import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import {
@@ -94,7 +94,7 @@ export async function buildOrcadNode({ target, outputDir, sharedJavaScript, env 
       ORCAD_TEMPLATE_JAVASCRIPT: sharedJavaScript ?? '',
       ORCAD_BUILD_TARGET: target,
       ORCAD_OUT_DIR: outputDir,
-      ORCAD_PREBUILDS_DIR: ORCAD_PREBUILDS_DIR,
+      ORCAD_PREBUILDS_DIR,
       ...(runtimePath ? { ORCAD_NODE_RUNTIME_PATH: runtimePath } : {})
     },
     stdio: 'inherit',

@@ -1,5 +1,6 @@
-import type { SshTarget, SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
-import type { SshConnection, SshCachedCredentials } from './ssh-connection'
+import type { SshTarget, SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import type { SshCachedCredentials } from '../authentication/ssh-sign-in'
+import type { SshConnection } from './ssh-connection'
 import type { SshConnectionCallbacks } from './ssh-connection-callbacks'
 import { recordSshConnectionOpened, recordSshConnectionReused } from './ssh-connection-attribution'
 import {
@@ -7,14 +8,24 @@ import {
   isSshCredentialDeclined
 } from '../authentication/ssh-credential-decline'
 import { createSshUserDisconnectedError, isSshUserDisconnected } from './ssh-user-disconnect'
-import { SSH_CONNECT_IN_PROGRESS_SUFFIX } from '../../../shared/remote-runtime/ssh/ssh-sign-in-required-copy'
+import { SSH_CONNECT_IN_PROGRESS_SUFFIX } from '#shared/remote-runtime/ssh/ssh-sign-in-required-copy'
 import { markSshSessionStartFailure } from './ssh-session-start-failure'
+import { targetIdentityFiles } from '../system-transport/system-ssh-args'
 import { createSshHostAsleepError, isSshHostHeldAsleep } from './ssh-host-sleep-hold'
 
 /** A remembered sign-in only applies to the endpoint it was given for; an edited host must ask. */
 function signInEndpoint(target: SshTarget): string {
-  const { configHost, host, port, username, identityFile, proxyCommand, jumpHost } = target
-  return JSON.stringify([configHost, host, port, username, identityFile, proxyCommand, jumpHost])
+  const { configHost, host, port, username, proxyCommand, jumpHost } = target
+  return JSON.stringify([
+    configHost,
+    host,
+    port,
+    target.portPinned,
+    username,
+    targetIdentityFiles(target),
+    proxyCommand,
+    jumpHost
+  ])
 }
 
 export class SshConnectionManager {
@@ -176,9 +187,10 @@ export class SshConnectionManager {
     )
   }
 
+  /** Background redial after a wake; one that failed on a declined sign-in waits for the user. */
   async reconnect(targetId: string): Promise<void> {
     const conn = this.connections.get(targetId)
-    if (!conn) {
+    if (!conn || (conn.getState().status === 'auth-failed' && isSshCredentialDeclined(targetId))) {
       return
     }
     await conn.reconnect()

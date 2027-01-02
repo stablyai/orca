@@ -8,8 +8,8 @@ import {
   type ComputerRefusal,
   type ComputerRegisterRequest,
   type PendingComputerOpen
-} from '../../shared/connector-computer-contract'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+} from '#shared/connectors/connector-computer-contract'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import type { ConnectorFailure } from '../connector-cloud/connector-cloud-request'
 import type { InviteWakeEvent } from '../connector-cloud/connector-invite-wake'
@@ -47,6 +47,8 @@ export type PhoneAccountAccessDeps = {
   /** Null until this computer has its pairing key. */
   computer: () => Pick<ComputerRegisterRequest, 'name' | 'platform' | 'publicKey'> | null
   onComputerReady: (listener: () => void) => () => void
+  /** The sign-in service knows this computer's key, or could not be told now. Never rejects. */
+  keyTold: () => Promise<unknown>
   passes: Pick<PhonePassVerifier, 'verify'>
   mintCode: (
     deviceName: string | undefined,
@@ -200,6 +202,12 @@ export class PhoneAccountAccess {
       return REGISTER_INTERVAL_MS
     }
     void this.phones.signOutRemoved()
+    // First, as phones list only a computer whose key the sign-in service knows.
+    await this.deps.keyTold()
+    // A pairing reset meanwhile gave this computer another key.
+    if (this.serving !== serving || this.deps.computer()?.publicKey !== computer.publicKey) {
+      return 0
+    }
     const body: ComputerRegisterRequest = {
       v: 1,
       ...computer,

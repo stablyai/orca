@@ -1,11 +1,8 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import {
-  isDshSessionLogPath,
-  selectDshCanonicalGenerationFiles
-} from '../../../../shared/dsh-session-log'
-import { getDshHome } from '../../../dsh/hook-settings'
-import type { AiVaultAgentSource } from '../../discovery/session-scanner-agent-sources'
+import { isDshSessionLogPath, selectDshCanonicalGenerationFiles } from '#shared/dsh-session-log'
+import { getDshHome } from '../../../dsh/dsh-home'
+import type { AiVaultAgentSource } from '../../discovery/ai-vault-agent-source'
 
 function dshSessionRootDirs(
   overrideDir: string | undefined,
