@@ -1363,6 +1363,7 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "terminalScrollPreview": "在這裡捲動可預覽效果。按住 Alt 或 Option 快速捲動。",
     "sidebarSections": {
       "title": "側邊欄區塊",
       "hide": "隱藏此區塊",

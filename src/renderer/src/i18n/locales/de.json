@@ -1366,6 +1366,7 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "terminalScrollPreview": "Hier scrollen zum Testen. Für schnelles Scrollen Alt oder Option gedrückt halten.",
     "sidebarSections": {
       "title": "Bereiche der Seitenleiste",
       "hide": "Diesen Bereich ausblenden",

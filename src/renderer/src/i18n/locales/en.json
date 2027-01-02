@@ -1380,6 +1380,7 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "terminalScrollPreview": "Scroll here to preview. Hold Alt or Option for fast scrolling.",
     "sidebarSections": {
       "title": "Sidebar sections",
       "hide": "Hide this section",

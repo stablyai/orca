@@ -824,6 +824,7 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "terminalScrollPreview": "Faites défiler ici pour essayer. Maintenez Alt ou Option pour accélérer.",
     "sidebarSections": {
       "title": "Sections de la barre latérale",
       "hide": "Masquer cette section",

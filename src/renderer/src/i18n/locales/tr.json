@@ -1366,6 +1366,7 @@
     "refreshingDetails": "Kontrol ayrıntıları yenileniyor…"
   },
   "settings": {
+    "terminalScrollPreview": "Denemek için burada kaydırın. Hızlı kaydırmak için Alt veya Option tuşunu basılı tutun.",
     "pages": {
       "groups": {
         "agents": "Ajanlar",

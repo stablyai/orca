@@ -1494,6 +1494,7 @@
     "refreshingDetails": "Обновление сведений о проверке…"
   },
   "settings": {
+    "terminalScrollPreview": "Прокрутите здесь для проверки. Для ускорения удерживайте Alt или Option.",
     "pages": {
       "groups": {
         "agents": "Агенты",
