@@ -17,6 +17,7 @@ import { DeepLinkState } from './deep-link-state'
 import { DesktopCore } from '../core-desktop/desktop-core'
 import { PluginInstallLinkState } from './open-routing/skill-share-deep-link-state'
 import { OsOpenedDocumentState } from './open-routing/os-opened-documents'
+import { OsOpenedFolderState } from './open-routing/os-opened-folder'
 import {
   DEFAULT_GPU_CRASH_FALLBACK_THRESHOLD,
   DEFAULT_GPU_CRASH_FALLBACK_WINDOW_MS,
@@ -87,6 +88,7 @@ export const mainProcessState = {
   pluginInstallLinks: new PluginInstallLinkState(),
   // Buffer OS Open With before any renderer listener exists.
   osOpenedDocuments: new OsOpenedDocumentState(),
+  osOpenedFolder: new OsOpenedFolderState(),
   // Window existence does not prove listener readiness; only the renderer pull does, otherwise pushes silently vanish.
   osDocumentOpenListenerReady: false,
   firstWindowStartupServicesReady: Promise.resolve(),

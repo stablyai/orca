@@ -86,6 +86,12 @@ export const uiStateAndMenuCommandsApi = {
   },
   consumePendingMarkdownFileOpens: (): Promise<MarkdownDocument[]> =>
     ipcRenderer.invoke('ui:consumePendingMarkdownFileOpens'),
+  onOpenedFolderPending: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    return subscribeToIpc('ui:openedFolderPending', listener)
+  },
+  consumePendingOpenedFolder: (): Promise<string | null> =>
+    ipcRenderer.invoke('ui:consumePendingOpenedFolder'),
   onOpenSetupGuide: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:openSetupGuide', listener)

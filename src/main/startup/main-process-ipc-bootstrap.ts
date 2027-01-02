@@ -147,6 +147,7 @@ export function registerMainProcessIpcHandlers(): void {
     quitAfterRendererStoppedAllSessions(event.sender.id, backendIncarnation)
   )
   ipcMain.handle('ui:consumePendingPluginInstallLink', () => state.pluginInstallLinks.consume())
+  ipcMain.handle('ui:consumePendingOpenedFolder', () => state.osOpenedFolder.consume())
   // Pull delivers cold-start Open With and proves the listener is ready for later pushes.
   ipcMain.handle('ui:consumePendingMarkdownFileOpens', async () => {
     state.osDocumentOpenListenerReady = true

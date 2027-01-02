@@ -82,11 +82,13 @@ export function desktopHandoffArguments(pending: {
   deepLinks: { drainArguments: () => string[] }
   pluginInstallLinks: { consume: () => string | null }
   osOpenedDocuments: { consume: () => string[] }
+  osOpenedFolder: { drainArguments: () => string[] }
 }): string[] {
   const pluginLink = pending.pluginInstallLinks.consume()
   return [
     ...pending.deepLinks.drainArguments(),
     ...(pluginLink ? [pluginLink] : []),
-    ...pending.osOpenedDocuments.consume()
+    ...pending.osOpenedDocuments.consume(),
+    ...pending.osOpenedFolder.drainArguments()
   ]
 }

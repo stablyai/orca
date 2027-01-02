@@ -63,6 +63,7 @@ import { registerPluginViewIpcBridge } from '@/components/plugins/view/plugin-vi
 import { registerPluginLinkIpcBridge } from '@/components/plugins/declarative/plugin-link-ipc-bridge'
 import { registerPreflightWslRetryIpcBridge } from '@/runtime/hosts/wsl/preflight-wsl-retry-ipc-bridge'
 import { registerOsMarkdownFileOpenBridge } from '@/app-shell/ipc-events/native-app/os-markdown-file-open-bridge'
+import { registerOsFolderOpenBridge } from '@/app-shell/ipc-events/native-app/os-folder-open-bridge'
 import { registerBotDeepLinkIpcBridge } from './bot-deep-link-ipc-bridge'
 import { registerProjectCatalogIpcBridge } from '@/app-shell/ipc-events/workspace-catalog/project-catalog-ipc-bridge'
 import { registerRateLimitIpcBridge } from '@/app-shell/ipc-events/native-app/rate-limit-ipc-bridge'
@@ -259,6 +260,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerOrcaProfileAuthIpcBridge(unsubs)
   registerWorkspaceShortcutIpcBridge(unsubs)
   registerOsMarkdownFileOpenBridge(unsubs)
+  registerOsFolderOpenBridge(unsubs)
   installStageSavesForOtherWindows(unsubs)
   installRemovedWindowTextNotices(unsubs)
   registerBotDeepLinkIpcBridge(unsubs)

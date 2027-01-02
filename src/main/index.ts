@@ -41,6 +41,7 @@ import {
 } from './startup/profile-startup/single-instance-lock'
 import type { DeepLink } from './startup/deep-link-state'
 import { resolveOsOpenedDocuments } from './startup/open-routing/os-opened-documents'
+import { openFolderArgument } from './startup/open-routing/os-opened-folder'
 import {
   formatProfileStateStartupFailure,
   isDivergedProfileStateFailure,
@@ -135,6 +136,8 @@ function requestDesktopActivation(
     sendToMainWindow('ui:openPluginInstallLink', link)
   })
   state.osOpenedDocuments.capture(argv, publishOsOpenedDocuments)
+  // Only a doorbell: the renderer pulls the folder, so it is delivered exactly once.
+  state.osOpenedFolder.capture(argv, () => sendToMainWindow('ui:openedFolderPending'))
   // Only an explicit `orca open` may show a tray-closed window from an automated launch.
   if (launchKind === 'background' && !argvRequestsBackgroundOpen(argv)) {
     return
@@ -242,15 +245,22 @@ if (preflightReady) {
     event.preventDefault()
     requestDesktopActivation([url], 'open')
   })
-  // macOS can deliver Open With before ready; claim only supported paths.
+  // macOS can deliver Open With before ready.
   app.on('open-file', (event, filePath) => {
     if (isWindowlessBundleRestarting()) {
       return
     }
+    // Electron reads this when the listener returns, before the folder check can finish.
+    event.preventDefault()
+    // Also check document names: a folder can be called `notes.md`, and the document queue skips it.
+    void openFolderArgument(filePath).then((argument) => {
+      if (argument && !isWindowlessBundleRestarting()) {
+        requestDesktopActivation([argument], 'open')
+      }
+    })
     if (!state.osOpenedDocuments.captureFilePaths([filePath], publishOsOpenedDocuments)) {
       return
     }
-    event.preventDefault()
     // Cold-start activation must wait for Electron readiness; servers have no pending window.
     if (app.isReady() || state.isServeMode || isOrcadSidecarLaunch()) {
       requestDesktopActivation([], 'open')
@@ -264,6 +274,7 @@ if (preflightReady) {
   state.pluginInstallLinks.capture(process.argv)
   // The first renderer pulls on mount; nothing listens this early.
   state.osOpenedDocuments.capture(process.argv)
+  state.osOpenedFolder.capture(process.argv)
   registerMainProcessIpcHandlers()
   installMainProcessQuitHandlers()
   void app.whenReady().then(async () => {

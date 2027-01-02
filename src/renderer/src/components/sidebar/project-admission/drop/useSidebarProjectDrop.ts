@@ -97,6 +97,50 @@ function refuseSidebarProjectDrop(route: SidebarProjectDropRoute): boolean {
   return false
 }
 
+/** Opens Add Project with a folder from this computer filled in, or says why it can't be added. */
+export async function openAddProjectForLocalFolder(
+  path: string,
+  isCurrent: () => boolean = () => true
+): Promise<void> {
+  try {
+    const route = await routeDroppedPath(path)
+    if (!isCurrent() || refuseSidebarProjectDrop(route)) {
+      return
+    }
+    const stat = await window.api.fs.stat({ filePath: path, access: userNamedFileAccess() })
+    if (!isCurrent()) {
+      return
+    }
+    if (!stat.isDirectory) {
+      toast.error(
+        translate(
+          'auto.components.sidebar.useSidebarProjectDrop.451a4638db',
+          'Drop a folder to add it as a project.'
+        )
+      )
+      return
+    }
+    appStoreActions.openModal(
+      'add-repo',
+      route.kind === 'wsl-host'
+        ? { droppedHostPath: { hostId: route.hostId, path: route.linuxPath } }
+        : { droppedLocalPath: route.kind === 'local' ? route.path : path }
+    )
+  } catch (error) {
+    if (isCurrent()) {
+      toast.error(
+        translate(
+          'auto.components.sidebar.useSidebarProjectDrop.f34a286c0d',
+          'Could not add dropped folder.'
+        ),
+        {
+          description: readIpcErrorDetail(error) ?? String(error)
+        }
+      )
+    }
+  }
+}
+
 type SidebarProjectDropHandlers = {
   onDragEnter: (event: React.DragEvent<HTMLElement>) => void
   onDragLeave: (event: React.DragEvent<HTMLElement>) => void
@@ -109,7 +153,6 @@ export function useSidebarProjectDrop(): {
   affordance: ReturnType<typeof getSidebarProjectDropAffordance>
 } {
   const t = useTranslate()
-  const openModal = appStoreActions.openModal
   const { focusedRuntimeId, runtimeEnvironments, wslHostsEnabled } = useAppStoreFields(
     ['settings', 'runtimeEnvironments'],
     useShallow((s) => {
@@ -170,48 +213,7 @@ export function useSidebarProjectDrop(): {
       handlingDropRef.current = true
       setIsHandlingDrop(true)
       await runWithFinally(
-        async () => {
-          try {
-            const route = await routeDroppedPath(pathResolution.path)
-            if (!mountedRef.current || refuseSidebarProjectDrop(route)) {
-              return
-            }
-            const stat = await window.api.fs.stat({
-              filePath: pathResolution.path,
-              access: userNamedFileAccess()
-            })
-            if (!mountedRef.current) {
-              return
-            }
-            if (!stat.isDirectory) {
-              toast.error(
-                translate(
-                  'auto.components.sidebar.useSidebarProjectDrop.451a4638db',
-                  'Drop a folder to add it as a project.'
-                )
-              )
-              return
-            }
-            openModal(
-              'add-repo',
-              route.kind === 'wsl-host'
-                ? { droppedHostPath: { hostId: route.hostId, path: route.linuxPath } }
-                : { droppedLocalPath: route.kind === 'local' ? route.path : pathResolution.path }
-            )
-          } catch (error) {
-            if (mountedRef.current) {
-              toast.error(
-                translate(
-                  'auto.components.sidebar.useSidebarProjectDrop.f34a286c0d',
-                  'Could not add dropped folder.'
-                ),
-                {
-                  description: readIpcErrorDetail(error) ?? String(error)
-                }
-              )
-            }
-          }
-        },
+        () => openAddProjectForLocalFolder(pathResolution.path, () => mountedRef.current),
         () => {
           handlingDropRef.current = false
           if (mountedRef.current) {
@@ -220,7 +222,7 @@ export function useSidebarProjectDrop(): {
         }
       )
     },
-    [mountedRef, openModal]
+    [mountedRef]
   )
 
   const ownerRef = useRef<HTMLElement | null>(null)
