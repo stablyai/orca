@@ -258,6 +258,8 @@ export async function saveTestedConnection(
     if (kept && kept !== apiKey) {
       return true
     }
+    // Read first: a test that fails here has filed nothing.
+    await getWorkspaceFile()
     await saveWorkspaceToken(workspace.id, apiKey)
     await upsert(workspace, { select: true, keyAccepted: true })
     if (savedAs === LEGACY_WORKSPACE_ID) {
