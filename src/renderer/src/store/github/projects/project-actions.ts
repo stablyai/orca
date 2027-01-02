@@ -18,6 +18,7 @@ import {
 } from '../requests/request-coordination'
 import { createProjectFieldActions } from './project-field-mutations'
 import { createProjectFieldWriteActivity } from './project-field-write-activity'
+import { saveProjectTitle } from './project-title-storage'
 
 export const createProjectActions = (
   set: AppStoreSet,
@@ -114,6 +115,7 @@ export const createProjectActions = (
           // Board rows are partial and unversioned: they can only ask task records to verify.
           get().githubTaskCache.observeProject(envelope.data, target)
           const table = envelope.data
+          saveProjectTitle(table.project)
           const key = projectViewCacheKey(
             table.project.ownerType,
             table.project.owner,

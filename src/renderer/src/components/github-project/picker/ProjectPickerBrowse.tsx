@@ -14,6 +14,7 @@ import {
   githubProjectIdentityKey
 } from '#shared/github/projects/project-identity'
 import { filterGitHubProjectPickerProjects } from '#shared/github/projects/project-picker-filter'
+import { loadProjectTitle } from '@/store/github/projects/project-title-storage'
 import type { ProjectPickerChoice } from './project-picker-selection'
 import {
   ProjectPickerError,
@@ -96,7 +97,8 @@ function filterSavedProjects({
   const withTitle = (project: GitHubProjectSettings['pinned'][number]): SavedProjectRow => {
     const key = githubProjectIdentityKey(project)
     const summary = browseProjects.find((candidate) => githubProjectIdentityKey(candidate) === key)
-    return { ...project, key, summary, title: summary?.title ?? `#${project.number}` }
+    const title = summary?.title || loadProjectTitle(project) || `#${project.number}`
+    return { ...project, key, summary, title }
   }
   return {
     pinnedProjects: filterGitHubProjectPickerProjects({
