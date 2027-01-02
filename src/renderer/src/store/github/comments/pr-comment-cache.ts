@@ -6,11 +6,11 @@ function commentTimestamp(comment: PRComment): number {
 }
 
 export function mergePRCommentIntoList(
-  comments: readonly PRComment[] | null | undefined,
+  comments: readonly PRComment[],
   incoming: PRComment
 ): PRComment[] {
   const byId = new Map<number, PRComment>()
-  for (const comment of comments ?? []) {
+  for (const comment of comments) {
     byId.set(comment.id, comment)
   }
   const previous = byId.get(incoming.id)

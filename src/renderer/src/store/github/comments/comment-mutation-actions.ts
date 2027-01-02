@@ -101,9 +101,12 @@ export const createCommentMutationActions = (
       }
       set((s) => {
         const entry = s.commentsCache[cacheKey]
+        if (!entry?.data) {
+          return s
+        }
         return {
           commentsCache: withBoundedCacheEntry(s.commentsCache, cacheKey, {
-            data: mergePRCommentIntoList(entry?.data, comment),
+            data: mergePRCommentIntoList(entry.data, comment),
             fetchedAt: Date.now()
           })
         }

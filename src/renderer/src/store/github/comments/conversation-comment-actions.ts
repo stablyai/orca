@@ -84,9 +84,12 @@ export const createConversationCommentActions = (
       }
       set((s) => {
         const entry = s.commentsCache[cacheKey]
+        if (!entry?.data) {
+          return s
+        }
         return {
           commentsCache: withBoundedCacheEntry(s.commentsCache, cacheKey, {
-            data: mergePRCommentIntoList(entry?.data, result.comment),
+            data: mergePRCommentIntoList(entry.data, result.comment),
             fetchedAt: Date.now()
           })
         }

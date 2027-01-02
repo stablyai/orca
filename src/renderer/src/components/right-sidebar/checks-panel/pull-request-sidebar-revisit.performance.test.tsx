@@ -524,6 +524,37 @@ describe('pull request sidebar revisit panel policy', () => {
     await tick()
   })
 
+  // A post after cache eviction must keep the discussion without another read (#71661).
+  it.each(['comment', 'reply'])(
+    'keeps the discussion after a resume sweep and a %s',
+    async (kind) => {
+      const parent = { ...COMMENT_SAMPLE[0], threadId: 'parent', path: 'index.ts' }
+      const comments = [parent, COMMENT_SAMPLE[1]]
+      const { counts, holdComments } = setupIpcHarness({ comments })
+      const post = async () => ({ ok: true, comment: makeComment(103, 'alex', 'new') })
+      Object.assign(
+        window.api.gh,
+        kind === 'reply' ? { addPRReviewCommentReply: post } : { addIssueComment: post }
+      )
+      const obs = await mountWarm(seedOne('wt-post'))
+      act(() => useAppStore.getState().refreshAllGitHub())
+      const pending = holdComments()
+      const read = startAct(() => obs.groups!.reviewData.fetchComments({ force: true }))
+      await tick()
+      await act(async () => {
+        const actions = obs.groups!.commentActions
+        await (kind === 'reply'
+          ? actions.handleReplyToComment(parent, 'new')
+          : actions.handleAddPRComment('new'))
+      })
+      const immediate = commentIds(obs)
+      await act(async () => (pending.resolve(comments), await read))
+      expect(immediate).toEqual([101, 102, 103])
+      expect(commentIds(obs)).toEqual([101, 102, 103])
+      expect(counts.prComments).toBe(2)
+    }
+  )
+
   it('restores an evicted list with its saved deletion when the pending read lands', async () => {
     const { counts, holdComments } = setupIpcHarness()
     const wt = seedOne('wt-evict')
