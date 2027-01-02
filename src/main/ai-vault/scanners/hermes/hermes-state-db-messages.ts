@@ -326,6 +326,9 @@ function skillCommand(db: SyncDatabase, row: MessageRow, textChars?: number): st
       )
       .get(row.id, SKILL_INSTRUCTION, SKILL_INSTRUCTION, limit)
     tail = typeof result?.tail === 'string' ? result.tail : ''
+  } else {
+    // Match the clipped read's boundary even when the manual fits in memory.
+    tail = content.slice(Math.max(0, content.indexOf('\n[Skill directory: ')))
   }
   // A manual may quote an example invocation before the real instruction.
   const start = tail.lastIndexOf(SKILL_INSTRUCTION)

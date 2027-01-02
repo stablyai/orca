@@ -338,7 +338,9 @@ describe('Hermes at-rest history refresh', () => {
       `${skill}\n\n${marker}Summarize the trend\n\n[Runtime note: sample]`,
       BASE_TS + 2
     )
-    insert.run(providerSessionId, 'user', skill, BASE_TS + 3)
+    // An example inside the manual is not an argument to the bare command.
+    const bare = `${header}\n\n${marker}Example only\n\n[Skill directory: /skills/chart]`
+    insert.run(providerSessionId, 'user', bare, BASE_TS + 3)
     insert.run(providerSessionId, 'user', `Quoting: ${header}`, BASE_TS + 4)
     insert.run(providerSessionId, 'assistant', `${header}\n\nExample`, BASE_TS + 5)
 
