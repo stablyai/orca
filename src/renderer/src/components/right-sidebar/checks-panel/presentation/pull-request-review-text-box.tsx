@@ -41,14 +41,14 @@ export function ReviewTextBox(props: {
   disabledReason?: string
   autoFocus: boolean
   onSend: (body: string) => Promise<RightPanelCommentSubmitResult | boolean>
-  onClose: () => void
+  onClose: (heldFocus: boolean) => void
 }): React.JSX.Element | null {
   const { draftKey, original, imageUploadAddress, disabledReason, autoFocus } = props
+  const boxRef = useRef<HTMLDivElement>(null)
   const ownRef = useRef<HTMLTextAreaElement>(null)
   const textareaRef = props.textareaRef ?? ownRef
   const t = useTranslate()
-  const draft = useUnsentReviewText(draftKey)
-  const { sending } = draft
+  const { sending, ...draft } = useUnsentReviewText(draftKey)
   const images = useGitHubImagePending()
   const [error, setError] = useState<string | null>(null)
   const editing = original !== undefined
@@ -67,7 +67,7 @@ export function ReviewTextBox(props: {
     if (!editing && !text.trim() && document.activeElement !== textareaRef.current) {
       setError(null)
       draft.discardBlank()
-      props.onClose()
+      props.onClose(false)
     }
   }
   const onPending = (pending: boolean): void => {
@@ -79,8 +79,9 @@ export function ReviewTextBox(props: {
       leaveBlank()
     }
   }
+  const close = (): void => props.onClose(boxRef.current?.contains(document.activeElement) ?? false)
   const cancel = (): void => {
-    props.onClose()
+    close()
     draft.discard()
   }
   const submit = async (): Promise<void> => {
@@ -102,17 +103,16 @@ export function ReviewTextBox(props: {
     }
     setError(null)
     try {
-      const sent = await draft.send(async () => {
+      await draft.send(async () => {
         const answer = await props.onSend(body)
         if (answer === true || (answer !== false && answer.ok)) {
+          // Before the sent text is dropped, which can already take the box away.
+          close()
           return true
         }
         fail(answer === false ? failedText : codeHostErrorText(answer))
         return false
       })
-      if (sent) {
-        props.onClose()
-      }
     } catch (failure) {
       fail(readIpcErrorDetail(failure) ?? failedText)
     }
@@ -126,7 +126,7 @@ export function ReviewTextBox(props: {
     return null
   }
   return (
-    <div className="flex items-start gap-2">
+    <div ref={boxRef} className="flex items-start gap-2">
       {props.avatar}
       <div className="min-w-0 flex-1">
         <div className="relative">

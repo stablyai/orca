@@ -44,9 +44,7 @@ const BOT_NOTE = `⚠️ **Potential issue** | 🟠 **Major**
 <details><summary>Suggested fix</summary>Use w-fit above 480px.</details>
 <details><summary>Prompt for AI agents</summary>Size the ready split to its content.</details>`
 const LONG_NOTE = `## Walkthrough
-This change moves the review sidebar onto a shared property grid and replaces the triage strip with inline header actions. The header now owns merge, ready-for-review and AI actions through one action scope.
-### ELI5
-${'Each button now lives next to the thing it changes, so you can merge and fix checks without scrolling. '.repeat(11)}`
+This change moves the review sidebar onto a shared property grid and replaces the triage strip with inline header actions. The header now owns merge, ready-for-review and AI actions through one action scope.\n\n${'Each button now lives next to the thing it changes, so you can merge and fix checks without scrolling. '.repeat(11)}`
 const CODE_NOTE = `The width is read before the pane is laid out, so the first frame uses the old one and the row jumps. Reading it from the observer keeps both in step:
 
 \`\`\`ts
@@ -82,9 +80,7 @@ const [open, botThread, done, outdated, gitLab, plain, longNote, code, screensho
     })
   ])
 
-// Unsent text stays with its review, so each fixture shows its own.
 let reviews = 0
-
 function Cards({
   show,
   answer,

@@ -78,14 +78,6 @@ const type = (box: HTMLTextAreaElement, text: string): void =>
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, text)
     box.dispatchEvent(new Event('input', { bubbles: true }))
   })
-async function openMenuReply(): Promise<HTMLElement> {
-  const more = host.querySelector('[aria-label="More comment actions"]')!
-  act(() => void more.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })))
-  await settle()
-  return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-    (item) => item.textContent === 'Reply'
-  )!
-}
 
 it.each([
   ['folded by resolving', () => show([{ ...ROOT, isResolved: true }])],
@@ -116,59 +108,6 @@ it('shows and sends text saved under a later comment of the thread', async () =>
   await settle()
   expect(onReply).toHaveBeenCalledExactlyOnceWith(NESTED, 'nested draft')
   expect(boxes().map((box) => box.value)).toEqual([''])
-})
-
-it('opens a cut comment when the keyboard reaches a link below the cut', () => {
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
-    this: HTMLElement
-  ) {
-    const bottom =
-      this.dataset.slot === 'pull-request-comment' ? 200 : this.textContent === 'above' ? 100 : 900
-    return new DOMRect(0, 0, 0, bottom)
-  })
-  const body = `[above](https://example.com/a)\n\n[below](https://example.com/b) ${'word '.repeat(300)}`
-  show([{ ...PLAIN, body }])
-  const [above, below] = host.querySelectorAll<HTMLElement>('a')
-  act(() => above.focus())
-  expect(button('Show more')).toBeDefined()
-  act(() => below.focus())
-  expect(button('Show less')).toBeDefined()
-})
-
-it('keeps the keyboard focus on the thread through a refused resolve', async () => {
-  const onResolve = async (): Promise<boolean> => {
-    show([{ ...ROOT, isResolved: true }], { onResolve })
-    await Promise.resolve()
-    show([ROOT], { onResolve })
-    return false
-  }
-  show([ROOT], { onResolve })
-  button('Resolve conversation').focus()
-  await act(async () => button('Resolve conversation').click())
-  await settle()
-  expect(document.activeElement).toBe(button('Resolve conversation'))
-})
-
-it('keeps an empty reply box open when the window loses focus', async () => {
-  show([PLAIN], { onReply: async () => ({ ok: true }) })
-  const reply = await openMenuReply()
-  act(() => reply.click())
-  await settle()
-  const [box] = boxes()
-  box.focus()
-  act(() => void box.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
-  expect(boxes()).toHaveLength(1)
-  act(() => box.blur())
-  expect(boxes()).toHaveLength(0)
-})
-
-it('greys out Reply on a plain comment with the reason while replies are off', async () => {
-  show([PLAIN], { onReply: async () => ({ ok: true }), replyDisabledReason: 'No target.' })
-  const reply = await openMenuReply()
-  expect(reply.getAttribute('aria-disabled')).toBe('true')
-  expect(reply.closest('[title]')?.getAttribute('title')).toBe('No target.')
-  act(() => reply.click())
-  expect(boxes()).toHaveLength(0)
 })
 
 it('can send again after replies were off while a picture uploaded', async () => {

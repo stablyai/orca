@@ -146,9 +146,9 @@ export function PullRequestReviewComment(
   const replyChosenRef = useRef(false)
   const editKey = `${props.reviewKey}::edit:${comment.id}`
   const hasUnsentEdit = useHasUnsentReviewText(editKey)
-  const [startedEdit, setStartedEdit] = useState(false)
+  const [edit, setEdit] = useState<'started' | 'closed' | 'closedWithFocus'>('closed')
   const mutable = isMutablePRConversationComment(comment)
-  const editing = Boolean(mutable && onEditComment && (startedEdit || hasUnsentEdit))
+  const editing = Boolean(mutable && onEditComment && (edit === 'started' || hasUnsentEdit))
   // LEFT and outdated threads can refer to lines from an earlier revision.
   const { path, side, isOutdated, startLine, line } = comment
   const jumpLine = side === 'LEFT' || isOutdated ? undefined : (startLine ?? line)
@@ -205,7 +205,7 @@ export function PullRequestReviewComment(
       <CommentMoreMenu
         comment={comment}
         botAuthorOverrides={props.botAuthorOverrides}
-        onStartEdit={mutable && onEditComment ? () => setStartedEdit(true) : undefined}
+        onStartEdit={mutable && onEditComment ? () => setEdit('started') : undefined}
         onDelete={mutable && onDeleteComment ? () => onDeleteComment(comment) : undefined}
         onCloseAutoFocus={(event) => {
           if (replyChosenRef.current) {
@@ -216,6 +216,7 @@ export function PullRequestReviewComment(
           }
         }}
         leadingItems={moreItems}
+        autoFocus={edit === 'closedWithFocus'}
       />
     </div>
   )
@@ -250,10 +251,10 @@ export function PullRequestReviewComment(
             open
             draftKey={editKey}
             original={comment.body}
-            autoFocus={startedEdit}
+            autoFocus={edit === 'started'}
             imageUploadAddress={props.editImageUploadAddress}
             onSend={(body) => onEditComment(comment, body)}
-            onClose={() => setStartedEdit(false)}
+            onClose={(heldFocus) => setEdit(heldFocus ? 'closedWithFocus' : 'closed')}
           />
         ) : (
           <>
