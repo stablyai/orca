@@ -49,6 +49,8 @@ import {
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
 
+import { checkWorkerCommits } from './worker-required-commits'
+
 export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<WorkerStartReceipt> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
   const recordStart = await prepareWorkerStartCard(runtime, callerSession)
@@ -127,6 +129,9 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   const isAway = await admitAwayFromComputersGitHub(args, mode.mode, workerAgent)
   if (followUp?.retainedChat) {
     await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
+  }
+  if (params.requiredCommits) {
+    await checkWorkerCommits(runtime, resolvedWorktree, params.requiredCommits)
   }
   const launch = terminal
     ? {

@@ -3,6 +3,12 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  gitOptionalLocksDisabledEnv,
+  offlineGitEnv,
+  realAncestryGitEnv
+} from '../git-environment/git-process-env'
+import { resolveGitCommand } from './git-command-resolution'
 import { resolveCommand } from './wsl-command-resolution'
 
 vi.mock('./wsl-git-read-environment', () => ({
@@ -38,6 +44,94 @@ function stubWin32Wsl(): void {
 }
 
 describe('WSL Git pathspec and lock env forwarding', () => {
+  it('pins real ancestry in WSL even when the host already disables replacement objects', () => {
+    stubWin32Wsl()
+    vi.stubEnv('GIT_NO_REPLACE_OBJECTS', '1')
+    const pinnedEnv = gitOptionalLocksDisabledEnv(
+      realAncestryGitEnv(offlineGitEnv(process.env, 'win32'), '\\\\.\\nul')
+    )
+    const drive = resolveGitCommand(['rev-parse', 'HEAD'], {
+      cwd: 'C:\\work\\repo',
+      wslDistro: 'Ubuntu',
+      env: pinnedEnv
+    })
+    expect(drive.wslMode).toBe('direct-git')
+    expect(drive.args.join(' ')).toContain('GIT_NO_REPLACE_OBJECTS=1')
+    const command = resolveGitCommand(
+      ['merge-base', '--is-ancestor', 'HEAD^', 'HEAD'],
+      {
+        cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
+        wslDistro: 'Ubuntu',
+        env: pinnedEnv
+      },
+      true,
+      true
+    )
+    expect(command.args.at(-1)).toMatch(/GIT_NO_REPLACE_OBJECTS=\S*1\S* .*merge-base/)
+
+    // Unpinned optional-locks reads must not leak an ambient host setting into the guest.
+    const ordinary = resolveGitCommand(['rev-parse', 'HEAD'], {
+      cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
+      wslDistro: 'Ubuntu',
+      env: gitOptionalLocksDisabledEnv(process.env)
+    })
+    expect(ordinary.args.join(' ')).not.toContain('GIT_NO_REPLACE_OBJECTS=')
+  })
+
+  it('maps an explicit ancestry-pin empty graft file to /dev/null and unsets guest repo overrides', () => {
+    stubWin32Wsl()
+    vi.stubEnv('GIT_GRAFT_FILE', '\\\\.\\nul')
+    const ordinary = resolveGitCommand(['rev-parse', 'HEAD'], {
+      cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
+      wslDistro: 'Ubuntu',
+      env: gitOptionalLocksDisabledEnv(process.env)
+    })
+    expect(ordinary.wslMode).toBe('direct-git')
+    expect(ordinary.args.join(' ')).not.toContain('GIT_GRAFT_FILE=')
+
+    const read = (graftFile: string) =>
+      resolveGitCommand(['rev-parse', 'HEAD'], {
+        cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
+        wslDistro: 'Ubuntu',
+        env: gitOptionalLocksDisabledEnv(
+          realAncestryGitEnv(offlineGitEnv(process.env, 'win32'), graftFile)
+        )
+      })
+    const nul = read('\\\\.\\nul')
+    expect(nul.wslMode).toBe('direct-git')
+    expect(nul.args).toContain('GIT_GRAFT_FILE=/dev/null')
+    const hostPath = read('C:\\work\\grafts')
+    expect(hostPath.args.join(' ')).not.toContain('GIT_GRAFT_FILE=')
+    const shell = resolveCommand(
+      'git',
+      ['merge-base', '--is-ancestor', 'HEAD^', 'HEAD'],
+      '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
+      'Ubuntu',
+      { useWslLoginShell: false, env: realAncestryGitEnv(process.env, '\\\\.\\nul') }
+    )
+    expect(shell.args.at(-1)).toMatch(/GIT_GRAFT_FILE=\S*\/dev\/null\S* .*merge-base/)
+    const loginShell = resolveCommand(
+      'git',
+      ['merge-base', '--is-ancestor', 'HEAD^', 'HEAD'],
+      '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
+      'Ubuntu',
+      { useWslLoginShell: true, env: realAncestryGitEnv(process.env, '\\\\.\\nul') }
+    )
+    expect(loginShell.wslMode).toBe('login-shell')
+    const loginScript = loginShell.args.at(-1) ?? ''
+    expect(loginScript).toMatch(/GIT_GRAFT_FILE=\S*\/dev\/null\S* .*merge-base/)
+    for (const key of [
+      'GIT_DIR',
+      'GIT_WORK_TREE',
+      'GIT_COMMON_DIR',
+      'GIT_OBJECT_DIRECTORY',
+      'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+      'GIT_SHALLOW_FILE'
+    ]) {
+      expect(loginScript).toContain(`-u ${key}`)
+    }
+  })
+
   it.skipIf(originalPlatform === 'win32')(
     'neutralizes all four WSL guest pathspec exports when running generated shell commands in bash',
     () => {
