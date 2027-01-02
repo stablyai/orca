@@ -35438,6 +35438,8 @@
       "openFileFailed": "{{name}}의 폴더를 열지 못했습니다.",
       "accountChecking": "확인 중…",
       "noHome": "여기서는 {{name}}의 소울과 메모리를 열 수 없습니다. 소울과 메모리는 {{path}}의 봇 폴더에 그대로 있습니다.",
+      "noHomeShared": "여기서는 {{name}}의 소울과 메모리를 열 수 없습니다.",
+      "notYours": "{{name}}의 설정을 변경할 수 없습니다.",
       "unreadOffline": "{{host}}이(가) 다시 연결되면 {{file}}이(가) 열립니다.",
       "itemsStale": {
         "days": "{{days}}일",

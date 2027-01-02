@@ -35289,6 +35289,8 @@
       "openFileFailed": "Não foi possível abrir a pasta de {{name}}.",
       "accountChecking": "Verificando…",
       "noHome": "Não é possível abrir a alma e a memória de {{name}} aqui. Elas ficam na pasta dele, em {{path}}.",
+      "noHomeShared": "Não é possível abrir a alma e a memória de {{name}} aqui.",
+      "notYours": "Você não pode alterar as configurações de {{name}}.",
       "unreadOffline": "{{file}} abre quando {{host}} voltar.",
       "tidyUpShort": {
         "day": "Todos os dias",
