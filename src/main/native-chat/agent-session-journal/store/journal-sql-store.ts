@@ -287,7 +287,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       const source = {
         ...move,
         path,
-        assets: await receiveAssets(stateDirectory, target.sessionId, path, move.file)
+        assets: await receiveAssets(stateDirectory, target.sessionId, path, move.file, move.botMove)
       }
       return await this.admit((writer) =>
         stageMovedChat(writer, { ...input, target, identity, source })

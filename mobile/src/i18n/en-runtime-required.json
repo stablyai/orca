@@ -181,6 +181,7 @@
       "reachDiscord": "Post in Discord as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
+      "reachGitHubAsBots": "Work on GitHub as orca-bots",
       "reachGoogleCalendar": "Use your calendar",
       "reachGoogleDocs": "Read and edit your Docs",
       "reachGoogleDrive": "Use your Drive files",
@@ -272,6 +273,9 @@
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
       "moreRuns_one": "{{count}} more run",
       "moreRuns_other": "{{count}} more runs",
+      "needsYouCount": "{{count}} need you",
+      "needsYouCount_one": "{{count}} needs you",
+      "needsYouCount_other": "{{count}} need you",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
@@ -281,8 +285,9 @@
     },
     "groups": {
       "items": {
+        "needsYouCount": "{{count}} need you",
         "needsYouCount_one": "{{count}} needs you",
-        "needsYouCount_other": "{{count}} needs you",
+        "needsYouCount_other": "{{count}} need you",
         "workingCount_one": "{{count}} working",
         "workingCount_other": "{{count}} working"
       },

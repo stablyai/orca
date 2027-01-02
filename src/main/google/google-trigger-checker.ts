@@ -2,6 +2,7 @@
 // minute) on the computer that holds the sign-ins, checks only accounts an enabled rule listens on, and
 // hands each match to the same event path the cloud's Slack, GitHub and Linear deliveries take, which
 // drops repeats.
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import type { AutomationRunEvent } from '#shared/automation-event-triggers'
 import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import type { EventSkip } from '../automations/automation-trigger-runs'
@@ -13,6 +14,7 @@ import {
   gmailChangesSince,
   gmailHistoryNow,
   gmailLabelIds,
+  readNewMail,
   type NewMail
 } from './google-gmail-changes'
 import {
@@ -27,6 +29,7 @@ import {
   groupGoogleTargets,
   isCalendarTarget,
   isGmailTarget,
+  type CalendarRule,
   type GoogleRuleSources,
   type GoogleRuleTarget
 } from './google-trigger-match'
@@ -36,6 +39,11 @@ const MAX_BACKOFF_MS = 30 * 60_000
 const RATE_LIMIT_BACKOFF_MS = 60_000
 const ERROR_BACKOFF_MS = 5 * 60_000
 const MAX_REMEMBERED_FIRES = 500
+// An automation starts on at most this many new messages a check; a flood past it is skipped, never queued.
+const MAX_NEW_MAIL_PER_AUTOMATION = 50
+const MAIL_READ_BATCH = 50
+// Gmail allows an account about 300 of these reads a minute; a check needing more would fail on every retry.
+const MAX_MAIL_READS_PER_CHECK = 200
 
 type Timer = ReturnType<typeof setTimeout>
 
@@ -59,6 +67,11 @@ export class GoogleTriggerChecker {
   private readonly timers = new Map<string, { timer: Timer; target: string }>()
   private readonly fired = new Set<string>()
   private readonly calendarEventsSeenBeforeStart = new Map<string, string>()
+  /** Reminders whose bot is being moved: due until they ran, also once the meeting has started. */
+  private readonly owed = new Map<
+    string,
+    { target: GoogleRuleTarget<CalendarRule>; event: AutomationRunEvent }
+  >()
   private warnedUnreadableDefault = false
   /** The default account when last readable; undefined until then. */
   private lastDefault: string | null | undefined
@@ -97,6 +110,7 @@ export class GoogleTriggerChecker {
     this.schedules.clear()
     this.fired.clear()
     this.calendarEventsSeenBeforeStart.clear()
+    this.owed.clear()
   }
 
   private async check(): Promise<void> {
@@ -123,6 +137,14 @@ export class GoogleTriggerChecker {
     this.trackListeners(state, targets, waiting, now)
     this.dropStaleTimers(targets)
     this.schedules.prune(now)
+    for (const [id, { target, event }] of this.owed) {
+      const current = targets
+        .filter(isCalendarTarget)
+        .find((each) => timerTarget(each) === timerTarget(target))
+      if (!current || (await this.fire(current, event))) {
+        this.owed.delete(id)
+      }
+    }
     const accounts = groupGoogleTargets(targets, (target) => target.account)
     const waitingAccounts = new Set(waiting.map((target) => target.account))
     // A checker runs only while a rule listens; with none, the next one starts from now.
@@ -251,27 +273,60 @@ export class GoogleTriggerChecker {
       console.warn(`[google] Gmail history for ${account} expired; listening from now`)
       return
     }
-    if (changes.skipped > 0) {
-      console.warn(`[google] skipped ${changes.skipped} older new messages for ${account}`)
-    }
+    const unread = changes.added
+    const neverRead = Math.max(0, unread.length - MAX_MAIL_READS_PER_CHECK)
+    const newest = await readNewMail(api, unread.splice(-MAIL_READ_BATCH))
     // Fetched before the history point moves, so a failure here retries the same mail next check.
     const labels = targets.some((target) => target.rule.label) ? await gmailLabelIds(api) : null
-    let started = true
-    for (const mail of changes.mail) {
+    const withMatches = (entry: NewMail) => {
       const listening = targets.filter(
-        (target) => mail.at >= (state.listeners[listenerKey(target.botId, account)] ?? now)
+        (target) => entry.at >= (state.listeners[listenerKey(target.botId, account)] ?? now)
       )
-      const matching = listening.filter((target) => gmailRuleMatches(target.rule, mail, labels))
-      for (const target of matching) {
-        started = (await this.fire(target, gmailRunEvent(target, mail))) && started
-      }
-      for (const target of listening) {
-        if (
+      const matching = listening.filter((target) => gmailRuleMatches(target.rule, entry, labels))
+      const unconfirmed = listening.filter(
+        (target) =>
           !matching.some(({ automationId }) => automationId === target.automationId) &&
-          gmailRuleMatches(target.rule, { ...mail, senderVerified: true }, labels)
-        ) {
-          started = (await this.noteUnconfirmedSender(target, mail)) && started
+          gmailRuleMatches(target.rule, { ...entry, senderVerified: true }, labels)
+      )
+      return { entry, matching, unconfirmed }
+    }
+    // Matched once per batch, between reads, so a long catch-up never blocks the main process longer.
+    let mail = newest.map(withMatches)
+    const automationIds = [...new Set(targets.map((target) => target.automationId))]
+    const matchedBy = (id: string) =>
+      mail.filter(({ matching }) => matching.some(({ automationId }) => automationId === id))
+    // Older mail is read only while an automation has room, so mail no rule wants never crowds out a match.
+    while (
+      unread.length > neverRead &&
+      automationIds.some((id) => matchedBy(id).length < MAX_NEW_MAIL_PER_AUTOMATION)
+    ) {
+      const older = await readNewMail(api, unread.splice(-MAIL_READ_BATCH))
+      mail = [...older.map(withMatches), ...mail]
+    }
+    mail.sort((a, b) => a.entry.at - b.entry.at)
+    let pastLimit = 0
+    const starting = new Map(
+      automationIds.map((id) => {
+        const mine = matchedBy(id)
+        const kept = mine.slice(-MAX_NEW_MAIL_PER_AUTOMATION)
+        pastLimit += mine.length - kept.length
+        return [id, new Set(kept.map(({ entry }) => entry))]
+      })
+    )
+    if (unread.length > 0 || pastLimit > 0) {
+      console.warn(
+        `[google] skipped older new messages for ${account}: ${unread.length} not read, ${pastLimit} matched past the limit`
+      )
+    }
+    let started = true
+    for (const { entry, matching, unconfirmed } of mail) {
+      for (const target of matching) {
+        if (starting.get(target.automationId)?.has(entry)) {
+          started = (await this.fire(target, gmailRunEvent(target, entry))) && started
         }
+      }
+      for (const target of unconfirmed) {
+        started = (await this.noteUnconfirmedSender(target, entry)) && started
       }
     }
     // Moves only once the batch is handed over, so a failed start sees the same mail next check.
@@ -396,6 +451,9 @@ export class GoogleTriggerChecker {
     } catch (error) {
       // The run path drops repeats by key, so the next check can safely try again.
       this.fired.delete(id)
+      if (error instanceof DeliverAgainError && isCalendarTarget(target)) {
+        this.owed.set(id, { target, event })
+      }
       console.warn('[google] could not start an automation run', error)
       return false
     }

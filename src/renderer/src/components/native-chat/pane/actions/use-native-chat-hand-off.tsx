@@ -201,6 +201,7 @@ export function useNativeChatHandOff({
             retire()
           }
         }}
+        onCancelAutoFocus={focusComposer}
         onStarted={() => showNativeChatHandOff(request?.worktreeId, directory?.worktreeId)}
       />
     ) : null

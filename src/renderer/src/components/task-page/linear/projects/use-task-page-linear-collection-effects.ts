@@ -74,9 +74,12 @@ export function useTaskPageLinearCollectionEffects(
   const getProjectIssues = useEffectEvent(() => currentProjectIssues)
   useEffect(() => {
     if (!taskResumeApplied || taskSource !== 'linear' || linearMode !== 'projects') {
+      setLinearProjectsLoading(false)
       return
     }
     if (!linearConnected || selectedLinearProject) {
+      setLinearProjectsLoading(false)
+      setLinearProjectsError(null)
       return
     }
     let cancelled = false

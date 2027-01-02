@@ -7,7 +7,6 @@ import Animated, {
   useSharedValue
 } from 'react-native-reanimated'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { DragReorderList } from '../../components/reorder/DragReorderList'
@@ -122,11 +121,10 @@ export function HomeMoreSheet({
               ? undefined
               : {
                   label: t('home.more.resetOrder', 'Reset'),
-                  symbol: 'reset',
                   onPress: () => saveOrder(HOME_DESTINATIONS)
                 }
           }
-          trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
+          trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
         />
         <DestinationList
           order={order}
@@ -225,8 +223,8 @@ const DestinationList = memo(function DestinationList({
       <Text style={styles.explainer}>
         {t('home.more.reorderExplainer', 'Drag to reorder. The top 3 show in your tab bar.')}
       </Text>
-      <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.groups}>
-        <View style={styles.fixedRow}>{row('feed', true)}</View>
+      <ListGroup separatorInset={LIST_LEADING_INSET}>
+        {row('feed', true)}
         <DragReorderList
           items={entries}
           itemKey={entryKey}
@@ -268,12 +266,7 @@ const DestinationList = memo(function DestinationList({
       </ListGroup>
     </Animated.ScrollView>
   )
-  return (
-    <>
-      <SheetTopFade list={scrollRef} />
-      {list}
-    </>
-  )
+  return <>{list}</>
 })
 
 type PreviewHandle = { show: (order: readonly HomeDestinationId[] | null) => void }
@@ -311,15 +304,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   shrink: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
   content: { gap: spacing.md, paddingBottom: spacing.lg },
   explainer: { ...type.sectionHeader, color: colors.textSecondary, textAlign: 'center' },
-  // The sheet shows through between the two groups; each row brings its own surface.
-  groups: { backgroundColor: 'transparent' },
-  // Reaches a point under the hairline and the row below, so no sheet shows between them.
-  fixedRow: { backgroundColor: colors.sheetGroup, paddingBottom: 1, marginBottom: -1 },
   // Lines up with the grips below it.
   lock: { width: 18, alignItems: 'center' },
   split: {
+    backgroundColor: colors.sheetSurface,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
+    paddingTop: spacing.md,
     paddingBottom: spacing.xsm
   },
   splitLabel: { ...type.sectionHeader, color: colors.textSecondary }

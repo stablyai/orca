@@ -303,9 +303,12 @@ export async function startGitCommonNarrowWatch(
   }
   await reconciliation.ensureStarted()
 
+  const isNativeLive = (): boolean => !disposed && !usingPollingFallback && subscription !== null
+
   return {
     syncRepos: () => reconciliation.syncRepoIds(),
-    isNativeLive: () => !disposed && !usingPollingFallback && subscription !== null,
+    isNativeLive,
+    nativeLiveGeneration: () => (isNativeLive() ? nativeSubscriptionGeneration : null),
     unsubscribe: async () => {
       disposed = true
       stop.abort()

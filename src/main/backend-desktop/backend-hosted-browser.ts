@@ -15,10 +15,40 @@ import type { PairedRuntimeTunnelSubscribe } from '../browser/network/execution-
 import type { BrowserClientNetworkRoute } from '../browser/network/client-routes/browser-client-network-route-registry'
 import type { BrowserClientNetworkRouteAddress } from '../browser/network/client-routes/browser-client-network-route-address'
 
-type Backend = Pick<
+import type { RpcResponse } from '../runtime/rpc/core'
+import type { HostedAutomation } from '../backend/backend-browser-commands'
+import { browserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-rpc'
+
+const automationGuards = new Map<string, () => void>()
+
+export function checkHostedAutomation(id: string) {
+  const guard = automationGuards.get(id)
+  if (!guard) {
+    throw disconnected()
+  }
+  guard()
+}
+
+export function hostedAutomation(backend: Pick<Backend, 'callRuntimeControl'>) {
+  return browserClientPageAutomationRpc(
+    async ({ id, method, params }, { caller, signal, beforeInvoke }) => {
+      automationGuards.set(id, beforeInvoke)
+      try {
+        const call: HostedAutomation = { op: 'automation', id, method, args: params, caller }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The backend returns its dispatcher's response on the private control port.
+        return (await backend.callRuntimeControl(HOSTED_BROWSER, call, signal)) as RpcResponse
+      } finally {
+        automationGuards.delete(id)
+      }
+    }
+  )
+}
+
+export type HostedBrowserBackend = Pick<
   BackendSupervisor,
   'callRuntimeControl' | 'onConnectionStateChanged' | 'getConnectionState'
 >
+type Backend = HostedBrowserBackend
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never
 type Receiver = (event: HostedEvent) => unknown
 const receivers = new Map<string, Receiver>()
@@ -86,7 +116,7 @@ function disconnected() {
   return new RemoteRuntimeClientError('remote_runtime_unavailable', 'Browser host disconnected')
 }
 
-function openHostedHandle(backend: Backend, receive: Receiver, lost: () => void) {
+export function openHostedHandle(backend: Backend, receive: Receiver, lost: () => void) {
   const id = randomUUID()
   receivers.set(id, receive)
   const live = () => receivers.has(id)

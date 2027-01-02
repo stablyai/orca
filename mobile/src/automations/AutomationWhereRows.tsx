@@ -3,7 +3,7 @@ import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
+import { useMobileTuiAgentLabels } from '../agents/use-mobile-tui-agent-label'
 import type { MobileNewTabAgentOption } from '../session/agent-launch/mobile-new-tab-agent-options'
 import type { MobileAutomation } from './automation-reply-schema'
 import { automationSetupKey, type AutomationTargets } from './automation-target-inventory'
@@ -89,6 +89,7 @@ export function AutomationWhereRows(props: {
         ]
       : [])
   ]
+  const agentLabel = useMobileTuiAgentLabels()
   const agentOptions: PickerOption[] = agents.map((option) => ({
     value: option.agent,
     label: option.label,
@@ -97,7 +98,7 @@ export function AutomationWhereRows(props: {
   if (draft.agentId && !agentOptions.some((option) => option.value === draft.agentId)) {
     agentOptions.unshift({
       value: draft.agentId,
-      label: mobileTuiAgentLabel(draft.agentId),
+      label: agentLabel(draft.agentId),
       renderIcon: () => <MobileAgentIcon agentId={draft.agentId ?? ''} size={17} />
     })
   }
@@ -182,7 +183,7 @@ export function AutomationWhereRows(props: {
           agentsLoading || !targets
             ? loading
             : draft.agentId
-              ? mobileTuiAgentLabel(draft.agentId)
+              ? agentLabel(draft.agentId)
               : t('automations.mobile.notSet', 'Not set')
         }
         valueIcon={

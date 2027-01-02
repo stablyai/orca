@@ -174,11 +174,32 @@ export function confirmBotFields(
   }
 }
 
+type BotEdit = { readonly bot: BotRef; fields: readonly (keyof Bot)[] }
+let editsOut: readonly BotEdit[] = []
+
+/** Edits of one bot end in any order; for each field the newest saved one counts. */
+export function beginBotEdit(bot: BotRef, fields: BotEdit['fields']) {
+  const edit: BotEdit = { bot, fields }
+  const sameBot = (other: BotEdit) => other.bot.id === bot.id && other.bot.hostId === bot.hostId
+  editsOut = [...editsOut, edit]
+  return {
+    saved: (answer: Bot): void => {
+      for (const older of editsOut.slice(0, editsOut.indexOf(edit)).filter(sameBot)) {
+        older.fields = older.fields.filter((field) => !edit.fields.includes(field))
+      }
+      confirmBotFields(bot, answer, edit.fields)
+    },
+    end: (): void => {
+      const newer = editsOut.slice(editsOut.indexOf(edit) + 1).filter(sameBot)
+      editsOut = editsOut.filter((other) => other !== edit)
+      const shown = edit.fields.filter((field) => !newer.some((e) => e.fields.includes(field)))
+      showConfirmedBotFields(bot, shown)
+    }
+  }
+}
+
 /** Shows `fields` of the bot as its host last confirmed them. */
-export function showConfirmedBotFields(
-  { hostId, id }: BotRef,
-  fields: readonly (keyof Bot)[]
-): void {
+function showConfirmedBotFields({ hostId, id }: BotRef, fields: readonly (keyof Bot)[]): void {
   const confirmed = entryOf(hostId)?.confirmed.find((bot) => bot.id === id)
   if (confirmed) {
     publishBots(withBotFields(readHostBots(hostId), id, confirmed, fields), undefined, hostId)

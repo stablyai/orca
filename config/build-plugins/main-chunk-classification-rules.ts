@@ -57,6 +57,7 @@ export const TERMINAL_EMULATION_ROOT_SUFFIXES = [
 // Desktop IPC and commands that statically use the hub, outside the browser directory.
 export const DESKTOP_BROWSER_MODULE_PATHS = [
   '/src/main/browser-passwords/',
+  '/src/main/backend-desktop/backend-hosted-ssh-route.ts',
   '/src/main/runtime/browser/',
   '/src/main/ipc/browser/',
   '/src/main/ipc/runtime-environments/browser-hosting/',

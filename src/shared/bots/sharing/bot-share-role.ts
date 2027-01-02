@@ -66,7 +66,9 @@ export const BotShareViewerRoleFields = {
   /** This viewer leaves Telegram, Lark and plugin apps to the owner; absent on the owner's own views. */
   ownerConnects: lazyZodSchema(() => z.literal(true).optional().catch(undefined)),
   /** Who can change the bot, by name; sent to a Member. */
-  admins: lazyZodSchema(() => z.array(z.string()).optional().catch(undefined))
+  admins: lazyZodSchema(() => z.array(z.string()).optional().catch(undefined)),
+  /** Sent to an Admin, by share: the Members added by hand who can get the bot again through the team. */
+  teamHasToo: lazyZodSchema(() => z.array(z.string()).optional().catch(undefined))
 }
 
 /** A Member's refused call: RPC code `forbidden`, which older apps know, with this as its `data`. */

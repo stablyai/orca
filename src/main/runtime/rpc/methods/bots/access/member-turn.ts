@@ -45,9 +45,7 @@ function heldAmong(
       return false
     }
     const accountId = accountOf(asker, true)
-    return accountId
-      ? atStart.has(accountId) || shareRoles.mayOnlyUse({ botId, accountId })
-      : hasMembers
+    return accountId ? shareRoles.mayOnlyUse({ botId, accountId }, atStart) : hasMembers
   })
   const held = people.length + unnamed.length
   return { botId, people, unnamed: unnamed.length > 0, alone: held > 0 && held === wrote.length }
@@ -211,7 +209,8 @@ export function memberTurnRefuses(
       // Who has the bot no more has nothing left that is theirs to do.
       const lostIt = wrote?.people.some((person) => {
         const accountId = accountOf(person, true)
-        return accountId && shareRoles.accessOf({ botId: wrote.botId, accountId }) !== 'member'
+        const access = accountId && shareRoles.accessOf({ botId: wrote.botId, accountId })
+        return access === 'none' || access === 'paused'
       })
       if (lostIt) {
         return true

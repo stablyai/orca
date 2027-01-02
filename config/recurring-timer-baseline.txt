@@ -43,6 +43,7 @@
 1 src/main/orcad/diagnostics/orcad-event-loop-watchdog.ts
 1 src/main/orcad/host-lifecycle/managed-stop/orcad-stop-request-listener.ts
 1 src/main/orcad/instance-lock/orcad-lock-clone-machine.ts
+1 src/main/orcad/serve-startup/orcad-publish-deadline.ts # why: counts at most 60 live event-loop turns while the server publishes its port, then stops; a timeout would end a server that was only suspended
 1 src/main/plugins/catalog/plugin-auto-updater.ts
 1 src/main/plugins/catalog/plugin-kill-list-service.ts
 1 src/main/plugins/development/plugin-service-housekeeping.ts

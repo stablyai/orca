@@ -244,6 +244,7 @@ export function createBotMemoryRecord(
     change,
     noted,
     history: (botId: string) => history.list(botId),
+    historyMoved: history.moved,
     undoneKnown: (botId: string, rowId: string) => history.undoneKnown(botId, rowId),
     whenUndoneKnown: (botId: string, then: () => void) => history.whenUndoneKnown(botId, then),
     /** Every history write queued so far, landed; for quit. */

@@ -86,6 +86,7 @@ export class BotTeamEveryone {
       teamName,
       on: on !== undefined,
       readable,
+      peopleCount: people ? people.length : null,
       leftOut,
       paused: on !== undefined && shareRoles.isPaused(botId),
       roles: Object.fromEntries(

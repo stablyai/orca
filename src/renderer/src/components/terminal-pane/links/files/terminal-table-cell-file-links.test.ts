@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
+  readTerminalPathExistence,
   writeTerminalPathExistence,
   type TerminalPathExistsCache
 } from './terminal-path-exists-cache'
@@ -84,4 +85,59 @@ it('opens the joined path only once its file is confirmed', async () => {
   click(1)
   click(2)
   expect(opened()).toEqual([`/repo/${joinedPath}`, `/repo/${joinedPath}`])
+})
+
+it('probes an unhovered cold-click on a trailing prose mark of a file URI', async () => {
+  const uriRow = bufferOf(['file:///demo/report.md。'])
+  const pathsExist = vi.fn(async (paths: string[]) => paths.map((p) => p === '/demo/report.md。'))
+  vi.stubGlobal('window', { api: { shell: { pathsExist } } })
+  try {
+    const existingCache: TerminalPathExistsCache = new Map()
+    expect(
+      openFilePathLinkAtBufferPosition(uriRow, { x: 23, y: 1 }, 60, {
+        startupCwd: '/repo',
+        worktreeId: '',
+        worktreePath: '/repo',
+        runtimeEnvironmentId: null,
+        pathExistsCache: existingCache
+      })
+    ).toBe(true)
+    await vi.waitFor(() => expect(openDetectedFilePath).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(openDetectedFilePath).mock.calls.map(([path]) => path)).toEqual([
+      '/demo/report.md。'
+    ])
+
+    vi.clearAllMocks()
+    pathsExist.mockImplementation(async (paths: string[]) => paths.map(() => false))
+    const missingCache: TerminalPathExistsCache = new Map()
+    const onOpenFailure = vi.fn()
+    expect(
+      openFilePathLinkAtBufferPosition(uriRow, { x: 23, y: 1 }, 60, {
+        startupCwd: '/repo',
+        worktreeId: '',
+        worktreePath: '/repo',
+        runtimeEnvironmentId: null,
+        pathExistsCache: missingCache,
+        onOpenFailure
+      })
+    ).toBe(true)
+    await vi.waitFor(() =>
+      expect(readTerminalPathExistence(missingCache, 'active\0/demo/report.md。')).toBe(false)
+    )
+    expect(pathsExist).toHaveBeenCalledWith(['/demo/report.md。'])
+    expect(openDetectedFilePath).not.toHaveBeenCalled()
+    expect(onOpenFailure).not.toHaveBeenCalled()
+    expect(
+      openFilePathLinkAtBufferPosition(uriRow, { x: 23, y: 1 }, 60, {
+        startupCwd: '/repo',
+        worktreeId: '',
+        worktreePath: '/repo',
+        runtimeEnvironmentId: null,
+        pathExistsCache: missingCache,
+        onOpenFailure
+      })
+    ).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

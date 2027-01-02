@@ -16,7 +16,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
-import type { BotArrivalState } from '#shared/bots/move/bot-move'
+import type { BotArrivalState, BotDeparture, BotMark } from '#shared/bots/move/bot-move'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
@@ -89,10 +89,54 @@ export class BotPersistence {
 
   /** The moves here that still have something to do. */
   getBotArrivals(): BotArrivalState[] {
-    return Object.keys(this.runtime.state).flatMap((domain) => {
-      const [kind, key] = domain.split(':')
-      const row = kind === 'botArrival' && key ? this.getBotOfferRow(kind, key) : undefined
-      return row?.home ? [row] : []
+    return this.botOfferRows('botArrival').flatMap(([, row]) => (row.path ? [row] : []))
+  }
+
+  /** By bot. */
+  getBotMarks(): [string, BotMark][] {
+    return this.botOfferRows('botMark')
+  }
+
+  /** By bot. */
+  getBotDepartures(): [string, BotDeparture][] {
+    return this.botOfferRows('botDeparture')
+  }
+
+  /** The bots that are being moved and are not decided. */
+  getLeavingBots(): ReadonlySet<string> {
+    return new Set(
+      this.getBotDepartures().flatMap(([id, { state }]) => (state === 'gone' ? [] : [id]))
+    )
+  }
+
+  /** Bots another computer has now. Whatever finds a bot missing asks here whether it was deleted. */
+  getGoneBots(): ReadonlySet<string> {
+    return new Set(
+      this.getBotDepartures().flatMap(([id, { state }]) => (state === 'gone' ? [id] : []))
+    )
+  }
+
+  /** Something of a move is left to do at the next start. */
+  hasCutMove(): boolean {
+    return (
+      this.getLeavingBots().size > 0 || this.getBotArrivals().some(({ path }) => path !== undefined)
+    )
+  }
+
+  /** Every bot whose folder and workspace no clean-up may take: also those another computer has now. */
+  getBotsWithHome(): Bot[] {
+    return this.getBotsIncludingPending().concat(
+      this.getBotDepartures().flatMap(([, { bot, state }]) =>
+        bot && state === 'gone' ? [bot] : []
+      )
+    )
+  }
+
+  private botOfferRows<K extends keyof BotOfferRows>(kind: K): [string, BotOfferRows[K]][] {
+    return Object.keys(this.runtime.state).flatMap((domain): [string, BotOfferRows[K]][] => {
+      const key = domain.startsWith(`${kind}:`) ? domain.slice(kind.length + 1) : ''
+      const row = key ? this.getBotOfferRow(kind, key) : undefined
+      return row ? [[key, row]] : []
     })
   }
 
