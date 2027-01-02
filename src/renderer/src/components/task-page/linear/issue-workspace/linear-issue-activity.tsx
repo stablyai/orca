@@ -4,6 +4,7 @@ import { LoaderCircle, RefreshCw } from 'lucide-react'
 import { LinearIssueCommentFooter } from '@/components/task-page/linear/item-drawer/linear-item-drawer-comment-footer'
 import type { LinearLocalComment } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { linearCommentMarkdown } from '@/components/task-page/linear/markdown/linear-comment-markdown'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { RelativeTimeLabel } from '@/components/relative-time-label'
@@ -119,7 +120,11 @@ export function LinearIssueActivity({
                   </span>
                 </div>
                 <div className="rounded-lg border border-border/60 bg-card px-4 py-3">
-                  <CommentMarkdown content={comment.body} className="text-[14px] leading-7" />
+                  <CommentMarkdown
+                    content={comment.body}
+                    extension={linearCommentMarkdown}
+                    className="text-[14px] leading-7"
+                  />
                 </div>
               </div>
             </article>

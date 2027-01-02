@@ -19,6 +19,7 @@ import {
   type RichMarkdownEditorCodec
 } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
 import { LinearIssueMarkdownToolbar } from '@/components/task-page/linear/issue-workspace/LinearIssueMarkdownToolbar'
+import { withLinearCollapsibleSections } from '@/components/task-page/linear/markdown/linear-collapsible-section-extension'
 import { RichMarkdownTableControls } from '@/components/editor/rich-markdown/tables/RichMarkdownTableControls'
 import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
@@ -54,7 +55,7 @@ type LinearIssueMarkdownDescriptionEditorProps = {
 function createLinearIssueMarkdownExtensions(codec: RichMarkdownEditorCodec) {
   const extensions = createRichMarkdownExtensions({ codec })
   return [
-    ...extensions,
+    ...withLinearCollapsibleSections(extensions),
     Placeholder.configure({
       placeholder: translate(
         'auto.components.LinearIssueMarkdownDescriptionEditor.4f2fddc2b7',
