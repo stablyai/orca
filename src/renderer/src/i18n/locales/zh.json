@@ -2669,6 +2669,14 @@
       "newChatsStartIn": "新对话启动位置",
       "newChatsStartInDescription": "“上次工作区”会打开你上次所在的位置。“新工作区”始终使用独立副本启动。",
       "lastWorkspace": "上次工作区"
+    },
+    "threadAutoDoneOnTabClose": {
+      "title": "关闭标签页时自动将讨论串移至「已完成」",
+      "description": "关闭 Agent 终端或聊天标签页时，自动把对应讨论串移至侧边栏「讨论串」的「已完成」。关闭此项时讨论串留在「已关闭」，直到你手动移动。",
+      "keywordThread": "讨论串",
+      "keywordTab": "标签页",
+      "keywordClose": "关闭",
+      "keywordDone": "已完成"
     }
   },
   "menu": {

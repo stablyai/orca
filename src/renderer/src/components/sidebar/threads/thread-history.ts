@@ -5,6 +5,7 @@ import { registerThreadChats } from '@/lib/workspace/tabs/close/listed-thread-ch
 import { useTabsSentToOtherWindows } from '@/lib/workspace/tab-moves/tabs-sent-to-other-windows'
 import { useThreadSnapshots } from './use-thread-snapshots'
 import { useClosedThreads } from './use-closed-threads'
+import { useAutoDoneClosedThreads } from './auto-done-closed-threads'
 import { restoreCompletion, rollbackReplacement, sameChoice } from './thread-history-writer'
 import {
   useEffect,
@@ -16,6 +17,7 @@ import {
   type SetStateAction
 } from 'react'
 import { useShallow } from '@/store/shallow'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
   matchesDoneChoice,
@@ -159,6 +161,10 @@ export function useThreadHistory(
     const newer = [...departing.values()].filter((row) => closedWakes.get(row.key))
     return newer.length ? new ClosedChoices(closedWakes, newer) : closedWakes
   }, [closedWakes, departing])
+  const autoDoneOnTabClose = useAppStoreKey(
+    'settings',
+    (settings) => settings?.threadAutoDoneOnTabClose === true
+  )
   const closed = useClosedThreads(
     archivedRows,
     closedChoices,
@@ -239,6 +245,16 @@ export function useThreadHistory(
     }
     return undefined
   }
+  useAutoDoneClosedThreads({
+    enabled: autoDoneOnTabClose,
+    opened,
+    closedRecords: closed.records,
+    store,
+    sentTabs,
+    ready,
+    saving,
+    moveToDone: async (record) => (await setDone(`history:${record.key}`, true)) !== undefined
+  })
   function currentChoice(choice: SavedThread, before: SavedThread) {
     // An in-memory write can resolve before React has published the new snapshot.
     const open = opened.records.get(choice.boundPane ?? choice.pane)

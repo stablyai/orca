@@ -4009,6 +4009,14 @@
       "newChatsStartIn": "New chats start in",
       "newChatsStartInDescription": "Last workspace opens where you were. New workspace always starts with its own copy.",
       "lastWorkspace": "Last workspace"
+    },
+    "threadAutoDoneOnTabClose": {
+      "title": "Move threads to Done when their tab closes",
+      "description": "Closing an agent terminal or chat tab moves its thread to Done in the Threads sidebar. Off keeps the thread under Closed until you move it.",
+      "keywordThread": "thread",
+      "keywordTab": "tab",
+      "keywordClose": "close",
+      "keywordDone": "done"
     }
   },
   "menu": {

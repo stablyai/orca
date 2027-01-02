@@ -267,6 +267,7 @@ export function buildDefaultSettings(args: {
     agentWorkspaceTrustExistingReposMigrated: true,
     codexSharedServerWarning: true,
     tabAutoGenerateTitle: false,
+    threadAutoDoneOnTabClose: false,
     confirmClosePinnedTab: true,
     editorPreviewTabsEnabled: true,
     keepComputerAwakeWhileAgentsRun: false,
