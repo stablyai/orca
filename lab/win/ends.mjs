@@ -23,7 +23,7 @@ const nodefile = async () => {
   await check('run file in the real app, and a clean stop', async () => {
     await o1.open(); await three(o1); const d = o1.daemon(); need(d.kind === 'node', j(d))
     await until('sign-in id', () => run(o1).windowsLogonId, 20000)
-    const v = { files: runs(o1), pidRight: run(o1).pid === d.pid, sign: run(o1).windowsLogonId === /S-1-5-5-\d+-\d+/.exec(spawnSync('whoami', ['/logonid'], { encoding: 'utf8' }).stdout)?.[0], boot: !!run(o1).bootId }
+    const v = { files: runs(o1), pidRight: run(o1).pid === d.pid, sign: run(o1).windowsLogonId === /S-1-5-5-\d+-\d+/.exec(spawnSync(join(process.env.SystemRoot, 'System32', 'whoami.exe'), ['/logonid'], { encoding: 'utf8' }).stdout)?.[0], boot: !!run(o1).bootId }
     await o1.quit(); v.afterQuit = runs(o1).length; await o1.stopDaemons(); v.afterStop = runs(o1); keep({ name: 'clean stop', ...v })
     need(v.pidRight && v.sign && v.boot && v.afterQuit === 1 && !v.afterStop.length && /^node-daemon-run-/.test(v.files[0]), 'not good')
   })
