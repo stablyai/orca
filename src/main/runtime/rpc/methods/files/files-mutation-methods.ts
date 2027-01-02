@@ -58,7 +58,7 @@ export const FILE_MUTATION_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: FileWrite,
-    handler: async (params, { runtime, callerScope }) => {
+    handler: async (params, { runtime }) => {
       const [generation, targetId, hostId] = sshMutationArguments(params)
       return runtime.writeFileExplorerFile(
         params.worktree,
@@ -66,9 +66,7 @@ export const FILE_MUTATION_METHODS = [
         params.content,
         generation,
         targetId,
-        hostId,
-        undefined,
-        callerScope?.kind === 'bot-share'
+        hostId
       )
     }
   }),
@@ -83,7 +81,7 @@ export const FILE_MUTATION_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none' }
     },
     params: FileWriteIfUnchanged,
-    handler: async (params, { runtime, callerScope }) =>
+    handler: async (params, { runtime }) =>
       runtime.writeFileExplorerFile(
         params.worktree,
         params.relativePath,
@@ -91,8 +89,7 @@ export const FILE_MUTATION_METHODS = [
         params.expectedSshConnectionGeneration,
         params.expectedSshTargetId,
         params.expectedExecutionHostId,
-        params.diskPrecondition,
-        callerScope?.kind === 'bot-share'
+        params.diskPrecondition
       )
   }),
   defineMethod({

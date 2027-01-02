@@ -76,7 +76,7 @@ async function restingChat(root: string, sessionId: string, workspaceId: string)
 }
 
 // A chat that stays locked after the move was called off can never be written to again.
-it('a move that is called off in the app unlocks the chats of the bot', async () => {
+it('a move that ends in the app ends the locks of the chats of the bot', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-departed-chats-'))
   installFakeAppEnvironment({ getPath: () => root })
   try {
@@ -127,12 +127,25 @@ it('a move that is called off in the app unlocks the chats of the bot', async ()
     await expect(
       runtime.parts.commands.automations.runForEvent('daily', { ...event, occurredAt: NOW })
     ).rejects.toBeInstanceOf(DeliverAgainError)
-    expect(await records.departures.callOff(bot.id)).toBe('here')
+    expect(await records.departures.callOff({ ...move, botId: bot.id })).toBe('here')
     expect(chatPaused(runtime, 'chat-one')).toBe(false)
     expect(chats.getRecord('chat-one')).not.toBeNull()
     expect(chats.chatMove('chat-one')).toBeUndefined()
     expect(goesOn).toHaveBeenCalledWith('chat-one', null, 'here')
     expect(records.departures.leaving().size).toBe(0)
+
+    // Where the bot went, they stay as copies that name their new place, also when a stop cut that.
+    expect(await chats.moveChat(lock)).toBe('locked')
+    const gone = { state: 'gone' as const, move: { ...move, botId: bot.id }, bot }
+    store.parts.bots.saveBotOfferRow('botDeparture', bot.id, gone)
+    store.removeBot(bot)
+    records.departures.resume()
+    // It loads its modules first.
+    await vi.waitFor(
+      () => expect(store.parts.bots.getBotOfferRow('botDeparture', bot.id)?.chatsEnded).toBe(true),
+      { timeout: 20_000 }
+    )
+    expect(chats.chatMove('chat-one')).toMatchObject({ state: 'moved', label: 'Mac mini' })
   } finally {
     setStructuredAgentSessionHost(null)
     await closeTestAgentSessionRecordStores()
