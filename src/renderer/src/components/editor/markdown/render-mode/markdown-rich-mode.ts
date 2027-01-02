@@ -219,7 +219,7 @@ export function stripMarkdownCode(content: string): string {
   if (!content.includes('`') && !content.includes('~')) {
     return content
   }
-  const tracker = createMarkdownFenceTracker()
+  const consumeFenceLine = createCodeLineScanner()
   let sanitized = ''
   let lineStart = 0
 
@@ -227,9 +227,7 @@ export function stripMarkdownCode(content: string): string {
     const newlineIndex = content.indexOf('\n', lineStart)
     const index = newlineIndex === -1 ? content.length : newlineIndex
     const lineEnd = index > lineStart && content.charCodeAt(index - 1) === 13 ? index - 1 : index
-    const wasInside = tracker.insideFence
-    const isFenceLine = tracker.consumeRange(content, lineStart, lineEnd)
-    if (!wasInside && !isFenceLine) {
+    if (!consumeFenceLine(content, lineStart, lineEnd)) {
       const line = content.slice(lineStart, lineEnd)
       // Keep the line's own `\r\n`: the round trip keeps it inside a multi-line comment.
       sanitized += stripInlineCode(line) + content.slice(lineEnd, index + 1)
@@ -240,6 +238,105 @@ export function stripMarkdownCode(content: string): string {
   }
 
   return sanitized
+}
+
+const LIST_MARKER = /(?:[-+*]|(\d{1,9})[.)])(?=[ \t])/y
+const THEMATIC_BREAK = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/
+
+// Tabs advance to the next multiple of four columns.
+function skipIndent(content: string, start: number, end: number, column: number) {
+  let offset = start
+  for (; offset < end && (content[offset] === ' ' || content[offset] === '\t'); offset += 1) {
+    column += content[offset] === '\t' ? 4 - (column % 4) : 1
+  }
+  return { offset, column }
+}
+
+/** Reports fence lines and fenced code, including fences indented under list items. */
+function createCodeLineScanner(): (content: string, start: number, end: number) => boolean {
+  let tracker = createMarkdownFenceTracker()
+  // Content columns of the open list items, outermost first.
+  const items: number[] = []
+  // Set while inside a fence that only its list item's indentation makes valid.
+  let fenceColumn: number | null = null
+  let afterBlank = true
+
+  return (content, start, end) => {
+    const indent = skipIndent(content, start, end, 0)
+    const blank = indent.offset === end
+    if (fenceColumn !== null) {
+      if (blank || indent.column >= fenceColumn) {
+        if (indent.column - fenceColumn <= 3) {
+          tracker.consumeRange(content, indent.offset, end)
+          fenceColumn = tracker.insideFence ? fenceColumn : null
+        }
+        return true
+      }
+      // Leaving the list item also ends its unclosed fence.
+      tracker = createMarkdownFenceTracker()
+      fenceColumn = null
+    }
+    if (tracker.insideFence) {
+      tracker.consumeRange(content, start, end)
+      return true
+    }
+    if (blank) {
+      afterBlank = true
+      return false
+    }
+    while (items.length > 0 && indent.column < items.at(-1)!) {
+      items.pop()
+    }
+    const parent = items.at(-1) ?? 0
+    const followsBlank = afterBlank
+    afterBlank = false
+    if (indent.column - parent <= 3) {
+      openListItems(content, indent, end, followsBlank)
+      if (fenceColumn !== null) {
+        return true
+      }
+      if (indent.column > 3 && parent > 0 && tracker.consumeRange(content, indent.offset, end)) {
+        fenceColumn = parent
+        return true
+      }
+    }
+    return tracker.consumeRange(content, start, end)
+  }
+
+  function openListItems(
+    content: string,
+    { offset, column }: { offset: number; column: number },
+    end: number,
+    followsBlank: boolean
+  ): void {
+    if (THEMATIC_BREAK.test(content.slice(offset, end))) {
+      return
+    }
+    for (;;) {
+      LIST_MARKER.lastIndex = offset
+      const marker = LIST_MARKER.exec(content)
+      // Only a list starting at 1 may interrupt a paragraph.
+      if (!marker || (marker[1] && marker[1] !== '1' && !followsBlank && items.length === 0)) {
+        return
+      }
+      const markerEnd = column + marker[0].length
+      const text = skipIndent(content, offset + marker[0].length, end, markerEnd)
+      if (text.offset >= end) {
+        return
+      }
+      const isIndentedCode = text.column - markerEnd > 4
+      items.push(isIndentedCode ? markerEnd + 1 : text.column)
+      if (isIndentedCode) {
+        return
+      }
+      if (tracker.consumeRange(content, text.offset, end)) {
+        fenceColumn = text.column
+        return
+      }
+      offset = text.offset
+      column = text.column
+    }
+  }
 }
 
 function stripInlineCodeByLine(text: string): string {
