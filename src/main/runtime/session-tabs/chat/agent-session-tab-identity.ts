@@ -31,7 +31,7 @@ export function resolveChatTabActivation(
   )
 }
 
-/** Reject predecessor focus claims; reconstruct the committed surface passively. */
+/** Reject retired tabs and predecessor focus claims; reconstruct the committed surface passively. */
 export function reconcileChatTabIdentities(
   snapshot: RuntimeMobileSessionTabsSnapshot,
   existing: RuntimeMobileSessionTabsSnapshot | undefined
@@ -66,12 +66,22 @@ export function reconcileChatTabIdentities(
     const current = currentId(tab.sessionId)
     if (
       current === tab.id ||
-      (current && !isReopenedChatTabId(current) && !isReopenedChatTabId(tab.id)) ||
-      (!current && !isReopenedChatTabId(tab.id))
+      (current && !isReopenedChatTabId(current) && !isReopenedChatTabId(tab.id))
     ) {
       return true
     }
-    const record = host.deps.store.getConversation(tab.sessionId)
+    const { store } = host.deps
+    // A normal tab can arrive before the index is ready. Only a proven retirement beats its layout.
+    if (
+      !current &&
+      !isReopenedChatTabId(tab.id) &&
+      (store.readOnly ||
+        !store.isSessionTabRetired(tab.sessionId) ||
+        store.isSessionUnreadable(tab.sessionId))
+    ) {
+      return true
+    }
+    const record = store.getConversation(tab.sessionId)
     if (
       record?.location.executionHostId !== 'local' ||
       !namesSameLocalWorktreePath(record.location.workspaceId, snapshot.worktree, process.platform)
