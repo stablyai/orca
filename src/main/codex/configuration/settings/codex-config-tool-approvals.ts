@@ -171,6 +171,7 @@ function systemAllowsApproval(
 ): boolean {
   const { root, owner, tool } = approval
   const systemOwner = childRecord(childRecord(system, root), owner)
+  const runtimeOwner = childRecord(childRecord(runtime, root), owner)
   const systemTools = toolsOf(system, approval)
   if (Object.hasOwn(systemTools, tool)) {
     return false
@@ -181,6 +182,9 @@ function systemAllowsApproval(
       return false
     }
   } else if (
+    // The sync drops what this home turned off; its approval would then run without asking.
+    (runtimeOwner.enabled === false && systemOwner.enabled !== false) ||
+    !isPlainApproval(toolsOf(runtime, approval)[tool]) ||
     // Codex also matches connector tools by title, and a table by name would hide that setting.
     !Object.values(systemTools).every(isPlainApproval) ||
     // Any table for a connector turns it on, overriding an off default.
@@ -190,10 +194,7 @@ function systemAllowsApproval(
     return false
   }
   // The home's copy is what the user approved; a changed definition must ask again.
-  return isDeepStrictEqual(
-    ownerIdentity(childRecord(childRecord(runtime, root), owner)),
-    ownerIdentity(systemOwner)
-  )
+  return isDeepStrictEqual(ownerIdentity(runtimeOwner), ownerIdentity(systemOwner))
 }
 
 function listToolApprovals(config: Record<string, unknown>): ToolApproval[] {

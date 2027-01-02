@@ -257,6 +257,20 @@ it('keeps an approval saved in the account, but not one ~/.codex withdrew or for
   expect(sync()).not.toContain('mcp_servers')
 })
 
+it('keeps a connector approval, but not for a connector or tool the account turned off', () => {
+  const { account, sync } = createSyncedAccount('model = "a"\n')
+  const saved = '[apps.calendar.tools.list]\napproval_mode = "approve"\n'
+  const synced = readFileSync(account, 'utf8')
+  writeFileSync(account, `${synced}\n${saved}`)
+  expect(sync()).toContain(saved)
+
+  writeFileSync(account, `${synced}\n[apps.calendar]\nenabled = false\n\n${saved}`)
+  expect(sync()).not.toContain('apps')
+
+  writeFileSync(account, `${synced}\n${saved}enabled = false\n`)
+  expect(sync()).not.toContain('apps')
+})
+
 it('restores an emptied ~/.codex without the tool approvals, but with every other tool setting', () => {
   const config = `[mcp_servers.notes]
 command = "notes"
