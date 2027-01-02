@@ -1,4 +1,6 @@
-import React from 'react'
+import React, { useLayoutEffect } from 'react'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
+import { refreshTabGroupBodyGeometry } from '@/components/tab-group/retained-pane/tab-group-body-geometry'
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import {
@@ -22,6 +24,8 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   worktreePath,
   layout,
   focusedGroupId,
+  frame,
+  focused,
   isVisible,
   shouldMeasureHiddenWorktree,
   prewarmStage,
@@ -35,6 +39,8 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   worktreeId: string
   worktreePath: string
   layout: TabGroupLayoutNode
+  frame?: { left: string; width: string; top: string; height: string }
+  focused: boolean
   focusedGroupId?: string
   isVisible: boolean
   shouldMeasureHiddenWorktree: boolean
@@ -48,6 +54,15 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   hasPendingBackgroundMounts: boolean
   activationDeferredMountTabIds: ReadonlySet<string> | null
 }): React.JSX.Element {
+  // ResizeObserver misses same-size moves, such as closing the top-left grid cell.
+  useLayoutEffect(() => {
+    if (isVisible) {
+      for (const groupId of collectTabGroupLayoutGroupIds(layout)) {
+        refreshTabGroupBodyGeometry(groupId)
+      }
+    }
+  }, [isVisible, layout, frame?.left, frame?.top])
+
   const browserPageIds = useWorktreeBrowserPageIds(worktreeId)
   const needsBrowserGuestPaint = useBrowserGuestPaintRetention(browserPageIds)
   // Allowlist: only views drawn outside the layout (terminals restore from parking snapshots, chats stay mounted).
@@ -78,7 +93,18 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
             ? 'absolute inset-0 flex opacity-0 pointer-events-none'
             : 'absolute inset-0 hidden'
       }
-      inert={!isVisible}
+      style={
+        frame
+          ? {
+              ...frame,
+              bottom: 'auto',
+              right: 'auto',
+              overflow: 'hidden',
+              isolation: 'isolate'
+            }
+          : undefined
+      }
+      inert={!isVisible || !focused}
       aria-hidden={!isVisible}
       data-workspace-surface-id={worktreeId}
     >
@@ -86,7 +112,7 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
         <TabGroupSplitLayout
           layout={layout}
           worktreeId={worktreeId}
-          focusedGroupId={focusedGroupId}
+          focusedGroupId={focused ? focusedGroupId : undefined}
           isWorktreeActive={isVisible}
         />
       )}
@@ -108,6 +134,8 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
           needsBrowserGuestPaint
         })}
         mountEmulatorOverlay={isVisible || !hasPendingBackgroundMounts}
+        inputEnabled={focused}
+        ownsNativeChatToggleShortcut={focused}
         useWindowChatSurface
       />
     </div>

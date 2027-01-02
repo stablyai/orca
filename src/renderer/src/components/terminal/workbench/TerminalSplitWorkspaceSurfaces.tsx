@@ -1,3 +1,4 @@
+import { useWorkspaceColumns } from './WorkspaceColumns'
 import { terminalViewMountTabIds } from '../workspace-mounting/terminal-provider-probe-holds'
 import { useAnyBrowserGuestNeedsPaint } from '../../browser-pane/host-guest/retention/browser-guest-paint-retention'
 import { NativeChatSurfaceHost } from '../../native-chat/pane/routing/NativeChatSurfaceHost'
@@ -32,6 +33,7 @@ export function TerminalSplitWorkspaceSurfaces({
   } = controller
   // Every browser guest has this and TerminalSurface as ancestors; both must allow compositing for remote control to receive frames.
   const retainBrowserGuestPaint = useAnyBrowserGuestNeedsPaint(!effectiveActiveLayout)
+  const { frames, toolbar, controls } = useWorkspaceColumns(controller)
   if (!anyMountedWorktreeHasLayout) {
     return null
   }
@@ -48,13 +50,20 @@ export function TerminalSplitWorkspaceSurfaces({
       }`}
     >
       {workspaceSurfaces
-        .filter((workspace) => mountedWorktreeIdsRef.current.has(workspace.id))
+        .filter(
+          (workspace) =>
+            mountedWorktreeIdsRef.current.has(workspace.id) ||
+            frames.some((f) => f.id === workspace.id)
+        )
         .map((workspace) => {
           const layout = getEffectiveLayoutForWorktree(workspace.id)
           if (!layout) {
             return null
           }
-          const isVisible = activeView === 'terminal' && workspace.id === renderedActiveWorktreeId
+          const frame = frames.find((f) => f.id === workspace.id)
+          const isVisible =
+            Boolean(frame) ||
+            (activeView === 'terminal' && workspace.id === renderedActiveWorktreeId)
           const shouldMeasureHiddenWorktree =
             !isVisible && measurableBackgroundWorktreeIdsRef.current.has(workspace.id)
           const shouldColdParkTerminalPanes =
@@ -66,6 +75,8 @@ export function TerminalSplitWorkspaceSurfaces({
               key={`tab-groups-${workspace.id}`}
               worktreeId={workspace.id}
               worktreePath={workspace.path}
+              frame={toolbar ? frame?.body : undefined}
+              focused={workspace.id === renderedActiveWorktreeId}
               layout={layout}
               focusedGroupId={activeGroupIdByWorktree[workspace.id]}
               isVisible={isVisible}
@@ -94,7 +105,10 @@ export function TerminalSplitWorkspaceSurfaces({
             />
           )
         })}
+      {toolbar}
+      {controls}
       <NativeChatSurfaceHost
+        visibleIds={frames.map((f) => f.id)}
         activeWorktreeId={activeChatWorktreeId}
         isTerminalViewActive={activeView === 'terminal'}
       />

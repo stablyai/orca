@@ -1,5 +1,7 @@
+import { BrowserWorkspaceInput } from './browser-workspace-input'
 import {
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -31,7 +33,7 @@ const GUEST_ATTACH_WAIT_FRAMES = 120
 export function useBrowserPageChromeFocus({
   browserTabId,
   workspaceId,
-  isActive,
+  isActive: pageActive,
   chromeShortcutScope,
   addressBarInputRef,
   guestFocus,
@@ -54,6 +56,8 @@ export function useBrowserPageChromeFocus({
   /** Set while a focus grab is in flight, so panes don't hand focus back to the guest mid-retry. */
   keepAddressBarFocusRef: MutableRefObject<boolean>
 } {
+  const workspaceActive = useContext(BrowserWorkspaceInput)
+  const isActive = pageActive && workspaceActive
   useBrowserHistoryShortcut({ browserTabId, workspaceId, isActive, chromeShortcutScope })
   const consumeAddressBarFocusRequest = appStoreActions.consumeAddressBarFocusRequest
   const keepAddressBarFocusRef = useRef(false)

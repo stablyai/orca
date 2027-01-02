@@ -1,4 +1,15 @@
 {
+  "workspaceGrid": {
+    "rows": "調整工作區列高",
+    "columns": "調整工作區大小",
+    "row": "排成一列",
+    "grid": "以 2×2 網格排列",
+    "change": "切換工作區 {{name}}",
+    "split": "分割工作區",
+    "short": "分割",
+    "close": "關閉欄 {{name}}",
+    "focus": "聚焦 {{name}}"
+  },
   "agentLaunch": {
     "connectSsh": "連線至此工作區的 SSH 主機，然後再試一次。",
     "sshUnavailable": "此 SSH 主機無法啟動終端機。請在工作區中開啟終端機，並在該處啟動代理程式。",

@@ -22,6 +22,7 @@ function shouldUseCssAnchorPositioning(): boolean {
 type RetainedPaneHostProps = {
   worktreeId: string
   groupId: string | undefined
+  inputEnabled?: boolean
   isVisible: boolean
   measureWhileHidden?: boolean
   fitTerminal?: boolean
@@ -39,6 +40,7 @@ export function RetainedPaneHost({
   worktreeId,
   groupId,
   isVisible,
+  inputEnabled = true,
   measureWhileHidden = false,
   fitTerminal = false,
   unfocusedSplitGroup = false,
@@ -161,7 +163,7 @@ export function RetainedPaneHost({
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
       {...paneFrame}
       {...identity}
-      inert={!isVisible}
+      inert={!isVisible || !inputEnabled}
       aria-hidden={!isVisible}
       onPointerDown={focusGroup}
       onFocusCapture={focusGroup}

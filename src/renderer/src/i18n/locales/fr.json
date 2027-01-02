@@ -1,4 +1,15 @@
 {
+  "workspaceGrid": {
+    "rows": "Redimensionner les lignes des espaces de travail",
+    "columns": "Redimensionner les espaces de travail",
+    "row": "Disposer sur une ligne",
+    "grid": "Disposer en grille 2×2",
+    "change": "Changer d’espace de travail ({{name}})",
+    "split": "Diviser l’espace de travail",
+    "short": "Diviser",
+    "close": "Fermer la colonne {{name}}",
+    "focus": "Activer {{name}}"
+  },
   "agentLaunch": {
     "connectSsh": "Connectez-vous à l’hôte SSH de cet espace de travail, puis réessayez.",
     "sshUnavailable": "Le lancement dans un terminal est indisponible sur cet hôte SSH. Ouvrez un terminal dans l’espace de travail et démarrez-y l’agent.",

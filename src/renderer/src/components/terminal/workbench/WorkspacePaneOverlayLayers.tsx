@@ -35,6 +35,7 @@ export function WorkspacePaneOverlayLayers({
   mountRetainedBrowserOverlay,
   mountEmulatorOverlay,
   surfaceReleased = false,
+  inputEnabled = true,
   ownsNativeChatToggleShortcut = true,
   useWindowChatSurface = false
 }: {
@@ -52,6 +53,7 @@ export function WorkspacePaneOverlayLayers({
   mountEmulatorOverlay: boolean
   /** Parked hidden workspace: its drop target remounts on return. */
   surfaceReleased?: boolean
+  inputEnabled?: boolean
   /** Floating overlays leave the toggle chord to the active workspace; duplicate listeners would both toggle. */
   ownsNativeChatToggleShortcut?: boolean
   /** Main window workspaces delegate structured chat surfaces to the window-level NativeChatSurfaceHost. */
@@ -88,6 +90,7 @@ export function WorkspacePaneOverlayLayers({
         activityTerminalPortals={activityTerminalPortals}
         backgroundMountTabIds={backgroundMountTabIds}
         activationDeferredMountTabIds={activationDeferredMountTabIds}
+        inputEnabled={inputEnabled}
         ownsNativeChatToggleShortcut={ownsNativeChatToggleShortcut}
       />
       {hasBrowserTabs || hasClientHostedBrowserRows ? (
@@ -95,6 +98,7 @@ export function WorkspacePaneOverlayLayers({
           <LazyRetainedBrowserPaneOverlayLayer
             worktreeId={worktreeId}
             isWorktreeActive={isVisible}
+            inputEnabled={inputEnabled}
             mountEligible={mountRetainedBrowserOverlay}
           />
         </Suspense>

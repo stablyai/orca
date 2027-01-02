@@ -1,4 +1,15 @@
 {
+  "workspaceGrid": {
+    "rows": "워크스페이스 행 높이 조절",
+    "columns": "워크스페이스 너비 조절",
+    "row": "한 줄로 배치",
+    "grid": "2×2 격자로 배치",
+    "change": "{{name}} 워크스페이스 변경",
+    "split": "워크스페이스 분할",
+    "short": "분할",
+    "close": "{{name}} 열 닫기",
+    "focus": "{{name}}에 포커스"
+  },
   "agentLaunch": {
     "connectSsh": "이 워크스페이스의 SSH 호스트에 연결한 후 다시 시도하세요.",
     "sshUnavailable": "이 SSH 호스트에서는 터미널 실행을 사용할 수 없습니다. 워크스페이스에서 터미널을 열고 에이전트를 시작하세요.",

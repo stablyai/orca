@@ -51,6 +51,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   activityTerminalPortals = EMPTY_ACTIVITY_PORTALS,
   backgroundMountTabIds = null,
   activationDeferredMountTabIds = null,
+  inputEnabled = true,
   ownsNativeChatToggleShortcut = true
 }: {
   worktreeId: string
@@ -67,6 +68,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   backgroundMountTabIds?: ReadonlySet<string> | null
   /** Activation-deferred or startup-held tabs; they have no pane, so parked watchers observe them at once. */
   activationDeferredMountTabIds?: ReadonlySet<string> | null
+  inputEnabled?: boolean
   /** Grant global keyboard chords to one workspace even when another overlay workspace remains visible. */
   ownsNativeChatToggleShortcut?: boolean
 }): React.JSX.Element | null {
@@ -217,7 +219,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
         if (!worktreePath) {
           return null
         }
-        const isActive = Boolean(isVisible && assignment?.groupId === activeGroupId)
+        const isActive = Boolean(inputEnabled && isVisible && assignment?.groupId === activeGroupId)
         const activityTerminalPortal = findActivityTerminalPortal(activityTerminalPortals, {
           worktreeId,
           tabId: terminalTab.id

@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useMemo } from 'react'
+import { BrowserWorkspaceInput } from './focus/browser-workspace-input'
+import { memo, useCallback, useContext, useEffect, useMemo } from 'react'
 import {
   listBrowserPageViewportIdsInSlot,
   registerBrowserOverlaySlotViewport
@@ -156,6 +157,7 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
   worktreeId: string
   isWorktreeActive: boolean
 }): React.JSX.Element {
+  const inputEnabled = useContext(BrowserWorkspaceInput)
   const { browserTabs, unifiedTabs, groups, focusedGroupId } = useAppStoreFields(
     [
       'browserTabsByWorktree',
@@ -238,18 +240,19 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
         const isActive = Boolean(isWorktreeActive && assignment && assignment.isActiveInGroup)
         const inFocusedGroup =
           knownFocusedGroupId !== undefined && assignment?.groupId === knownFocusedGroupId
-        const chromeShortcutScope: BrowserChromeShortcutScope = !isActive
-          ? 'inactive'
-          : // Why: 'focused' means the main window's focused split, so a floating browser answers only its own chords.
-            isFloatingWorkspace
-            ? inFocusedGroup
-              ? 'owned-target-focused'
-              : 'owned-target'
-            : knownFocusedGroupId === undefined
-              ? 'owned-target'
-              : inFocusedGroup
-                ? 'focused'
-                : 'inactive'
+        const chromeShortcutScope: BrowserChromeShortcutScope =
+          !inputEnabled || !isActive
+            ? 'inactive'
+            : // Why: 'focused' means the main window's focused split, so a floating browser answers only its own chords.
+              isFloatingWorkspace
+              ? inFocusedGroup
+                ? 'owned-target-focused'
+                : 'owned-target'
+              : knownFocusedGroupId === undefined
+                ? 'owned-target'
+                : inFocusedGroup
+                  ? 'focused'
+                  : 'inactive'
         return (
           <BrowserOverlaySlot
             key={browserTab.id}
@@ -337,17 +340,21 @@ function ClientHostedBrowserRowOverlaySlot({
 }
 
 export const RetainedBrowserPaneOverlayLayer = memo(function RetainedBrowserPaneOverlayLayer({
+  inputEnabled,
   worktreeId,
   isWorktreeActive,
   mountEligible
 }: {
+  inputEnabled: boolean
   worktreeId: string
   isWorktreeActive: boolean
   mountEligible: boolean
 }): React.JSX.Element | null {
   return (
     <DeferredBrowserContent mountEligible={mountEligible} retainMounted>
-      <BrowserPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isWorktreeActive} />
+      <BrowserWorkspaceInput.Provider value={inputEnabled}>
+        <BrowserPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isWorktreeActive} />
+      </BrowserWorkspaceInput.Provider>
     </DeferredBrowserContent>
   )
 })

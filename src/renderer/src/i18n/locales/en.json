@@ -1,4 +1,15 @@
 {
+  "workspaceGrid": {
+    "rows": "Resize workspace rows",
+    "columns": "Resize workspaces",
+    "row": "Arrange in a single row",
+    "grid": "Arrange in a 2×2 grid",
+    "change": "Change workspace {{name}}",
+    "split": "Split workspace",
+    "short": "Split",
+    "close": "Close column {{name}}",
+    "focus": "Focus {{name}}"
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",

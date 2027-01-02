@@ -1,6 +1,7 @@
 import { Activity, memo, useCallback, useMemo, useState } from 'react'
 import { NativeChatView } from '@/components/native-chat/lazy-native-chat-view'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 import { useAppStore } from '@/store'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
@@ -131,8 +132,10 @@ function resolveShownEntries(
 }
 
 export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
-  entry
+  entry,
+  inputEnabled = true
 }: {
+  inputEnabled?: boolean
   entry: ShownNativeChatSurfaceEntry
 }): React.JSX.Element | null {
   const { tab, groupId, owner, worktreeId, isActive, isFocusedGroup, preparingHandoff } = entry
@@ -159,6 +162,7 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
     <RetainedPaneHost
       worktreeId={worktreeId}
       groupId={groupId}
+      inputEnabled={inputEnabled}
       isVisible={isActive}
       unfocusedSplitGroup={entry.hasSplitGroups && !isFocusedGroup}
       data-structured-agent-session-overlay-tab-id={tab.id}
@@ -359,6 +363,38 @@ export function createNativeChatSurfaceEntriesSelector(): (
   }
 }
 
+function createWorkspaceChatSelector(
+  ids: readonly string[]
+): ReturnType<typeof createNativeChatSurfaceEntriesSelector> {
+  const primary = createNativeChatSurfaceEntriesSelector()
+  if (!ids.length) {
+    return primary
+  }
+  const readers = ids.map((id) => ({ id, read: createNativeChatSurfaceEntriesSelector() }))
+  let previous: (readonly ShownNativeChatSurfaceEntry[])[] = []
+  let combined = EMPTY_ENTRIES
+  return (state, activeId, visible) => {
+    const active = primary(state, activeId, visible)
+    if (!visible) {
+      return active
+    }
+    const groups = [active, ...readers.map(({ id, read }) => read(state, id, true))]
+    if (!groups.every((group, i) => group === previous[i])) {
+      previous = groups
+      const entries = [...active]
+      for (const [index, id] of ids.entries()) {
+        for (const entry of groups[index + 1]!) {
+          if (entry.worktreeId === id && !entries.some((e) => e.tab.id === entry.tab.id)) {
+            entries.push({ ...entry, isFocusedGroup: false })
+          }
+        }
+      }
+      combined = entries
+    }
+    return combined
+  }
+}
+
 /**
  * Window-level owner of visible structured chat surfaces.
  * Keeps one mounted chat surface per visible chat pane slot and swaps props across switches
@@ -366,16 +402,18 @@ export function createNativeChatSurfaceEntriesSelector(): (
  */
 export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   activeWorktreeId,
+  visibleIds,
   isTerminalViewActive
 }: {
+  visibleIds?: readonly string[]
   activeWorktreeId: string | null
   isTerminalViewActive: boolean
 }): React.JSX.Element {
-  const selectEntries = useMemo(() => createNativeChatSurfaceEntriesSelector(), [])
+  const otherIds = useReusedArrayIdentity(visibleIds?.filter((id) => id !== activeWorktreeId) ?? [])
+  const selectEntries = useMemo(() => createWorkspaceChatSelector(otherIds), [otherIds])
   const shownEntries = useAppStore((state) =>
     selectEntries(state, activeWorktreeId, isTerminalViewActive)
   )
-
   const [heldSlots, setHeldSlots] = useState<{
     entries: readonly ShownNativeChatSurfaceEntry[]
     slotState: NativeChatSurfaceSlotState
@@ -394,7 +432,11 @@ export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   return (
     <>
       {slotState.slots.map((slot) => (
-        <NativeChatSurfaceSlot key={slot.slotId} entry={slot.entry} />
+        <NativeChatSurfaceSlot
+          key={slot.slotId}
+          entry={slot.entry}
+          inputEnabled={!slot.entry.isActive || slot.entry.worktreeId === activeWorktreeId}
+        />
       ))}
     </>
   )

@@ -1,4 +1,15 @@
 {
+  "workspaceGrid": {
+    "rows": "Ajustar a altura das linhas",
+    "columns": "Redimensionar espaços de trabalho",
+    "row": "Organizar em uma linha",
+    "grid": "Organizar em uma grade 2×2",
+    "change": "Alterar espaço de trabalho {{name}}",
+    "split": "Dividir espaço de trabalho",
+    "short": "Dividir",
+    "close": "Fechar coluna {{name}}",
+    "focus": "Focar em {{name}}"
+  },
   "agentLaunch": {
     "connectSsh": "Conecte-se ao host SSH deste espaço de trabalho e tente novamente.",
     "sshUnavailable": "A inicialização no terminal não está disponível neste host SSH. Abra um terminal no espaço de trabalho e inicie o agente nele.",
