@@ -79,7 +79,14 @@ function summaryText(source: string): string {
     ELSE ${source} END`
 }
 
-export const SUMMARY_TEXT = summaryText('m.content')
+const SUMMARY_TEXT = summaryText('m.content')
+
+/** Plain text without the handoff Hermes flagged in the row. Cut it only after this. */
+export function visibleTextSql(schema: HermesSchema): string {
+  return schema.messages.has('_compressed_summary')
+    ? `CASE WHEN m._compressed_summary = 1 THEN ${SUMMARY_TEXT} ELSE m.content END`
+    : 'm.content'
+}
 
 function visibleSummaryClause(schema: HermesSchema): string {
   if (!schema.messages.has('_compressed_summary')) {
@@ -255,9 +262,7 @@ function bodyColumns(
   const reasoning = ['reasoning_content', 'reasoning'].filter(has).map((column) => `m.${column}`)
   const reasoningColumn =
     reasoning.length > 1 ? `COALESCE(${reasoning.join(', ')})` : (reasoning[0] ?? 'NULL')
-  const text = has('_compressed_summary')
-    ? `CASE WHEN m._compressed_summary = 1 THEN ${SUMMARY_TEXT} ELSE m.content END`
-    : 'm.content'
+  const text = visibleTextSql(schema)
   const limited = (source: string) =>
     !full
       ? `CAST(substr(CAST(${source} AS BLOB), 1, ${PREVIEW_CONTENT_BYTES}) AS TEXT)`
