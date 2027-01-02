@@ -12,6 +12,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import type { MainHttpClient } from '../network/http-client'
 import { RevisionedState, type RevisionClock } from '../runtime/events/revisioned-state'
 import {
+  newestReleaseVersion,
   resolveInstalledRuntimeRelease,
   runtimeReleaseMayBePublished,
   type ManagedRuntime
@@ -119,7 +120,17 @@ export class ManagedRuntimeInstallation {
     return this.state.subscribe(onChange)
   }
 
+  private noteInstalled(): void {
+    if (this.runtime.noteInstalled) {
+      const version = newestReleaseVersion(this.root)
+      if (version !== undefined) {
+        this.runtime.noteInstalled(version)
+      }
+    }
+  }
+
   private async readInstalledFacts(): Promise<InstalledFacts> {
+    this.noteInstalled()
     const pin = this.runtime.pin()
     const { release, broken, unreadable } = resolveInstalledRuntimeRelease(this.root, pin)
     // Until a pin is known, a verified local copy is usable and has no known update.
@@ -169,6 +180,7 @@ export class ManagedRuntimeInstallation {
   /** Join installs; canceled work must finish cleanup before another begins. */
   install(options?: AutomaticInstall): ManagedRuntimeOperation {
     const { label } = this.runtime
+    this.noteInstalled()
     const pin = this.runtime.pin()
     // A runtime that follows its latest release looks it up when the install runs.
     if (!pin && !this.runtime.refreshPin) {
@@ -277,6 +289,8 @@ export class ManagedRuntimeInstallation {
       this.publish(run, patch)
     }
     try {
+      // A removal queued ahead of this install may have changed it.
+      this.noteInstalled()
       await this.runtime.refreshPin?.(signal)
       const pin = this.runtime.pin()
       if (!pin) {
@@ -336,6 +350,7 @@ export class ManagedRuntimeInstallation {
   }
 
   private async reclaim(): Promise<void> {
+    this.noteInstalled()
     const pin = this.runtime.pin()
     const { release, unreadable } = resolveInstalledRuntimeRelease(this.root, pin)
     if (!unreadable || (release && (pin === null || release.current))) {

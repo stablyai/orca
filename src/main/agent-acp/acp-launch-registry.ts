@@ -77,7 +77,7 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
     ...pluginDirs.flatMap((dir) => ['--plugin-dir', dir]),
     'stdio'
   ],
-  env: {},
+  env: { GROK_DISABLE_AUTOUPDATER: '1' },
   dialect: GROK_ACP_DIALECT,
   historyCatchUp: 'prompt-id',
   loginCommand: agentSessionSetupFor('grok')?.loginCommand ?? [],
