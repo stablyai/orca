@@ -1,4 +1,9 @@
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { withoutBlockedFullAccessWords } from '#shared/agent-launch/permissions/agent-full-access-args'
+import {
+  CLAUDE_READER_DRAIN_AFTER_EXIT_MS,
+  type ClaudeStreamJsonConnection
+} from '../../claude-stream-json-connection'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
@@ -27,7 +32,10 @@ import { reportClaudeOptions } from '../startup/claude-structured-session-public
 import * as publication from '../startup/claude-structured-session-publication'
 import type * as sessionState from '../claude-structured-session-state'
 import { resolveClaudeAcquisitionError } from './claude-structured-session-close'
-import { providerExitObserved } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
+import {
+  providerExitObserved,
+  startupAcquisitionRefusal
+} from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import * as startupExit from '../startup/claude-structured-session-startup-exit'
 import { readClaudeTranscriptEntryUuid } from '../../transcripts/claude-transcript-entry-uuid'
 import { claudeTurnResumePointWriter } from '../turns/claude-structured-resume-point'
@@ -50,6 +58,44 @@ import {
   withClaudeAcquisitionUsage
 } from './claude-structured-acquisition-frames'
 
+function pickClaudeChildEnded(current: Error | null, incoming: Error): Error {
+  if (
+    !current ||
+    (!startupAcquisitionRefusal(current) &&
+      providerExitObserved(incoming) &&
+      !providerExitObserved(current))
+  ) {
+    return incoming
+  }
+  return current
+}
+
+function asClaudeError(value: unknown): Error {
+  return value instanceof Error ? value : new Error(String(value))
+}
+
+async function awaitClaudeAcquisitionFailure(
+  connection: Pick<ClaudeStreamJsonConnection, 'faulted' | 'exited'>,
+  readChildEnded: () => Error | null,
+  fallback: () => Error
+): Promise<Error> {
+  const existing = readChildEnded()
+  if (existing) {
+    return existing
+  }
+  if (connection.faulted && connection.exited) {
+    const settled = await withTimeout(
+      connection.exited,
+      CLAUDE_READER_DRAIN_AFTER_EXIT_MS,
+      undefined
+    )
+    if (settled) {
+      return readChildEnded() ?? settled
+    }
+  }
+  return readChildEnded() ?? fallback()
+}
+
 export async function acquireClaudeSession(
   args: Omit<Parameters<typeof resolveClaudeAcquisitionLaunch>[0], 'previous' | 'attempt'>
 ): Promise<AgentSessionAcquisition> {
@@ -69,7 +115,7 @@ export async function acquireClaudeSession(
   const startup = outcome.createClaudeStartupOutcome()
   const childFailed = (error: Error, ended?: Promise<unknown>): void => {
     liveSession?.historyCatchUp?.abort()
-    childEnded ??= error
+    childEnded = pickClaudeChildEnded(childEnded, error)
     void (ended
       ? ended.then(startup.fail)
       : outcome.endsClaudeStartup(error) && startup.fail(error))
@@ -277,17 +323,22 @@ export async function acquireClaudeSession(
     const process = await claudeProcessIdentity(
       { ...input, pid: connection.pid },
       deps.readProcessStartTime
-    ).catch((error: unknown) => {
-      throw childEnded ?? error
+    ).catch(async (error: unknown) => {
+      throw await awaitClaudeAcquisitionFailure(
+        connection,
+        () => childEnded,
+        () => asClaudeError(error)
+      )
     })
     if (input.targetAccount) {
       await verifyClaudeTargetAuth(connection, initProof, deps.requestTimeoutMs)
     }
     acquisitions.assertCurrent(sessionId, attempt)
     if (connection.closed) {
-      throw (
-        childEnded ??
-        new Error(`claude stream-json for session ${sessionId} exited while being acquired`)
+      throw await awaitClaudeAcquisitionFailure(
+        connection,
+        () => childEnded,
+        () => new Error(`claude stream-json for session ${sessionId} exited while being acquired`)
       )
     }
     const { session, acquisition } = publication.createClaudeSessionPublication({
