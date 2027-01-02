@@ -46,6 +46,7 @@ function Rows({ expanded }: { expanded: string | null }) {
             id === 'accounts-gemini' ? null : (
               <AddAccountDropdown provider="Example">{null}</AddAccountDropdown>
             ),
+          accountsLine: () => null,
           signInNew: () => ({ start: () => {}, disabled: false }),
           signIn: () => null
         }}

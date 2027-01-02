@@ -20,7 +20,6 @@ import {
   DialogTrigger
 } from '../../ui/dialog'
 import type { AutomaticAccountSwitchProvider } from '#shared/agent-accounts/automatic-switch-providers'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 import { ClaudeOAuthUsageSetting } from './claude/claude-oauth-usage-setting'
 import { RunningSessionSwitchSetting } from './running-session-switch-setting'
@@ -41,12 +40,9 @@ function focusSettingsControl(event: Event, target: 'dialog' | 'terminals' | 'po
 
 export function ProviderSettings({
   provider,
-  model,
-  canRotate
+  model
 }: {
   provider: AutomaticAccountSwitchProvider
-  /** Whether there are two or more accounts to switch between here. */
-  canRotate: boolean
   model: AccountsPaneSectionModel
 }) {
   const t = useTranslate()
@@ -66,8 +62,6 @@ export function ProviderSettings({
   const label = t('accounts.directory.settings', '{{provider}} settings', {
     provider: getAgentLabel(provider)
   })
-  const off = model.switchingProviders?.isOff(provider) === true
-  const switching = canRotate ? model.switchingProviders : undefined
   const about =
     provider === 'codex'
       ? t('accounts.directory.codexSessions', 'Only new Codex sessions use the selected account.')
@@ -87,7 +81,7 @@ export function ProviderSettings({
                 'accounts.antigravity.description',
                 'Chats and agy share Google accounts. Chats can also use a Gemini API key or gcloud.'
               )
-  if (!about && !claude && !switching) {
+  if (!about && !claude) {
     return null
   }
   return (
@@ -141,14 +135,6 @@ export function ProviderSettings({
               onChange={(value) =>
                 updateSettings({ antigravityAccountSwitchRunningSessions: value })
               }
-            />
-          )}
-          {switching && (
-            <SettingsSwitchRow
-              className="py-3"
-              label={t('accounts.automaticSwitch.title', 'Switch accounts automatically')}
-              checked={!off}
-              onChange={(on) => switching.save(provider, on)}
             />
           )}
         </div>

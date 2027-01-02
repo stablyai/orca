@@ -313,6 +313,7 @@ export function AccountsPane({
   const dataAccounts = useManagedDataAccounts(accountOwner)
   const rotates = useRotatingAccounts({
     owner: accountOwner,
+    runtime: accountRuntime.runtime,
     claude: claudeAccounts,
     codex: codexAccounts,
     data: dataAccounts,

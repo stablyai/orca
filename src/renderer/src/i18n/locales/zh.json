@@ -29104,7 +29104,8 @@
       "title": "自动切换账户",
       "offForOne": "已对 {{value0}} 关闭",
       "offForTwo": "已对 {{value0}} 和 {{value1}} 关闭",
-      "offForMany": "已对 {{value0}} 个提供商关闭"
+      "offForMany": "已对 {{value0}} 个提供商关闭",
+      "forProvider": "{{value0}} 自动切换"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} 用量已用尽。Orca 找不到其他已保存的 {{agent}} 账户可切换。",

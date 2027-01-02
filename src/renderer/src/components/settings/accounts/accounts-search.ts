@@ -59,10 +59,11 @@ export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
-const getAutomaticSwitchingSearchEntries = createLocalizedCatalog(() => [
+export const getAutomaticSwitchingSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('accounts.automaticSwitch.title', 'Switch accounts automatically'),
     keywords: searchKeywords([
+      ['accounts.directory.autoShort', 'Auto-switch'],
       ['auto.components.settings.accounts.search.06662af91e', 'account'],
       ['auto.components.settings.accounts.search.5b3f18ef4a', 'switch']
     ])

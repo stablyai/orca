@@ -23,6 +23,9 @@ import {
 import { useRequestedRead } from './claude/accounts-pane-claude-section'
 import { cliLoginHint } from './cli-login-hint'
 import { readingShowsLogin } from './account-provider'
+import { ProviderAutoSwitchLine } from './provider-auto-switch-line'
+import { AutomaticAccountSwitchingSetting } from './providers/AutomaticAccountSwitchingSetting'
+import { useRotatingAccounts } from './use-rotating-accounts'
 import {
   buildCodexStatusSwitchGroups,
   getCodexStatusSelection
@@ -563,6 +566,174 @@ describe('getClaudeCliLoginState', () => {
     // A host with usage turned off never reads, so waiting for one would never end.
     const off = read({ status: 'unavailable', updatedAt: 0 })
     expect(getClaudeCliLoginState({ ...args, hostReading: off })).toBe('present')
+  })
+})
+
+// Saving for another agent, or offering it where nothing switches, changes accounts behind the user's back.
+it.each([
+  ['claude', true, true, true],
+  ['opencode', true, true, true],
+  ['claude', false, true, false],
+  ['claude', true, false, false]
+] as const)(
+  'auto-switch of %s, several accounts %s, main switch %s: offered %s',
+  async (provider, canRotate, main, offered) => {
+    const save = vi.fn()
+    const host = document.createElement('div')
+    const line = createRoot(host)
+    await act(async () =>
+      line.render(
+        createElement(ProviderAutoSwitchLine, {
+          provider,
+          canRotate,
+          model: { switchingProviders: main ? { isOff: () => false, save } : undefined }
+        })
+      )
+    )
+    const control = host.querySelector<HTMLElement>('[role="switch"]')
+    expect(Boolean(control)).toBe(offered)
+    await act(async () => control?.click())
+    expect(save.mock.calls).toEqual(offered ? [[provider, false]] : [])
+    await act(async () => line.unmount())
+  }
+)
+
+// Without the line an agent can be off with no way back; with one account there is nothing to switch.
+describe('accounts the auto-switch line counts', () => {
+  const saved = { id: 'a', email: 'a@example.com', providerAccountId: 'acct-a' }
+  const dates = { createdAt: 1, updatedAt: 1, lastAuthenticatedAt: 1 }
+  const codexAccount = { ...saved, ...dates, managedHomeRuntime: 'host' as const }
+  const claudeAccount = {
+    ...saved,
+    ...dates,
+    authMethod: 'subscription-oauth' as const,
+    managedAuthRuntime: 'host' as const
+  }
+  const codexLogin = (
+    providerAccountId: string,
+    email: string,
+    authKind: 'oauth' | 'api-key' | 'none'
+  ) => ({
+    hasAuth: true,
+    authKind,
+    email,
+    providerAccountId,
+    workspaceLabel: null
+  })
+  const other = codexLogin('acct-b', 'b@example.com', 'oauth')
+  const same = codexLogin('acct-a', 'a@example.com', 'oauth')
+  const signedOut = { ...codexLogin('', '', 'none'), hasAuth: false }
+  it.each([
+    ['codex', 'its CLI login', { systemDefault: other }, {}, true],
+    ['codex', 'a login the host cannot read', {}, {}, true],
+    ['codex', 'nobody signed in to the CLI', { systemDefault: signedOut }, {}, false],
+    ['codex', 'the same account as CLI login', { systemDefault: same }, {}, false],
+    [
+      'codex',
+      'an API key',
+      { systemDefault: codexLogin('acct-b', 'b@example.com', 'api-key') },
+      {},
+      false
+    ],
+    ['claude', 'its CLI login', {}, { systemDefaultEmail: 'b@example.com' }, true],
+    ['claude', 'nothing', {}, {}, false],
+    ['opencode', 'its own login, which never switches', {}, {}, false]
+  ] as const)(
+    '%s with one saved account and %s',
+    async (provider, _login, codex, claude, shown) => {
+      const Page = ({ off, active }: { off: boolean; active: string | null }) => {
+        const rotates = useRotatingAccounts({
+          owner: { kind: 'local' },
+          runtime: 'host',
+          codex: { accounts: [codexAccount], activeAccountId: active, ...codex },
+          claude: { accounts: [claudeAccount], activeAccountId: active, ...claude },
+          data: {
+            accounts: {
+              opencode: {
+                accounts: [{ id: 'a', label: 'Work', integrations: [], createdAt: 1 }],
+                activeAccountId: active
+              }
+            },
+            error: null,
+            reload: async () => {},
+            apply: () => {}
+          },
+          antigravityOff: false
+        })
+        const providers = { isOff: (entry: string) => entry === provider && off, save: () => {} }
+        return createElement(
+          'div',
+          null,
+          createElement(AutomaticAccountSwitchingSetting, {
+            label: 'Main',
+            rotates,
+            switching: { enabled: true, providers, save: async () => {} }
+          }),
+          createElement(ProviderAutoSwitchLine, {
+            provider,
+            canRotate: rotates(provider),
+            model: { switchingProviders: providers }
+          })
+        )
+      }
+      const host = document.createElement('div')
+      const root = createRoot(host)
+      // An off must stay in view after the other login is picked.
+      for (const [off, active] of [
+        [false, null],
+        [true, null],
+        [true, 'a'],
+        [false, 'a']
+      ] as const) {
+        await act(async () => root.render(createElement(Page, { off, active })))
+        const line = host.querySelector('[aria-label^="Auto-switch for"]')
+        expect(line?.getAttribute('aria-checked')).toBe(shown ? String(!off) : undefined)
+        expect(host.textContent?.includes('Off for')).toBe(shown && off)
+      }
+      await act(async () => root.unmount())
+    }
+  )
+
+  it('offers none of them for WSL accounts, which never switch', async () => {
+    const two = [codexAccount, { ...codexAccount, id: 'b' }]
+    const profile = { label: 'Work', integrations: [], createdAt: 1 }
+    const shown: string[] = []
+    const Probe = ({ runtime }: { runtime: 'host' | 'wsl' }) => {
+      const rotates = useRotatingAccounts({
+        owner: { kind: 'local' },
+        runtime,
+        codex: { accounts: two, activeAccountId: null },
+        claude: {
+          accounts: [claudeAccount],
+          activeAccountId: null,
+          systemDefaultEmail: 'b@x.test'
+        },
+        data: {
+          accounts: {
+            opencode: {
+              accounts: [
+                { ...profile, id: 'a' },
+                { ...profile, id: 'b' }
+              ],
+              activeAccountId: null
+            }
+          },
+          error: null,
+          reload: async () => {},
+          apply: () => {}
+        },
+        antigravityOff: false
+      })
+      shown.push(
+        `${runtime}: ${(['claude', 'codex', 'opencode'] as const).filter(rotates).join(' ')}`
+      )
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    await act(async () => root.render(createElement(Probe, { runtime: 'host' })))
+    await act(async () => root.render(createElement(Probe, { runtime: 'wsl' })))
+    await act(async () => root.unmount())
+    expect([...new Set(shown)]).toEqual(['host: claude codex opencode', 'wsl: opencode'])
   })
 })
 

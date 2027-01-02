@@ -29964,7 +29964,8 @@
       "title": "Trocar de conta automaticamente",
       "offForOne": "Desativada para {{value0}}",
       "offForTwo": "Desativada para {{value0}} e {{value1}}",
-      "offForMany": "Desativada para {{value0}} provedores"
+      "offForMany": "Desativada para {{value0}} provedores",
+      "forProvider": "Troca automática para {{value0}}"
     },
     "pause": {
       "badge": "Pausada",

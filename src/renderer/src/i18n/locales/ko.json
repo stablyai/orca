@@ -29118,7 +29118,8 @@
       "title": "계정 자동 전환",
       "offForOne": "{{value0}}에서 꺼짐",
       "offForTwo": "{{value0}} 및 {{value1}}에서 꺼짐",
-      "offForMany": "공급자 {{value0}}개에서 꺼짐"
+      "offForMany": "공급자 {{value0}}개에서 꺼짐",
+      "forProvider": "{{value0}} 자동 전환"
     },
     "pause": {
       "badge": "일시 중지됨",

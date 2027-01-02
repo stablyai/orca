@@ -29111,7 +29111,8 @@
       "title": "アカウントを自動で切り替え",
       "offForOne": "{{value0}} ではオフ",
       "offForTwo": "{{value0}} と {{value1}} ではオフ",
-      "offForMany": "{{value0}} 個のプロバイダーでオフ"
+      "offForMany": "{{value0}} 個のプロバイダーでオフ",
+      "forProvider": "{{value0}} の自動切替"
     },
     "pause": {
       "badge": "一時停止中",
