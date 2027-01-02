@@ -38,6 +38,7 @@ type HostSliceTarget =
 
 let active: {
   scopes: TerminalScopeRuntime
+  providerMemoryArgs: string[]
   log: DaemonLog
   sliceExists: (path: string) => boolean
 } | null = null
@@ -58,7 +59,16 @@ export function initializeTerminalScopes(
     setWindowsLimit: setPtyActiveProcessLimit
   })
   active =
-    'on' in resolved.scopes ? { scopes: resolved.scopes.on, log, sliceExists: existsSync } : null
+    'on' in resolved.scopes
+      ? {
+          scopes: resolved.scopes.on,
+          providerMemoryArgs: (resolved.memory?.applied ?? []).map(
+            (property) => `--property=${property}`
+          ),
+          log,
+          sliceExists: existsSync
+        }
+      : null
   // No ManagedOOMPreference on the daemon scope: uresourced <0.5.5 loops on its xattr rewrites and wedges systemd --user.
   if (process.platform === 'linux') {
     log(
@@ -256,8 +266,8 @@ export function wrapPtySpawnInTerminalScope(
  * Moves a native provider owner (and its agent) out of the Orca app's or daemon's cgroup on Linux,
  * so a heavy agent cannot starve Orca. The daemon reuses its terminal slice (its relayed agents end
  * with it anyway); the app uses an unbound slice, only once the daemon's terminal slice proves this
- * user manager accepts scopes. Terminal limits (TasksMax, memory) are not applied; an accepted
- * OOMPolicy is, so one OOM-killed tool does not stop its agent.
+ * user manager accepts scopes. Both keep OOMPolicy=continue when supported. Only daemon owners
+ * inherit verified memory limits. TasksMax stays specific to PTYs.
  */
 export function wrapProviderOwnerInTerminalScope(
   file: string,
@@ -266,25 +276,25 @@ export function wrapProviderOwnerInTerminalScope(
   overrideScope?: ProviderOwnerScopeRuntime | null,
   sliceExists?: (path: string) => boolean
 ): ScopedLaunch {
-  const fromActive = overrideScope === undefined && active !== null
+  const daemon = overrideScope === undefined ? active : null
   const scopes: ProviderOwnerScopeRuntime | null =
     overrideScope !== undefined
       ? overrideScope
-      : active
+      : daemon
         ? {
-            ...active.scopes,
-            managerRuntimeDir: active.scopes.managerEnv.XDG_RUNTIME_DIR ?? null,
-            oomContinue: active.scopes.properties.includes(OOM_CONTINUE_PROPERTY)
+            ...daemon.scopes,
+            managerRuntimeDir: daemon.scopes.managerEnv.XDG_RUNTIME_DIR ?? null,
+            oomContinue: daemon.scopes.properties.includes(OOM_CONTINUE_PROPERTY)
           }
         : getCachedAppProviderOwnerScope()
   if (!scopes) {
     return { file, args, env }
   }
-  const checkSliceExists = sliceExists ?? (fromActive ? active?.sliceExists : undefined)
+  const checkSliceExists = sliceExists ?? daemon?.sliceExists
   // systemd-run would recreate a stopped bound slice without its original BindsTo binding.
   if (scopes.sliceCgroupPath && checkSliceExists && !checkSliceExists(scopes.sliceCgroupPath)) {
-    if (fromActive && active) {
-      const { log } = active
+    if (daemon) {
+      const { log } = daemon
       active = null
       log('terminal-scopes-slice-lost', {
         message: 'terminal scope slice lost; later processes stay in the daemon scope'
@@ -297,7 +307,8 @@ export function wrapProviderOwnerInTerminalScope(
     scopes,
     [
       `--unit=orca_provider_${scopes.launchId}_${process.pid}_${scopeCounter}.scope`,
-      ...(scopes.oomContinue ? PROVIDER_SCOPE_ARGS : [])
+      ...(scopes.oomContinue ? PROVIDER_SCOPE_ARGS : []),
+      ...(daemon?.providerMemoryArgs ?? [])
     ],
     file,
     args,

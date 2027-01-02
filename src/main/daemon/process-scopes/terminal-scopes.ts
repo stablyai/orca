@@ -76,7 +76,7 @@ type TerminalScopeResolution = {
   ceiling: PtyProcessCeilingState
   /** Log why scopes are off; timedOut distinguishes a slow manager from an explicit refusal. */
   scopes: { on: TerminalScopeRuntime } | { off: PtyProcessCeilingOffReason; timedOut?: true }
-  /** Present only when a memory limit was requested; log-only. */
+  /** Present only for requested limits. Daemon provider scopes reuse the verified assignments. */
   memory?: TerminalMemoryLimitsReport
 }
 

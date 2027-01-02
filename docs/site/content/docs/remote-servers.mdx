@@ -286,19 +286,20 @@ Use `orca serve --supervise` directly when another service manager or a containe
 
 ### Limit terminal memory on a Linux server
 
-By default, nothing caps how much memory a terminal's processes use, so one runaway job can push the whole server into the kernel's out-of-memory killer. On Linux you can cap each terminal by setting these variables in the environment that starts `orca serve` (or in its service unit):
+A runaway terminal job or chat agent can exhaust the server's memory. On Linux you can set a separate cap for each terminal and each native chat agent the terminal daemon launches. Set these variables in the environment that starts `orca serve` (or in its service unit):
 
 ```bash
-export ORCA_TERMINAL_MEMORY_MAX=16G      # memory per terminal, 256M or more
-export ORCA_TERMINAL_MEMORY_SWAP_MAX=0   # swap per terminal; 0 means no swap
+export ORCA_TERMINAL_MEMORY_MAX=16G      # memory per scope, 256M or more
+export ORCA_TERMINAL_MEMORY_SWAP_MAX=0   # swap per scope, 0 means no swap
 orca-ide serve --pairing-address 100.64.1.20
 ```
 
-- Each terminal already runs in its own systemd user scope. The limits become that scope's `MemoryMax` and `MemorySwapMax`.
-- When a terminal goes over its limit, the kernel kills its largest process. Typically that is the job, and the shell keeps running. The server and every other terminal keep running.
+- Each terminal and each daemon-launched chat agent gets its own systemd user scope with its own `MemoryMax` and `MemorySwapMax`. The cap covers the provider process, its agent and their children together. Agents launched directly by the desktop app are unaffected.
+- If a scope runs out of memory, the kernel can kill a process in that scope. Choose a limit large enough for your chat agents as well as your terminal jobs.
 - The limits are off by default because Orca can't know what a sensible limit is for your workloads.
-- They need systemd with cgroup v2 and a user manager that outlives logout (`loginctl enable-linger <user>`). If the host can't enforce a limit, Orca skips it, logs `terminal-memory-limits` in the terminal host log, and starts terminals without it.
-- Orca reads them only when its terminal host process starts. That process keeps running when `orca serve` restarts, so terminals keep their old limits until it restarts too, for example after the server reboots.
+- They need systemd with cgroup v2 and a user manager that outlives logout (`loginctl enable-linger <user>`).
+- The terminal daemon reads and checks these settings at startup. Restarting `orca serve` or the detached `orca-terminal-host` alone can leave the same daemon running with its old limits. To change them, save your work and start a new terminal daemon with the updated environment, for example at the next server reboot with the settings in the service unit.
+- With diagnostics enabled, check the new daemon's `terminal-memory-limits` entry in `logs/daemon.log`. The `applied` list shows the limits verified by the kernel. Orca skips invalid or unenforceable limits and lists them under `refused`.
 - They have no effect on macOS or Windows.
 
 ### Use the GPU on a Linux server
@@ -393,7 +394,7 @@ Some network filesystems cannot create Unix sockets (`listen ENOTSUP`) or map SQ
 
 If you [installed a service](#orca-serve-as-a-service), it keeps the profile selected at install time. Before changing the path, note your install options and save any custom settings you added to the service unit (such as `ORCA_TERMINAL_MEMORY_MAX`, `ORCA_TERMINAL_MEMORY_SWAP_MAX`, or `ORCA_SERVE_GPU`), because `uninstall` deletes the old unit file and `install` does not copy manual unit edits. Then run `orca-ide serve service uninstall` with the old profile selected; changing the path first would target a different service.
 
-On Linux, substitute your local directory below. For a service, replace the second line with `orca-ide serve service install` and the same options you used before, then reapply your saved unit customizations to the new unit, run `systemctl --user daemon-reload`, and restart the service. [Terminal memory limits](#limit-terminal-memory-on-a-linux-server) apply after the terminal host process restarts too.
+On Linux, substitute your local directory below. For a service, replace the second line with `orca-ide serve service install` and the same options you used before, then reapply your saved unit customizations to the new unit, run `systemctl --user daemon-reload`, and restart the service. Changes to [terminal memory limits](#limit-terminal-memory-on-a-linux-server) take effect when a new terminal daemon starts with the updated environment.
 
 ```bash
 export ORCA_USER_DATA_PATH=/path/to/local/orca-profile
