@@ -1,11 +1,11 @@
 name: scratch win bun daemon
 on:
   push:
-    branches: [nwparker/scratch-win-bun-daemon]
+    branches: [nwparker/scratch-win-first-terminal]
 permissions:
   contents: read
 concurrency:
-  group: scratch-win-bun-daemon-starts
+  group: scratch-win-first-terminal
   cancel-in-progress: false
 env:
   ORCA_BACKGROUND_LAUNCH: '1'
@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 200
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 4
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.jobs) }}
     env:
@@ -60,7 +60,7 @@ jobs:
         working-directory: C:\wd3\tool
         run: |
           bad=0
-          for c in ${{ matrix.cases }}; do echo "##### $c"; node win.mjs "$c" || bad=1; done
+          for c in ${{ matrix.cases }}; do echo "##### $c"; if [ -f "$c.mjs" ]; then node "$c.mjs" || bad=1; else node win.mjs "$c" || bad=1; fi; done
           exit $bad
       - if: always()
         uses: actions/upload-artifact@v4
