@@ -506,5 +506,21 @@ use {
       importedName: 'refund',
       candidates: expect.arrayContaining(['src/billing.rs'])
     })
+
+    // Rust identifiers may be non-ASCII in module, item, and alias positions.
+    const nonAscii = 'mod 网络;\nuse 网络::{连接 as conn, 计数};\nuse crate::计费::退款 as 退回;'
+    expect(resolve(nonAscii, 'conn')).toMatchObject({
+      importedName: '连接',
+      candidates: expect.arrayContaining(['src/api/网络.rs'])
+    })
+    expect(resolve(nonAscii, '计数')?.candidates).toContain('src/api/网络.rs')
+    expect(resolve(nonAscii, '退回')).toMatchObject({
+      importedName: '退款',
+      candidates: expect.arrayContaining(['src/计费.rs'])
+    })
+    expect(resolve(nonAscii, '网络')).toMatchObject({
+      isModuleTarget: true,
+      candidates: expect.arrayContaining(['src/api/网络.rs'])
+    })
   })
 })

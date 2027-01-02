@@ -14,11 +14,31 @@ function markdownDocument(relativePath: string): MarkdownDocument {
     filePath: `/repo/${relativePath}`,
     relativePath,
     basename,
-    name: basename.slice(0, -'.md'.length)
+    name: basename.slice(0, basename.lastIndexOf('.'))
   }
 }
 
 describe('resolveMarkdownDocLink', () => {
+  it.each([
+    ['docs/guide.md', 'docs/guide', ['docs/guide.mdx']],
+    ['docs/guide.mdx', 'docs/guide', ['docs/guide.md']],
+    ['guide.md.md', 'guide.md', []],
+    ['guide.md.md', 'guide.md', ['guide.md']]
+  ])(
+    'completes %s when %s is insufficient alongside %j',
+    (relativePath, shortTarget, otherPaths) => {
+      const selected = markdownDocument(relativePath)
+      const index = getMarkdownDocumentIndex([selected, ...otherPaths.map(markdownDocument)])
+      const target = getMarkdownDocCompletionTarget(selected, shortTarget, index)
+
+      expect(resolveMarkdownDocLink(target, index)).toEqual({
+        status: 'resolved',
+        document: selected,
+        heading: null
+      })
+    }
+  )
+
   it('keeps a bare hash target as a heading link when a hash filename exists', () => {
     const release = markdownDocument('Release.md')
     const index = getMarkdownDocumentIndex([release, markdownDocument('Release#2.md')])

@@ -14,7 +14,10 @@ import {
   type ManagedProviderProcess,
   type ProviderProcessExit
 } from '../../provider-process/managed-provider-process'
-import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
+import {
+  armDeadlineAfterSpawn,
+  awaitProviderChildSpawn
+} from '../../provider-process/provider-child'
 import type { ProviderProcessCloseOptions } from '../../provider-process/provider-process-close'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { ProviderOutputEnd } from '../../provider-process/provider-output-end'
@@ -61,6 +64,7 @@ type MspHandshakeOptions = {
   userInputDialogs?: boolean
   requestedCapabilities?: readonly string[]
   timeoutMs?: number
+  signal?: AbortSignal
 }
 
 export type MspRequestOptions = {
@@ -74,7 +78,7 @@ type PendingCall = {
   method: string
   resolve: (value: unknown) => void
   reject: (error: Error) => void
-  timer?: ReturnType<typeof setTimeout>
+  cancelTimer?: () => void
   cleanupAbort?: () => void
 }
 
@@ -203,7 +207,10 @@ export class StdioMspConnection implements MspConnection {
           requestedCapabilities: [...requestedCapabilities]
         }
       },
-      { timeoutMs: options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS }
+      {
+        timeoutMs: options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+        ...(options.signal ? { signal: options.signal } : {})
+      }
     )
     const parsed = mspInitializeResultSchema.parse(raw)
     this._initializeResult = parsed
@@ -256,22 +263,26 @@ export class StdioMspConnection implements MspConnection {
         }
       }
       if (timeoutMs > 0 && Number.isFinite(timeoutMs)) {
-        entry.timer = setTimeout(() => {
-          if (!this.pending.delete(id)) {
-            return
-          }
-          entry.cleanupAbort?.()
-          cancelQueuedWrite()
-          reject(new MspTimeoutError(method, timeoutMs))
-        }, timeoutMs)
-        entry.timer.unref()
+        entry.cancelTimer = armDeadlineAfterSpawn(
+          { pid: this.pid, ready: this.process.child.ready ? this.spawned : undefined },
+          timeoutMs,
+          () => {
+            if (!this.pending.delete(id)) {
+              return
+            }
+            entry.cleanupAbort?.()
+            cancelQueuedWrite()
+            reject(new MspTimeoutError(method, timeoutMs))
+          },
+          { unref: true }
+        )
       }
       if (options.signal) {
         const onAbort = (): void => {
           if (!this.pending.delete(id)) {
             return
           }
-          clearTimeout(entry.timer)
+          entry.cancelTimer?.()
           cancelQueuedWrite()
           const reason = options.signal?.reason
           reject(reason instanceof Error ? reason : new Error(`Muse MSP request ${method} aborted`))
@@ -289,7 +300,7 @@ export class StdioMspConnection implements MspConnection {
           if (!this.pending.delete(id)) {
             return
           }
-          clearTimeout(entry.timer)
+          entry.cancelTimer?.()
           entry.cleanupAbort?.()
           reject(error instanceof Error ? error : new Error(String(error)))
         })
@@ -392,7 +403,7 @@ export class StdioMspConnection implements MspConnection {
         return
       }
       this.pending.delete(frame.id)
-      clearTimeout(pending.timer)
+      pending.cancelTimer?.()
       pending.cleanupAbort?.()
       if (frame.error) {
         pending.reject(new MspRpcError(frame.error.code, frame.error.message, frame.error.data))
@@ -483,7 +494,7 @@ export class StdioMspConnection implements MspConnection {
     }
     this.incomingControllers.clear()
     for (const [, pending] of this.pending) {
-      clearTimeout(pending.timer)
+      pending.cancelTimer?.()
       pending.cleanupAbort?.()
       pending.reject(error)
     }

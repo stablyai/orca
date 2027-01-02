@@ -48,7 +48,7 @@ export function BotSoulEditor({
   const openAsFileLabel = t('bots.settingsView.openAsFile', 'Open as file')
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2.5">
+    <div className="flex min-h-[360px] flex-1 flex-col gap-2.5">
       {changedOnDisk ? (
         <BotFileChangedNotice
           fileName={SOUL_FILE}
@@ -79,7 +79,7 @@ export function BotSoulEditor({
 
       <div
         className={cn(
-          'flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-[10px] transition-colors',
+          'flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] transition-colors',
           effectiveMode === 'edit'
             ? 'border border-border bg-background focus-within:border-ring'
             : 'bg-foreground/[0.035]'

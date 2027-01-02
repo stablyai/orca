@@ -11,6 +11,8 @@ const READ_TIMEOUT_MS = 15_000
 
 const TeamMembers = lazyZodSchema(() =>
   z.object({
+    /** Whether the team pays for a plan; absent when billing gave no answer. */
+    teamPlan: z.boolean().optional(),
     members: z.array(
       z.object({
         // Null until they first sign in to Orca.
@@ -30,7 +32,7 @@ const TeamMembers = lazyZodSchema(() =>
 )
 
 /** `not-on-it`: the service does not see the owner on that team, or no such team. `unread`: it said
- *  nothing sure, or a list without the owner. `at` is when it was asked. */
+ *  nothing sure, a list without the owner, or no yes to the team's plan. `at` is when it was asked. */
 export type TeamListRead = { at: number } & (
   | { kind: 'team'; people: BotTeam['people'] }
   | { kind: 'not-on-it' }
@@ -40,12 +42,14 @@ export type TeamListRead = { at: number } & (
 type Answer = { status: number; body: unknown }
 
 /** The answer as said of `ownerId`; everybody but them. */
-export function teamListOf({ status, body }: Answer, ownerId: string, at: number): TeamListRead {
+function teamListOf({ status, body }: Answer, ownerId: string, at: number): TeamListRead {
   if (status === 403 && z.object({ error: z.literal('not_a_member') }).safeParse(body).success) {
     return { kind: 'not-on-it', at }
   }
-  const members = status === 200 ? TeamMembers.safeParse(body).data?.members : undefined
-  if (!members?.some((member) => member.userId === ownerId)) {
+  const list = status === 200 ? TeamMembers.safeParse(body).data : undefined
+  const members = list?.members
+  // Without a plan as without an answer: people through the team wait, and nothing of theirs ends.
+  if (list?.teamPlan !== true || !members?.some((member) => member.userId === ownerId)) {
     return { kind: 'unread', at }
   }
   const people = new Map<string, BotTeam['people'][number]>()
@@ -71,7 +75,7 @@ export async function askForTeam(
 ): Promise<Answer | null> {
   const result = await call?.(async (token, apiBaseUrl) => {
     const response = await fetchImpl(
-      `${apiBaseUrl}/v1/desktop/orgs/${encodeURIComponent(orgId)}/members`,
+      `${apiBaseUrl}/v1/desktop/orgs/${encodeURIComponent(orgId)}/members?plan=1`,
       {
         headers: { authorization: `Bearer ${token}` },
         redirect: 'error',

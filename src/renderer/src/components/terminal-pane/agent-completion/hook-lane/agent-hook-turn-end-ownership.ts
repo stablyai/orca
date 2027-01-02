@@ -16,10 +16,11 @@ function hookLaneTurnEndEvidence(
   const { agentStatusByPaneKey, settings } = useAppStore.getState()
   const row = agentStatusByPaneKey.get(paneKey)
   const owner = row?.agentType
-  const evidence = hookTurnEndEvidence(ptyId, row)
+  const switching = row?.mainAgent?.limitSwitchRegistered
+  const evidence = switching ? 'identified' : hookTurnEndEvidence(ptyId, row)
   // Title authority remains for unfinished turns and agents whose hooks were uninstalled.
   if (
-    row?.state !== 'done' ||
+    (!switching && row?.state !== 'done') ||
     evidence === 'legacy' ||
     !isTuiAgent(owner) ||
     !isAgentStatusHooksEnabledForAgent(settings, owner) ||

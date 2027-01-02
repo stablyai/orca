@@ -19,7 +19,7 @@ const WORKTREE_PS_PAIRED_READ_TIMEOUT_MS = 500
 /** How long a reader that already has its answer still waits for the other servers. */
 const PAIRED_ROWS_SETTLE_MS = 15_000
 
-type PsParams = { limit?: number; includeAgentWait?: true }
+type PsParams = { limit?: number; includeAgentWait?: true; includeAgentObservation?: true }
 
 type WorktreePsClient = {
   call(
