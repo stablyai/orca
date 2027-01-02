@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { ManagedRuntimeOperation } from '#shared/agent-launch/installation/managed-runtime-install'
 import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
-import { dispatchTerminalCommandFinishedEvent } from '@/lib/terminal/output/terminal-command-finished-event'
+import { reattachPtyDispatcherPushListeners } from '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
 import { useAppStore } from '@/store'
 import type * as InstallerRunModule from './installer-run'
 import { signInGettingProgram, type MissingProgramRun } from './missing-program-sign-in'
@@ -250,22 +250,23 @@ it('waits past no-child startup looks until the installer runs and finishes, nev
     let installed = false
     const inspections: TerminalProcessInspection[] = [
       {
-        foregroundProcess: 'powershell.exe',
+        foregroundProcess: 'sh',
         hasChildProcesses: false,
         childProcessEvidence: 'no-children'
       },
       {
-        foregroundProcess: 'powershell.exe',
+        foregroundProcess: 'sh',
         hasChildProcesses: false,
         childProcessEvidence: 'no-children'
       },
       {
-        foregroundProcess: 'powershell.exe',
+        foregroundProcess: 'curl',
         hasChildProcesses: true,
-        childProcessEvidence: 'children'
+        childProcessEvidence: 'children',
+        foregroundCommandLines: ['curl -fsSL https://chatgpt.com/codex/install.sh']
       },
       {
-        foregroundProcess: 'powershell.exe',
+        foregroundProcess: 'sh',
         hasChildProcesses: false,
         childProcessEvidence: 'no-children'
       }
@@ -326,26 +327,39 @@ it('waits past no-child startup looks until the installer runs and finishes, nev
   }
 })
 
-// A quick installer that finishes between process looks still settles via OSC 133;D (visible or hidden).
+// A quick installer that finishes between process looks still settles via OSC 133 (visible or hidden).
 it.each(['visible', 'hidden'] as const)(
   'settles a quick installer between looks when the shell reports command finished (%s)',
   async (mode) => {
     vi.useFakeTimers()
-    const sideEffects: { emit?: (batch: TerminalSideEffectBatch) => void } = {}
+    const pty: {
+      data?: (payload: { id: string; data: string }) => void
+      sideEffect?: (batch: TerminalSideEffectBatch) => void
+    } = {}
     const previousApi = Reflect.get(window, 'api')
     Object.defineProperty(window, 'api', {
       configurable: true,
       value: {
         pty: {
-          onSideEffect: (cb: (batch: TerminalSideEffectBatch) => void) => {
-            sideEffects.emit = cb
+          onData: (cb: (payload: { id: string; data: string }) => void) => {
+            pty.data = cb
             return () => {
-              delete sideEffects.emit
+              delete pty.data
             }
-          }
+          },
+          onReplay: () => () => {},
+          onExit: () => () => {},
+          onSideEffect: (cb: (batch: TerminalSideEffectBatch) => void) => {
+            pty.sideEffect = cb
+            return () => {
+              delete pty.sideEffect
+            }
+          },
+          setPtyDeliveryInterest: () => {}
         }
       }
     })
+    reattachPtyDispatcherPushListeners()
     try {
       installer.useReal = true
       let installed = false
@@ -370,15 +384,16 @@ it.each(['visible', 'hidden'] as const)(
       await vi.advanceTimersByTimeAsync(0)
       shown.at(-1)?.proceed()
       await vi.advanceTimersByTimeAsync(10)
-      const worktreeId = bindInstallerPty(shown.at(-1), 'pty-quick')
+      const ptyId = `pty-quick-${mode}`
+      bindInstallerPty(shown.at(-1), ptyId)
 
       await vi.advanceTimersByTimeAsync(200)
       installed = true
       if (mode === 'visible') {
-        dispatchTerminalCommandFinishedEvent(worktreeId, 0, 'pane-quick')
+        pty.data?.({ id: ptyId, data: '\x1b]133;C\x07\x1b]133;D;0\x07' })
       } else {
-        sideEffects.emit?.({
-          ptyId: 'pty-quick',
+        pty.sideEffect?.({
+          ptyId,
           seq: 1,
           facts: [{ kind: 'command-finished', exitCode: 0 }]
         })
@@ -395,3 +410,202 @@ it.each(['visible', 'hidden'] as const)(
     }
   }
 )
+
+// A shell profile that runs another program for 5 s then sits quiet for 10 s must not count as our installer.
+it('ignores a profile program before OSC 133 command start and stops polling processes once started', async () => {
+  vi.useFakeTimers()
+  const pty: {
+    data?: (payload: { id: string; data: string }) => void
+    sideEffect?: (batch: TerminalSideEffectBatch) => void
+  } = {}
+  const previousApi = Reflect.get(window, 'api')
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: {
+      pty: {
+        onData: (cb: (payload: { id: string; data: string }) => void) => {
+          pty.data = cb
+          return () => {
+            delete pty.data
+          }
+        },
+        onReplay: () => () => {},
+        onExit: () => () => {},
+        onSideEffect: (cb: (batch: TerminalSideEffectBatch) => void) => {
+          pty.sideEffect = cb
+          return () => {
+            delete pty.sideEffect
+          }
+        },
+        setPtyDeliveryInterest: () => {}
+      }
+    }
+  })
+  reattachPtyDispatcherPushListeners()
+  try {
+    installer.useReal = true
+    let installed = false
+    let phase: 'profile-child' | 'profile-quiet' | 'installer' = 'profile-child'
+    inspectProcess.mockImplementation(async () =>
+      phase === 'profile-child'
+        ? {
+            foregroundProcess: 'sleep',
+            hasChildProcesses: true,
+            childProcessEvidence: 'children',
+            foregroundCommandLines: ['sleep 5']
+          }
+        : {
+            foregroundProcess: 'bash',
+            hasChildProcesses: false,
+            childProcessEvidence: 'no-children',
+            idleShellProven: true
+          }
+    )
+    const controller = new AbortController()
+    const shown: (MissingProgramRun | null)[] = []
+    const signIn = vi.fn(async (found: () => void) => {
+      if (!installed) {
+        throw missing
+      }
+      found()
+      return 'account'
+    })
+    const result = signInGettingProgram({
+      agent: 'claude',
+      opensAsChat: false,
+      way: 'copy_link',
+      isMissing: (error) => error === missing,
+      signIn,
+      show: (run) => shown.push(run),
+      signal: controller.signal
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    shown.at(-1)?.proceed()
+    await vi.advanceTimersByTimeAsync(10)
+    bindInstallerPty(shown.at(-1), 'pty-profile-program')
+
+    // 0..5 s: profile runs `sleep 5` (look at 3 s sees `sleep 5`).
+    await vi.advanceTimersByTimeAsync(5_000)
+    // 5..15 s: profile is quiet for 10 s (looks at 6 s, 9 s, 12 s see no children).
+    phase = 'profile-quiet'
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(
+      shown.some((entry) => entry?.step.kind === 'install' && entry.step.phase === 'failed')
+    ).toBe(false)
+    expect(signIn).toHaveBeenCalledTimes(1)
+
+    // 15 s: profile ends and shell starts our installer command (OSC 133;C).
+    phase = 'installer'
+    pty.data?.({ id: 'pty-profile-program', data: '\x1b]133;C\x07' })
+    const looksBeforeOsc133 = inspectProcess.mock.calls.length
+    // Once OSC 133 reports command start, processes are never polled again.
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(inspectProcess).toHaveBeenCalledTimes(looksBeforeOsc133)
+    expect(signIn).toHaveBeenCalledTimes(1)
+
+    // 24 s: installer finishes (OSC 133;D;0).
+    installed = true
+    pty.data?.({ id: 'pty-profile-program', data: '\x1b]133;D;0\x07' })
+    await vi.advanceTimersByTimeAsync(0)
+    await expect(result).resolves.toBe('account')
+    expect(
+      shown.some((entry) => entry?.step.kind === 'install' && entry.step.phase === 'failed')
+    ).toBe(false)
+    expect(signIn).toHaveBeenCalledTimes(2)
+  } finally {
+    Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+    vi.useRealTimers()
+  }
+})
+
+// Finding 3: a hidden box whose terminal has not started yet must not spend the 60 s timeout.
+it('does not spend the 60 s timeout while a hidden box has no started terminal yet', async () => {
+  vi.useFakeTimers()
+  const sideEffects: { emit?: (batch: TerminalSideEffectBatch) => void } = {}
+  const previousApi = Reflect.get(window, 'api')
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: {
+      runtime: { call: vi.fn(async () => ({ ok: true })) },
+      pty: {
+        onSideEffect: (cb: (batch: TerminalSideEffectBatch) => void) => {
+          sideEffects.emit = cb
+          return () => {
+            delete sideEffects.emit
+          }
+        }
+      }
+    }
+  })
+  try {
+    installer.useReal = true
+    let installed = false
+    const controller = new AbortController()
+    const shown: (MissingProgramRun | null)[] = []
+    const signIn = vi.fn(async (found: () => void) => {
+      if (!installed) {
+        throw missing
+      }
+      found()
+      return 'account'
+    })
+    const result = signInGettingProgram({
+      agent: 'claude',
+      opensAsChat: false,
+      way: 'copy_link',
+      isMissing: (error) => error === missing,
+      signIn,
+      show: (run) => shown.push(run),
+      signal: controller.signal
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    shown.at(-1)?.proceed()
+    await vi.advanceTimersByTimeAsync(10)
+    const step = shown.at(-1)?.step
+    if (step?.kind !== 'install' || !step.installer) {
+      throw new Error('installer not started')
+    }
+    const { tabId, worktreeId } = step.installer
+    // Keep the tab open with ptyId === null (hidden box before InstallerTerminal mounts).
+    useAppStore.setState((state) => ({
+      tabsByWorktree: {
+        ...state.tabsByWorktree,
+        [worktreeId]: [
+          {
+            id: tabId,
+            ptyId: null,
+            worktreeId,
+            title: 'CLI',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ]
+      }
+    }))
+
+    // Stay hidden for 90 s (> 60 s timeout) without ever starting the terminal.
+    await vi.advanceTimersByTimeAsync(90_000)
+    expect(
+      shown.some((entry) => entry?.step.kind === 'install' && entry.step.phase === 'failed')
+    ).toBe(false)
+    expect(signIn).toHaveBeenCalledTimes(1)
+    expect(inspectProcess).not.toHaveBeenCalled()
+
+    // Returning mounts InstallerTerminal and binds its PTY, which then finishes normally.
+    bindInstallerPty(shown.at(-1), 'pty-late-box')
+    installed = true
+    sideEffects.emit?.({
+      ptyId: 'pty-late-box',
+      seq: 1,
+      facts: [{ kind: 'command-finished', exitCode: 0 }]
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    await expect(result).resolves.toBe('account')
+    expect(signIn).toHaveBeenCalledTimes(2)
+  } finally {
+    Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+    vi.useRealTimers()
+  }
+})

@@ -266,9 +266,17 @@ describe('purgeHydratedWorktrees', () => {
       },
       activeTabTypeByWorktree: {
         [installer]: 'terminal',
+        [worktreeWorkspaceKey(installer)]: 'terminal',
         [onboarding]: 'terminal',
         [closedSetup]: 'terminal',
         [stale]: 'terminal'
+      }
+    })
+    let tabMapEnumerations = 0
+    const trackedTabs = new Proxy(store.getState().tabsByWorktree, {
+      ownKeys(target) {
+        tabMapEnumerations += 1
+        return Reflect.ownKeys(target)
       }
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the purge reads only repoId, hostId and the listing result.
@@ -280,9 +288,18 @@ describe('purgeHydratedWorktrees', () => {
       }
     ] as unknown as WorktreeRefreshResult[]
 
-    purgeHydratedWorktrees(store.setState, store.getState, results)
+    purgeHydratedWorktrees(
+      store.setState,
+      () => ({ ...store.getState(), tabsByWorktree: trackedTabs }),
+      results
+    )
 
+    // No extra pass over tabsByWorktree in protectedWorkspaceIds: enumerated once via getPerWorktreeRecords.
+    expect(tabMapEnumerations).toBe(1)
     expect(store.getState().tabsByWorktree[installer]?.map((t) => t.id)).toEqual([installerTab.id])
+    expect(store.getState().activeTabTypeByWorktree[worktreeWorkspaceKey(installer)]).toBe(
+      'terminal'
+    )
     expect(store.getState().tabsByWorktree[onboarding]?.map((t) => t.id)).toEqual([
       onboardingTab.id
     ])
@@ -295,6 +312,9 @@ describe('purgeHydratedWorktrees', () => {
 
     expect(store.getState().tabsByWorktree[installer]).toBeUndefined()
     expect(store.getState().activeTabTypeByWorktree[installer]).toBeUndefined()
+    expect(
+      store.getState().activeTabTypeByWorktree[worktreeWorkspaceKey(installer)]
+    ).toBeUndefined()
     expect(store.getState().tabsByWorktree[onboarding]?.map((t) => t.id)).toEqual([
       onboardingTab.id
     ])
