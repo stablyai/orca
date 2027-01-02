@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import * as fs from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
@@ -36,7 +36,7 @@ afterEach(() => {
 })
 
 function makeCodexPool(ids = ['a', 'b', 'c']) {
-  const root = mkdtempSync(join(homedir(), '.cache', 'orca-codex-models-'))
+  const root = mkdtempSync(join(tmpdir(), 'orca-codex-models-'))
   tempDirs.push(root)
   const accounts = makeCodexAccounts(root, ids)
   const homes = new Map(accounts.map((account) => [account.id, account.managedHomePath]))
