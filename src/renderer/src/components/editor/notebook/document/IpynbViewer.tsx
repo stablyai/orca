@@ -1,6 +1,7 @@
 // @protected-copy: this viewer asks before it runs a notebook's code.
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useCallback, useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { AlertCircle } from 'lucide-react'
 import { computeEditorFontSize } from '#shared/editor/editor-font-zoom'
 import { NEW_IPYNB_CONTENT } from '#shared/editor/notebooks/new-ipynb-content'
@@ -16,7 +17,7 @@ import { IpynbCellSource } from '../cells/IpynbCellEditor'
 import { IpynbCellRunOutputs, IpynbCellRunPrompt } from '../outputs/IpynbCellRun'
 import { cellsPastOutputDrawBudget } from '../outputs/ipynb-output-draw-budget'
 import { IpynbHeader } from './IpynbHeader'
-import { parseIpynb } from '@/lib/editor/notebook/ipynb-parse'
+import { parseIpynb, type IpynbCellKind } from '@/lib/editor/notebook/ipynb-parse'
 import { hasIpynbSourceDraft, useIpynbDocumentEditing } from './useIpynbDocumentEditing'
 import { getIpynbCellKey } from './ipynb-source-drafts'
 import { retainedIpynbEditingCell, useIpynbEditingCellRetention } from './useIpynbEditingCell'
@@ -145,7 +146,9 @@ export default function IpynbViewer({
   // Shift+Enter runs a cell and moves to the next; Cmd/Ctrl+Enter runs it in place.
   const handleCellKeyDownCapture = (
     event: React.KeyboardEvent<HTMLElement>,
-    index: number
+    index: number,
+    cellKey: string,
+    cellKind: IpynbCellKind
   ): void => {
     const mod = getShortcutPlatform() === 'darwin' ? event.metaKey : event.ctrlKey
     if (
@@ -159,9 +162,19 @@ export default function IpynbViewer({
     event.preventDefault()
     event.stopPropagation()
     execution.runCell(index)
-    if (event.shiftKey) {
+    const section = event.currentTarget
+    const nextPreview = event.shiftKey
+      ? section.nextElementSibling?.querySelector<HTMLElement>('[tabindex="0"]')
+      : null
+    if (nextPreview) {
       // Focusing the next cell's preview also ends editing here, so repeated presses walk the notebook.
-      event.currentTarget.nextElementSibling?.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
+      nextPreview.focus()
+      return
+    }
+    if (cellKind === 'markdown' && editing?.key === cellKey) {
+      // Flush before focusing so the rendered preview exists on the same key press.
+      flushSync(() => setEditing(null))
+      section.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true })
     }
   }
 
@@ -225,7 +238,9 @@ export default function IpynbViewer({
                 <section
                   key={cellKey}
                   className="group relative flex gap-2 py-1.5"
-                  onKeyDownCapture={(event) => handleCellKeyDownCapture(event, index)}
+                  onKeyDownCapture={(event) =>
+                    handleCellKeyDownCapture(event, index, cellKey, cell.kind)
+                  }
                 >
                   {/* Mirrors the code surface's border and padding so the count shares the first line's box. */}
                   <div className="flex w-12 shrink-0 justify-center border-y border-transparent py-1">
