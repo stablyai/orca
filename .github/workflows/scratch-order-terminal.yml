@@ -1,0 +1,69 @@
+# SCRATCH, never merged: a terminal session in the start-order list, against the other helpers. Rule: lab/RULE.md
+name: scratch order terminal
+on:
+  push:
+    branches: [nwparker/scratch-order-terminal]
+    paths: [lab/run.json]
+permissions: { contents: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', BASE: db1e1ceb4954d45d0c5aaf29b31e43e5562c0f96 }
+jobs:
+  record:
+    name: record
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, fetch-depth: 3 }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: none, defer-workspace-build: 'true' }
+      - run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+        timeout-minutes: 4
+        with: { record-order: 'true' }
+      - run: |
+          echo "first $(( $(date +%s)-T0 )) s" | tee -a times.txt; mkdir -p lists; cp .build/orca-runtime-order/orca-runtime-aot.order lists/after.order; rm -r .build/orca-runtime-order native/orca-terminal-host/.build
+          echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+        timeout-minutes: 4
+        with: { record-order: 'true' }
+      - run: |
+          echo "second $(( $(date +%s)-T0 )) s" | tee -a times.txt; cp .build/orca-runtime-order/orca-runtime-aot.order lists/again.order
+          git checkout -q $BASE -- config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs config/scripts/desktop-build/bun-aot-order-file.mjs
+          bash lab/setup.sh "$PWD"; bash lab/build.sh "$PWD" /tmp/x --record-order --aot-order "$PWD/lists/before.order"
+          node lab/corpus.mjs "$PWD" lists/c-test 24 99; cp times.txt lists/; grep -c '^F' lists/*.order
+      - uses: actions/upload-artifact@v7
+        with: { name: lists, path: lists, include-hidden-files: true, retention-days: 14 }
+      - name: Recording rule
+        run: |
+          python3 -I lab/same.py lists/after.order lists/again.order
+          awk '{ if ($2 > 150) bad = 1; print } END { exit bad }' times.txt
+  measure:
+    needs: record
+    if: "!cancelled()"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, on: ubuntu-24.04, os: linux, starts: 60 }
+          - { name: linux-arm64, on: ubuntu-24.04-arm, os: linux, starts: 60 }
+          - { name: windows-x64, on: windows-2025, os: windows, starts: 200 }
+          - { name: mac-arm64, on: macos-15, os: mac, starts: 600 }
+    name: others ${{ matrix.name }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 90
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { name: lists, path: lists }
+      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
+        with: { install: false }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version-file: package.json, package-manager-cache: false }
+      - run: |
+          W=$PWD; [ "$RUNNER_OS" = Windows ] && W=$(cygpath -m "$PWD")
+          bash lab/setup.sh "$W" && bash lab/measure.sh "$W" "$W/lists" ${{ matrix.os }} ${{ matrix.starts }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'others-${{ matrix.name }}', path: labout, retention-days: 14 }
