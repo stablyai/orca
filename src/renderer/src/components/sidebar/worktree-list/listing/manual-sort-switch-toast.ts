@@ -17,7 +17,11 @@ type ManualSortSwitchToastConfig<SortBy extends string> = {
 export function switchListSortToManualAfterDrop<SortBy extends string>(
   config: ManualSortSwitchToastConfig<SortBy>
 ): void {
-  const previousSortBy = config.selectSortBy(useAppStore.getState())
+  const state = useAppStore.getState()
+  if (!state.switchToManualSortOnDrag) {
+    return
+  }
+  const previousSortBy = config.selectSortBy(state)
   if (previousSortBy === 'manual') {
     return
   }

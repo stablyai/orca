@@ -257,6 +257,12 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
       set({ syncTaskStatusFromWorkspaceBoard: enabled })
     },
 
+    switchToManualSortOnDrag: true,
+    setSwitchToManualSortOnDrag: (enabled) => {
+      window.api.ui.set({ switchToManualSortOnDrag: enabled }).catch(console.error)
+      set({ switchToManualSortOnDrag: enabled })
+    },
+
     statusBarItems: [...DEFAULT_STATUS_BAR_ITEMS],
     toggleStatusBarItem: (item) => {
       const current = get().statusBarItems || DEFAULT_STATUS_BAR_ITEMS

@@ -208,6 +208,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       sidebarProjectsFirst: z.boolean().optional(),
       sidebarThreadsPosition: z.number().finite().optional(),
       syncTaskStatusFromWorkspaceBoard: z.boolean().optional(),
+      switchToManualSortOnDrag: z.boolean().optional(),
       _workspaceStatusesDefaultOrderMigrated: z.boolean().optional(),
       _workspaceStatusesReorderedDefaultRepaired: z.boolean().optional(),
       _workspaceStatusesDefaultWorkflowMigrated: z.boolean().optional(),
