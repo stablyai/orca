@@ -1,7 +1,10 @@
 import React from 'react'
 import { Bell, ExternalLink, X } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -95,11 +98,15 @@ export const ActivityThreadRow = React.memo(function ActivityThreadRow({
 }): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
+  const executionHostId = getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined)
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const { taskTitle, statusLine, statusKind, needsAttention, workspaceLabel } =
     activityThreadRowCopy(thread, t)
   const { showProject, showWorkspace } = activityThreadRowIdentity(thread, groupBy)
   const showMarkdownStatus = statusKind === 'message'
-  const agentLabel = formatAgentTypeLabel(thread.agentType)
+  const agentLabel = recomputeOn([revision, statuses], () =>
+    getAgentLabel(thread.agentType, executionHostId, statuses)
+  )
 
   return (
     <ActivityThreadHoverCard
@@ -175,7 +182,11 @@ export const ActivityThreadRow = React.memo(function ActivityThreadRow({
 
             <div className="flex min-w-0 items-center gap-2 pt-0.5 text-[11px] text-muted-foreground">
               <span className="inline-flex shrink-0" title={agentLabel}>
-                <AgentTypeIcon agentType={thread.agentType} size={13} />
+                <AgentTypeIcon
+                  agentType={thread.agentType}
+                  executionHostId={executionHostId}
+                  size={13}
+                />
               </span>
               <span className="flex min-w-0 flex-1 items-center gap-1.5">
                 {showProject && thread.repo ? (

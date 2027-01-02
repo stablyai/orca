@@ -100,7 +100,7 @@ export function botShareSlackState(
   return {
     ...slackState(state),
     ...(state.teams
-      ? ({ teams: state.teams.map(slackState) } satisfies AddedReplyField<
+      ? ({ teams: state.teams.map((team) => slackState(team)) } satisfies AddedReplyField<
           ConnectorBotSlackStateResponse,
           'teams'
         >)
@@ -384,19 +384,6 @@ function googleAccount(account: GoogleAccountView): GoogleAccountView {
     })),
     checkedAt: account.checkedAt,
     connectedAt: account.connectedAt
-  }
-}
-
-/** The same without the addresses: each account by its place in the list. */
-export function withoutGoogleAddresses(view: GoogleStatusView): GoogleStatusView {
-  return {
-    ...view,
-    accounts: view.accounts.map((account, at) => ({
-      ...account,
-      email: at === 0 ? 'Google account' : `Google account ${at + 1}`
-    })),
-    defaultAccount: null,
-    bots: view.bots.map(({ id, name }) => ({ id, name }))
   }
 }
 

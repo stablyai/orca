@@ -12,12 +12,9 @@ import {
   type ChatMoveTransferParams
 } from '#shared/rpc-contract/chat-move/chat-move-transfer'
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
-import {
-  BotFolderRefused,
-  packBotFolder,
-  unpackBotFolder
-} from '../../../bots/move/bot-move-folder'
-import { botHomeFolder } from '../../../bots/workspaces/bot-home'
+import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
+import { botMoveFault } from '../../../bots/move/bot-move-fault'
+import { packBot, unpackBot } from './bot-move-copy'
 import { getDefaultBaseRefAsync } from '../../../git/refs/resolution/repo-default-base-ref'
 import { hasLocalWorktreeBaseRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
 import {
@@ -26,9 +23,9 @@ import {
   holdTransfer,
   packChat,
   readChatChunk,
-  removeUnusedTransfers,
   stageChatChunk
 } from '../../../native-chat/agent-session-journal/forks/chat-move-file'
+import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import {
   holdChatMoveInstall,
   releaseChatMoveInstall
@@ -56,7 +53,7 @@ import {
   structuredCallerFor
 } from './structured-sessions/creation/structured-agent-session-gate'
 
-type Step = ChatMoveTransferParams['step']
+export type Step = ChatMoveTransferParams['step']
 const isPack = ({ action }: Step) => action === 'pack' || action === 'pack-bot'
 type Host = Awaited<ReturnType<typeof requireInstalledStructuredHost>>
 
@@ -80,7 +77,12 @@ async function pack(
   const { workspaceId } = host.deps.store.requireWritableRecord(sessionId).location
   requireMove(movesWithoutProject(workspaceId, botMove) === (project === null), 'changed')
   const db = host.deps.journalDatabase
-  const { file, proof } = await packChat(db, sessionId, installationId, signal)
+  const { bots } = ctx.runtime.parts
+  const botId = botMove ? bots.botOfWorkspace(workspaceId) : null
+  const items = botId && (await bots.botItems.existingStore(false))
+  const root = agentSessionAttachmentStoreRoot(db.stateDirectory)
+  const uploads = items ? await items.botCommentUploads(botId, root) : []
+  const { file, proof } = await packChat(db, sessionId, installationId, signal, uploads)
   const id = randomUUID()
   files.add(file.id).add(id)
   const path = chatMovePath(db.stateDirectory, { id }, 'out')
@@ -117,42 +119,6 @@ async function pack(
     ])
     throw error
   }
-}
-
-async function packBot(
-  ctx: RpcContext,
-  root: string,
-  botId: string,
-  files: Set<string>
-): Promise<ChatMoveTransferReply> {
-  const bot = ctx.runtime.parts.bots.records.list().find((each) => each.id === botId)
-  requireMove(bot, 'changed')
-  const id = randomUUID()
-  files.add(id)
-  const path = chatMovePath(root, { id }, 'out')
-  await removeUnusedTransfers(root)
-  const packing = holdTransfer(path, () => packBotFolder(botHomeFolder(bot), path))
-  const { leftOut, ...file } = await packing.catch(async (error: unknown) => {
-    await discardChatFile(root, { id })
-    throw error
-  })
-  return { file: { id, ...file }, leftOut }
-}
-
-async function unpackBot(
-  ctx: RpcContext,
-  root: string,
-  { file, move, copy }: Extract<Step, { action: 'unpack-bot' }>
-): Promise<ChatMoveTransferReply> {
-  const path = chatMovePath(root, file, 'in')
-  const { arrivals } = ctx.runtime.parts.bots.records
-  const leftOut = await holdTransfer(path, () =>
-    arrivals.keepHome(move, copy, async (to) => {
-      await requireMoveSpace([{ path: to, bytes: file.byteLength }])
-      return unpackBotFolder(path, file, to)
-    })
-  )
-  return { leftOut }
 }
 
 async function prepare(
@@ -259,8 +225,12 @@ export async function transferStep(
     if (message === 'chat_move_too_large') {
       return { reason: 'size' }
     }
-    if (message === 'chat_move_busy' || message === 'bot_move_changed') {
+    if (message === 'chat_move_busy') {
       return { reason: 'changed' }
+    }
+    const fault = botMoveFault(error)
+    if (fault) {
+      return { reason: fault, ...(fault === 'disk' && isPack(step) ? { path: 'source' } : {}) }
     }
     return { reason: error instanceof MoveGitError ? error.reason : 'invalid' }
   }
@@ -308,7 +278,7 @@ async function runStep(
     case 'pack':
       return pack(ctx, host, installationId, step, files, signal)
     case 'pack-bot':
-      return packBot(ctx, root, step.botId, files)
+      return packBot(ctx, root, step, files)
     case 'read':
       requireMove(files.has(step.file.id), 'changed')
       return readChatChunk(root, step.file, step.offset)
@@ -474,7 +444,12 @@ export function withChatTransfer<T>(
 /** Sends the bot's files to where they wait for the move's decision, and names what doesn't come along. */
 export const sendBotFolder = (
   local: Local,
-  { move, copy }: { move: BotMoveIdentity; copy: number },
+  {
+    move,
+    copy,
+    since,
+    sessionIds
+  }: { move: BotMoveIdentity; copy: number; since?: number; sessionIds: string[] },
   route: { from: string | null; to: string | null },
   signal: AbortSignal
 ): Promise<{ leftOut: string[] } | Failure> =>
@@ -482,7 +457,7 @@ export const sendBotFolder = (
     local,
     { ...move, id: randomUUID() },
     { ...route, repoId: null },
-    { action: 'pack-bot', botId: move.botId },
+    { action: 'pack-bot', move, sessionIds, copy, since },
     (reply) =>
       'leftOut' in reply && reply.file ? { ...reply, file: reply.file, beside: 0 } : null,
     signal,

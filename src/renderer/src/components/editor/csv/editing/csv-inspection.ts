@@ -4,7 +4,7 @@ import { uiCollator } from '@/i18n/ui-intl-formatters'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 
 const NUMERIC_COLLATION: Intl.CollatorOptions = { numeric: true }
@@ -14,8 +14,10 @@ const GROUPED_NUMBER = /^[+-]?(?:[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d?(?:,\d{2})+,\d{
 // Amounts that sorted by value before units could also follow: `-$5`, `12%`.
 const FORMATTED_NUMBER = /^[-+−－]?[$€£¥]?[-+−－]?[\d.,]+%?$/
 // How spreadsheets write amounts: `-$5`, `$-5`, `1 250,50 €`, `(75.00)`, `12 %`, `EUR 9`, `$  5.00`.
-const UNIT = String.raw`[\p{Sc}%]|zł|kr|kr\.|Kč|AUD|BRL|CAD|CHF|CNY|CN¥|CZK|DKK|EUR|GBP|HKD|JPY|NOK|NZD|PLN|SEK|USD|(?:R|US|CA|A|AU|NZ|HK)\$`
 const SPACE = '[ \\u00a0\\u2009\\u202f]'
+// French exports put the country after the dollar sign, with a space in Canada.
+const DOLLAR_SUFFIX = String.raw`\$${SPACE}?[A-Z]{2}`
+const UNIT = String.raw`${DOLLAR_SUFFIX}|[\p{Sc}%]|zł|kr|kr\.|Kč|AUD|BRL|CAD|CHF|CNY|CN¥|CZK|DKK|EUR|GBP|HKD|JPY|NOK|NZD|PLN|SEK|USD|(?:R|US|CA|A|AU|NZ|HK)\$`
 const GROUPED_DIGITS = String.raw`\d{1,3}(?:(?:${SPACE}\d{3})+|(?:'\d{3})+|(?:’\d{3})+)(?:[.,]\d+)?`
 const AMOUNT = new RegExp(
   String.raw`^(\()?([-+−－]?)${SPACE}*(?:(${UNIT})${SPACE}*)?(\()?([-+−－]?)(${GROUPED_DIGITS}|[\d.,]*\d)${SPACE}*(${UNIT})?(\))?$`,
@@ -48,9 +50,9 @@ function csvAmount(cell: string): {
   if (/^-?\d+(?:\.\d+)?$/.test(cell)) {
     return { text: cell, unit: '' }
   }
-  // Scientific notation bypasses AMOUNT. Normalize both signs before decimal separator detection.
-  if (/[eE][-+−－]?\d+$/.test(cell)) {
-    return { text: cell.replace(/[−－]/g, '-'), unit: '' }
+  // Swedish scientific notation uses ×10^ in place of the exponent marker.
+  if (/(?:[eE]|×10\^)[-+−－]?\d+$/.test(cell)) {
+    return { text: cell.replace('×10^', 'E').replace(/[−－]/g, '-'), unit: '' }
   }
   const [match, open, sign, before = '', innerOpen, innerSign, digits, after = '', close] =
     AMOUNT.exec(cell) ?? []
@@ -67,7 +69,7 @@ function csvAmount(cell: string): {
   const negative = signs.length > 0 && signs[0] !== '+'
   return {
     text: `${negative ? '-' : ''}${digits.replace(/[\s'’]/g, '')}`,
-    unit: before + after,
+    unit: (before + after).replace(/\s/g, ''),
     bracketed: !!close,
     groupedDecimalPoint: /['’]\d{3}\./.test(digits)
   }
@@ -333,17 +335,18 @@ export function csvInspectionRows(
   kept?: CsvKeptRows,
   source?: string
 ): number[] | null {
-  if (!filter && !sort) {
+  const searchWords = toSearchWords(filter)
+  if (searchWords.length === 0 && !sort) {
     return null
   }
-  const query = filter && toComposedSearchQuery(foldSearchText(filter))
   const marks = csvKeptRowMarks(kept, source, delimiter)
   const result: number[] = []
   for (let row = 1; row < rows.length; row += 1) {
     if (
-      !query ||
       (marks.length === rows.length && marks[row]) ||
-      rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), query))
+      searchWords.every((word) =>
+        rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), word))
+      )
     ) {
       result.push(row)
     }

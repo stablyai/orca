@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto'
 import {
   botMemberRefusalText,
   botShareOwnLevel,
-  isTeamShareId
+  isTeamShareId,
+  type BotTeam
 } from '#shared/bots/sharing/bot-share-role'
 import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import { parseBotAvatar } from '#shared/bot-avatar'
@@ -14,6 +15,7 @@ import {
   botShareUnemailed,
   normalizeShareEmail,
   withBotShareInvites,
+  withBotLevelsSeen,
   withBotShareLevel,
   withBotShareRenewed,
   type BotShare
@@ -23,10 +25,12 @@ import {
   BotTeamSharesEveryone,
   BotTeamSharesRemove,
   BotTeamSharesResend,
+  BotTeamSharesLevelsSeen,
   BotTeamSharesSetLevel
 } from '#shared/rpc-contract/bots-team-shares-params'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
-import { FULL_ACCESS_SCOPED } from '../../../callers/rpc-method-callers'
+import { FULL_ACCESS_SCOPED, MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 import { teammateMayChangeBot } from '../../../callers/rpc-caller-scope'
 import { actingShareScopeOf } from '../../../../../bots/team-share/teammate-view-caller'
 import { changedBotAnswer } from '../../../../../bots/team-share/bot-share-scoped-view'
@@ -97,10 +101,14 @@ function allowed(check: () => void): boolean {
   }
 }
 
-/** The addresses an Admin may add: whoever is on the list in any way stays as they are. */
-function newToTheBot(emails: readonly string[], shares: readonly BotShare[]): string[] {
+/** The addresses an Admin may add: whoever is on the list or in the bot's team stays as they are. */
+function newToTheBot(
+  emails: readonly string[],
+  shares: readonly BotShare[],
+  team: BotTeam | undefined
+): string[] {
   const owner = getOrcaServerSignIn()?.status()
-  const known = new Set(shares.map((share) => share.email))
+  const known = new Set([...shares, ...(team?.people ?? [])].map(({ email }) => email))
   if (owner?.state === 'signed-in' && owner.email) {
     known.add(normalizeShareEmail(owner.email))
   }
@@ -210,9 +218,10 @@ export const BOT_TEAM_SHARES_METHODS = [
         await resolveOrcaServerSignIn()
       }
       const minted = new Set<string>()
-      const saved = await context.runtime.parts.bots.records.update(botId, ({ shares = [] }) => {
+      const { records } = context.runtime.parts.bots
+      const saved = await records.update(botId, ({ shares = [] }) => {
         stillAdmin(admin, shares)
-        const added = admin ? newToTheBot(emails, shares) : emails
+        const added = admin ? newToTheBot(emails, shares, records.shareRoles.teamOf(botId)) : emails
         return {
           shares: withBotShareInvites(shares, added, () => {
             const shareId = randomUUID()
@@ -351,6 +360,23 @@ export const BOT_TEAM_SHARES_METHODS = [
         deviceId: context.pairedDeviceId ?? null
       })
       return { bot }
+    }
+  }),
+  defineMethod({
+    name: 'bots.teamShares.levelsSeen',
+    permission: 'workspace',
+    share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
+    params: BotTeamSharesLevelsSeen,
+    handler: async ({ botId }, context) => {
+      const person = actingShareScopeOf(context.callerScope)
+      if (!person) {
+        sharerOnly(context)
+      }
+      const bot = await context.runtime.parts.bots.records.update(botId, ({ shares = [] }) => ({
+        shares: withBotLevelsSeen(shares, person?.accountId)
+      }))
+      return { bot: shownTo(context, person, bot) }
     }
   }),
   defineMethod({

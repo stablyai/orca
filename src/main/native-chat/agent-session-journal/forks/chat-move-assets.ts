@@ -16,7 +16,7 @@ import {
 import { NATIVE_CHAT_VISUAL_OPEN_FLAGS } from '../../conversation-files/native-chat-visual-file-read'
 import { copyNativeChatScratchFolder } from '../../conversation-files/native-chat-scratch-folder-copy'
 import { check, fits, readMoveManifest, type Entry } from './chat-move-manifest'
-import type { MovePaths, MoveReferences } from './chat-move-paths'
+import { movedUploadIds, type MovePaths, type MoveReferences } from './chat-move-paths'
 
 export type IncomingAssets = {
   paths: MovePaths
@@ -131,7 +131,7 @@ export async function appendAssets(
 const arriving = new Map<string, Promise<void>>()
 
 /** One arrival at a time in a store: comparing with what lies there and writing belong together. */
-export const receiveAssets = (state: string, ...rest: [string, string, ChatMoveFile]) =>
+export const receiveAssets = (state: string, ...rest: [string, string, ChatMoveFile, string?]) =>
   runKeyedSerializedOperation(arriving, agentSessionAttachmentStoreRoot(state), () =>
     receive(state, ...rest)
   )
@@ -140,7 +140,8 @@ async function receive(
   state: string,
   id: string,
   path: string,
-  file: ChatMoveFile
+  file: ChatMoveFile,
+  botMove?: string
 ): Promise<IncomingAssets> {
   const input = await open(path, 'r')
   try {
@@ -157,7 +158,7 @@ async function receive(
     const uploads = agentSessionAttachmentStoreRoot(state)
     const visuals = join(nativeChatScratchRootFor(state), nativeChatScratchFolderName(id))
     // An agent may have changed its copy. The one here stays, for whoever else shows it.
-    const ids = new Map<string, string>()
+    const ids = botMove ? movedUploadIds(botMove, names.keys()) : new Map<string, string>()
     for (const { uploadId, name, size, offset } of places) {
       if (uploadId && !ids.has(uploadId)) {
         const bytes = await readFileHandleBytes(input, offset, size)
@@ -179,14 +180,16 @@ async function receive(
       const bytes = await readFileHandleBytes(input, offset, size)
       await writeContent(folder, path, bytes)
       check((await lstat(path)).isFile())
-      const same = (await readFile(path)).equals(bytes)
+      const here = await readFile(path)
+      // A bot's chats share their files, so what an agent changed since an earlier one came is this one's too.
+      const ours = here.equals(bytes) || (botMove !== undefined && uploadId !== undefined)
       // Names that differ only in case are one file on some computers; the first one stays.
       if (uploadId) {
         // Counts as new again, so the clean-up leaves it alone until the chat holds it.
         await utimes(folder, new Date(), new Date())
       }
-      if (same) {
-        files.push({ path, uploadId, size })
+      if (ours) {
+        files.push({ path, uploadId, size: here.length })
       }
     }
     return { rowBytes, paths: { root, windows, names, ids }, files }

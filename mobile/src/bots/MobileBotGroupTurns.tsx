@@ -21,7 +21,7 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import { MobileNativeChatNoticeContext } from '../session/native-chat/transcript/notices/mobile-native-chat-notice-context'
-import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
+import { useMobileTuiAgentLabel } from '../agents/use-mobile-tui-agent-label'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileNativeChatBotIdentityContext } from '../session/native-chat/mobile-native-chat-bot-identity'
 import { MobileNativeChatTurnStatus } from '../session/native-chat/transcript/messages/MobileNativeChatTurnStatus'
@@ -189,13 +189,11 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
     t
   })
   const { working, settled, notStarted } = header
+  const turnAgentName = useMobileTuiAgentLabel(turn.agent, hostKey)
   const refusalText = turn.error
     ? botCodedText(turn.error, turn.failure, t)
     : refused && !refusalInComposer
-      ? mobileAgentSessionWriteNoticeText(
-          botGroupRefusalParts(refused, mobileTuiAgentLabel(turn.agent)),
-          t
-        )
+      ? mobileAgentSessionWriteNoticeText(botGroupRefusalParts(refused, turnAgentName), t)
       : null
   const stopped = isNativeChatTurnStopped(header.verdict)
   const limit = botGroupLimitTurn(items)
@@ -230,10 +228,10 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
     () => ({
       hostName: null,
       ...(turn.agent ? { agent: turn.agent } : {}),
-      agentName: mobileTuiAgentLabel(turn.agent),
+      agentName: turnAgentName,
       view: 'group' as const
     }),
-    [turn.agent]
+    [turn.agent, turnAgentName]
   )
   const { avatar, avatarColor, avatarOutfit } = turn
   const identity = useMemo(

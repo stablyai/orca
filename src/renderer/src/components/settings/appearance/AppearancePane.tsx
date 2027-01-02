@@ -94,12 +94,14 @@ export function AppearancePane({
     getRendererAppPlatform() === 'linux' && !isWebClient ? getTilingWindowModeEntry(t) : undefined
   // The new card style ignores the layout, and switching it would reset the user's card picks.
   const drawsNewWorktreeCards = useAppStore(selectDrawsNewWorktreeCards)
-  const workspaceCardLayoutEntry = drawsNewWorktreeCards ? undefined : getWorkspaceCardLayoutEntry()
+  const workspaceCardLayoutEntry = drawsNewWorktreeCards
+    ? undefined
+    : getWorkspaceCardLayoutEntry(t)
   const worktreeCardStyleEntry = isWorktreeCardStyleInSettings(settings)
-    ? getWorktreeCardStyleEntry()
+    ? getWorktreeCardStyleEntry(t)
     : undefined
   const leftSidebarAppearanceEntry = sidebarAppearanceInSettings
-    ? getLeftSidebarAppearanceEntry()
+    ? getLeftSidebarAppearanceEntry(t)
     : undefined
   const hasPluginIconThemes = usePluginIconThemeStore((state) => state.entries.length > 0)
 
@@ -137,9 +139,9 @@ export function AppearancePane({
     ...getZoomEntries(),
     ...getTypographyEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
-    ...getTitlebarEntries(),
-    ...getReduceVisualEffectsEntries(),
-    ...getMacInterfaceEntries({ showMacInterface: isDesktopMac })
+    ...getTitlebarEntries(t),
+    ...getReduceVisualEffectsEntries(t),
+    ...getMacInterfaceEntries({ showMacInterface: isDesktopMac }, t)
   ]
   const terminalSearchEntries = [
     { title: terminalTitle },

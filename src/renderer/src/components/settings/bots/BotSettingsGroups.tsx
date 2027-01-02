@@ -12,6 +12,7 @@ import {
   useBotConnectorAvailable
 } from '@/components/bots/connectors/bot-connectors'
 import { BotHostSignInNotice } from '@/components/bots/connectors/BotConnectorsHostNotice'
+import { isOthersBot, othersBotText } from '@/lib/bots/others-bot'
 import { ComposioKeyControl } from '@/components/bots/composio/ComposioKeyControl'
 import { useComposioEventsHolder } from '@/components/bots/composio/composio-key-client'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -58,6 +59,8 @@ import { PairedHostServerAccessSwitches } from './PairedHostServerAccessSwitches
 import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { openBotSettingsPage } from '@/lib/bots/settings/bot-settings-open'
 import { SettingsInsetRow } from '@/components/bots/settings-view/BotSettingsRows'
 import {
@@ -195,6 +198,7 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
 /** The computer's bots, each opening its settings in place of this list. */
 function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JSX.Element | null {
   const t = useTranslate()
+  const { revision, statuses } = useHostAgentCatalogRevision(computer.hostId)
   const bots = useHostBots(computer.hostId)
   if (bots.length === 0) {
     return null
@@ -210,12 +214,15 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
             icon={<BotAvatar bot={bot} className="size-6 rounded-md text-xs" />}
             title={bot.name}
             detail={[
-              botAgentLabel(bot.agent),
-              bot.paused
-                ? t('bots.settingsPage.paused', 'Paused')
-                : t('bots.settingsPage.active', 'Active')
+              recomputeOn([revision, statuses], () =>
+                botAgentLabel(bot.agent, bot.hostId, statuses)
+              ),
+              othersBotText(t, bot) ??
+                (bot.paused
+                  ? t('bots.settingsPage.paused', 'Paused')
+                  : t('bots.settingsPage.active', 'Active'))
             ].join(' · ')}
-            onOpen={() => openBotSettingsPage(botSettingsKey(bot))}
+            onOpen={isOthersBot(bot) ? undefined : () => openBotSettingsPage(botSettingsKey(bot))}
             className="text-sm"
           />
         ))}

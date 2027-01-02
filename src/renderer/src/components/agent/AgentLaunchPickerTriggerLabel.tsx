@@ -106,7 +106,7 @@ export function AgentLaunchPickerTrigger({
   const t = useTranslate()
   return (
     <AgentDefaultContextMenu isDefault={isDefault} onSetDefault={onSetDefault}>
-      <DropdownMenuTrigger asChild>
+      <DropdownMenuTrigger asChild disabled={disabled}>
         <Button
           ref={triggerRef}
           type="button"

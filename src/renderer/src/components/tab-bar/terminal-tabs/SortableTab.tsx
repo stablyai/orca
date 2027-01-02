@@ -426,7 +426,6 @@ export default function SortableTab({
             executionHostId={executionHostId}
             unifiedTabId={unifiedTabId}
             groupId={groupId}
-            isActive={isActive}
             expansion={
               isActive && (nativeChat || canSplitTerminal)
                 ? { expanded: isExpanded, toggle: () => onToggleExpand(tab.id) }
@@ -439,7 +438,6 @@ export default function SortableTab({
             closable={closable}
             canPin={canPin}
             canContinueInTerminal={canContinueInTerminal}
-            onActivate={onActivate}
             onClose={onClose}
             onCloseOthers={onCloseOthers}
             onCloseToRight={onCloseToRight}
@@ -452,7 +450,6 @@ export default function SortableTab({
             canToggleViewMode={canToggleViewMode}
             isChatView={isChatView}
             onToggleViewMode={onToggleViewMode}
-            canSplitTerminal={canSplitTerminal}
             nativeChat={nativeChat}
           />
         </LazyOverlayBoundary>

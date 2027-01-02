@@ -1,19 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import type React from 'react'
 import { Gauge, RefreshCw } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import type {
-  GetRateLimitResult,
-  GitHubRateLimitSnapshot
-} from '#shared/github/api/rate-limit-types'
+import type { GitHubRateLimitSnapshot } from '#shared/github/api/rate-limit-types'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { formatUiNarrowDurationFromSeconds } from '@/i18n/relative-time-format'
-
-const REFRESH_INTERVAL_MS = 60_000
+import { ApiBudgetRow, formatApiBudgetReset } from '../api-budget/ApiBudgetRow'
+import { useApiBudgetSnapshot, type ReadApiBudget } from '../api-budget/use-api-budget-snapshot'
 
 type BucketKey = 'core' | 'search' | 'graphql'
 
@@ -53,101 +47,12 @@ const BUCKETS: BucketMeta[] = [
   }
 ]
 
-function formatGitHubRateLimitReset(resetAt: number, intlLocale?: string): string {
-  return formatUiNarrowDurationFromSeconds(
-    Math.max(0, resetAt - Math.floor(Date.now() / 1000)),
-    intlLocale
-  )
-}
-
-function toneForGitHubBucket(remaining: number, limit: number): 'ok' | 'warn' | 'crit' {
-  if (limit <= 0) {
-    return 'ok'
-  }
-  const pct = remaining / limit
-  if (pct < 0.1) {
-    return 'crit'
-  }
-  if (pct < 0.25) {
-    return 'warn'
-  }
-  return 'ok'
-}
-
-function useGitHubRateLimitSnapshot(
-  target: RuntimeClientTarget,
-  options?: { autoRefresh?: boolean }
-): {
-  snapshot: GitHubRateLimitSnapshot | null
-  hasError: boolean
-  isFetching: boolean
-  refresh: (force?: boolean) => Promise<void>
-} {
-  const [snapshot, setSnapshot] = useState<GitHubRateLimitSnapshot | null>(null)
-  const [hasError, setHasError] = useState(false)
-  const [isFetching, setIsFetching] = useState(false)
-  const latestToken = useRef(0)
-  const hasSnapshot = useRef(false)
-  const autoRefresh = options?.autoRefresh ?? true
-  const environmentId = target.kind === 'environment' ? target.environmentId : null
-
-  const refresh = useCallback(
-    async (force = false): Promise<void> => {
-      const token = ++latestToken.current
-      // A stopped WSL distro (where the CLI lives) is no failure: keep the last numbers if any.
-      const keepsLastSnapshot = (error: unknown): boolean =>
-        hasSnapshot.current && isWslDistroNotRunningRefusal(error)
-      setIsFetching(true)
-      try {
-        const params = force ? { force: true } : undefined
-        const res =
-          environmentId !== null
-            ? await callRuntimeRpc(
-                { kind: 'environment', environmentId },
-                'github.rateLimit',
-                params ?? {},
-                { timeoutMs: 30_000 }
-              )
-            : ((await window.api.gh.rateLimit(params)) as GetRateLimitResult | undefined)
-        if (token !== latestToken.current) {
-          return
-        }
-        if (res?.ok) {
-          hasSnapshot.current = true
-          setSnapshot(res.snapshot)
-          setHasError(false)
-        } else if (!keepsLastSnapshot(res?.error)) {
-          setHasError(true)
-        }
-      } catch (error) {
-        if (token === latestToken.current && !keepsLastSnapshot(error)) {
-          setHasError(true)
-        }
-      } finally {
-        if (token === latestToken.current) {
-          setIsFetching(false)
-        }
-      }
-    },
-    [environmentId]
-  )
-
-  useEffect(() => {
-    if (!autoRefresh) {
-      return
-    }
-    const stop = installWindowVisibilityInterval({
-      run: () => void refresh(false),
-      intervalMs: REFRESH_INTERVAL_MS
-    })
-    return () => {
-      latestToken.current += 1
-      stop()
-    }
-  }, [autoRefresh, refresh])
-
-  return { snapshot, hasError, isFetching, refresh }
-}
+const readGitHubBudget: ReadApiBudget<GitHubRateLimitSnapshot> = (environmentId, params) =>
+  environmentId !== null
+    ? callRuntimeRpc({ kind: 'environment', environmentId }, 'github.rateLimit', params ?? {}, {
+        timeoutMs: 30_000
+      })
+    : window.api.gh.rateLimit(params)
 
 function GitHubRateLimitRows({
   snapshot
@@ -160,28 +65,18 @@ function GitHubRateLimitRows({
     <div className="flex flex-col gap-1 text-xs">
       {BUCKETS.map((b) => {
         const v = snapshot[b.key]
-        const tone = toneForGitHubBucket(v.remaining, v.limit)
         return (
-          <div key={b.key} className="flex items-center justify-between gap-3">
-            <span className="text-muted-foreground">{b.description}</span>
-            <span
-              className={cn(
-                'tabular-nums text-foreground',
-                tone === 'crit' && 'text-red-600 dark:text-red-300',
-                tone === 'warn' && 'text-amber-700 dark:text-amber-300'
-              )}
-            >
-              {t(
-                'auto.components.github.github.rate.limit.display.remainingOfLimitResetsIn',
-                '{{remaining}} of {{limit}} left · resets in {{reset}}',
-                {
-                  remaining: v.remaining,
-                  limit: v.limit,
-                  reset: formatGitHubRateLimitReset(v.resetAt, intlLocale)
-                }
-              )}
-            </span>
-          </div>
+          <ApiBudgetRow key={b.key} label={b.description} remaining={v.remaining} limit={v.limit}>
+            {t(
+              'auto.components.github.github.rate.limit.display.remainingOfLimitResetsIn',
+              '{{remaining}} of {{limit}} left · resets in {{reset}}',
+              {
+                remaining: v.remaining,
+                limit: v.limit,
+                reset: formatApiBudgetReset(v.resetAt, intlLocale)
+              }
+            )}
+          </ApiBudgetRow>
         )
       })}
     </div>
@@ -197,7 +92,7 @@ export function GitHubRateLimitPanel({
   target: RuntimeClientTarget
 }): React.JSX.Element {
   const t = useTranslate()
-  const { snapshot, hasError, isFetching, refresh } = useGitHubRateLimitSnapshot(target)
+  const { snapshot, hasError, isFetching, refresh } = useApiBudgetSnapshot(target, readGitHubBudget)
 
   return (
     <div className={cn('space-y-3 rounded-md border border-border/60 p-3', className)}>

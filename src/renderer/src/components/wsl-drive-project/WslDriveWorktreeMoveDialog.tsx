@@ -1,7 +1,4 @@
-import React, { useEffect, useEffectEvent, useState } from 'react'
-import { toast } from 'sonner'
-import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
-import { onWindowCloseCancelled } from '@/app-shell/shutdown/window-close-request-coordinator'
+import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,6 +16,7 @@ import type {
 } from '#shared/wsl-move/distro-worktree-move-types'
 import { WslDriveLineEndingsChoice } from './WslDriveLineEndingsChoice'
 import { WslDriveOldFolderFiles } from './WslDriveOldFolderFiles'
+import { useWslDriveWorktreeMove } from './use-wsl-drive-worktree-move'
 import { chatName } from './wsl-drive-worktree-move-copy'
 
 /** Shows every folder a workspace leaves and gets; nothing changes before the button. */
@@ -38,50 +36,15 @@ export function WslDriveWorktreeMoveDialog({
   onNotMoved: (result: DistroWorktreeMoveResult) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [step, setStep] = useState<'review' | 'moving' | 'restarting' | 'unsettled'>('review')
-  const [alignLineEndings, setAlignLineEndings] = useState(true)
-  const isBusy = step !== 'review'
-  const isRestarting = step === 'restarting' || step === 'unsettled'
-  // The next start finishes the move; until then this must not block the window.
-  const onRestartCancelled = useEffectEvent(() => onNotMoved({ outcome: 'move-pending' }))
-  useEffect(() => {
-    if (!isRestarting) {
-      return
-    }
-    const unsubscribe = onWindowCloseCancelled(onRestartCancelled)
-    // Cancelled in another window.
-    window.addEventListener(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT, onRestartCancelled)
-    return () => {
-      unsubscribe()
-      window.removeEventListener(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT, onRestartCancelled)
-    }
-  }, [isRestarting])
+  const { step, isBusy, move, alignLineEndings, setAlignLineEndings } = useWslDriveWorktreeMove({
+    projectId,
+    t,
+    offersLineEndings,
+    onNotMoved
+  })
   const { distro, chats, nestedCheckouts } = plan
   const worktrees = plan.worktrees.filter((worktree) => worktree.canMove)
   const closedChats = chats?.filter(({ isOpen }) => !isOpen) ?? []
-  const move = async (): Promise<void> => {
-    setStep('moving')
-    try {
-      const result = await window.api.wslDriveProject.moveWorktrees({
-        projectId,
-        worktrees: worktrees.map(({ path, branch, commit, targetPath }) => ({
-          path,
-          branch,
-          commit,
-          targetPath
-        })),
-        alignLineEndings: offersLineEndings && alignLineEndings
-      })
-      if (result.outcome === 'restarting' || result.outcome === 'restarting-unsettled') {
-        setStep(result.outcome === 'restarting' ? 'restarting' : 'unsettled')
-      } else {
-        onNotMoved(result)
-      }
-    } catch {
-      setStep('review')
-      toast.error(t('wslDriveWorktreeMove.failed', 'Orca could not move these workspaces.'))
-    }
-  }
   return (
     <Dialog open onOpenChange={(open) => (!open && !isBusy ? onCancel() : undefined)}>
       <DialogContent size="review" busy={isBusy} scrollable>
@@ -223,7 +186,7 @@ export function WslDriveWorktreeMoveDialog({
         </div>
         <DialogFooter>
           <DialogCancel />
-          <Button type="button" size="sm" disabled={isBusy} onClick={() => void move()}>
+          <Button type="button" size="sm" disabled={isBusy} onClick={() => void move(worktrees)}>
             {step === 'review'
               ? t('wslDriveWorktreeMove.confirm.move', 'Move and restart')
               : step === 'moving'

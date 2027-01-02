@@ -253,6 +253,7 @@ export function useMobileStructuredAgentSession(
     queueing: sends.queueing,
     queuePause: sessionState.queuePause,
     submissions: state.submissions,
+    fence: state.fence,
     agentWorking: isWorking,
     chatActive: enabled,
     enabled: online,

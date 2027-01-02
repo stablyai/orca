@@ -31,10 +31,19 @@ export type IngressConfig = {
 
 // Inbound headers a client must never be able to set on the edge hop, and hop-by-hop headers.
 const STRIPPED =
-  /^(host|x-orca-ingress.*|x-edge-.*|cf-.*|x-forwarded-.*|forwarded|x-real-ip|true-client-ip)$/i
+  /^(host|x-orca-ingress.*|x-orca-client-.*|x-edge-.*|cf-.*|x-forwarded-.*|forwarded|x-real-ip|true-client-ip)$/i
 const HOP =
   /^(connection|keep-alive|proxy-connection|proxy-authorization|te|trailer|transfer-encoding|upgrade)$/i
 const ROUTED = /^\/(health$|v1\/)/
+const UNSAFE_RAW_PATH = /(?:^|\/)\.\.?(?:\/|$)|[\\\r\n]|%(?:2e|2f|5c)/i
+
+function isRoutedUrl(rawUrl: string | undefined): boolean {
+  if (!rawUrl || !ROUTED.test(rawUrl)) {
+    return false
+  }
+  const path = rawUrl.split('?', 1)[0]!
+  return !UNSAFE_RAW_PATH.test(path)
+}
 
 const clientIp = (socket: Socket) => (socket.remoteAddress ?? '').replace(/^::ffff:(?=\d+\.)/, '')
 const route = (path: string) =>
@@ -92,12 +101,20 @@ export function createIngressProxy(config: IngressConfig) {
 
   async function onUpgrade(req: IncomingMessage, client: Socket, head: Buffer): Promise<void> {
     client.on('error', () => client.destroy())
-    if (draining || !ROUTED.test(req.url ?? '')) {
-      client.end(
-        `HTTP/1.1 ${draining ? 503 : 404} ${draining ? 'Service Unavailable' : 'Not Found'}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`
-      )
+    const isWebSocketUpgrade =
+      req.method === 'GET' && /^websocket$/i.test(String(req.headers.upgrade ?? '').trim())
+    if (draining || !isRoutedUrl(req.url) || !req.url!.startsWith('/v1/') || !isWebSocketUpgrade) {
+      const code = draining
+        ? 503
+        : !isRoutedUrl(req.url) || !req.url!.startsWith('/v1/')
+          ? 404
+          : 400
+      const reason =
+        code === 503 ? 'Service Unavailable' : code === 404 ? 'Not Found' : 'Bad Request'
+      client.end(`HTTP/1.1 ${code} ${reason}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`)
       return
     }
+    client.pause()
     const kind = route(req.url ?? '')
     const headers = await outboundHeaders(req, true)
     // A client that closed during the await already fired 'close', so nothing would untrack it.
@@ -135,12 +152,10 @@ export function createIngressProxy(config: IngressConfig) {
     upstream.write(
       `${req.method} ${req.url} HTTP/1.1\r\n${headers.map(([k, v]) => `${k}: ${v}\r\n`).join('')}\r\n`
     )
-    if (head.length) {
-      upstream.write(head)
-    }
-    // TLS can split the HTTP status across events; observe only its first 12 bytes.
+    // TLS can split the HTTP status across events; observe only its first 12 bytes before piping client writes.
     const prefixLength = 12
     let partialPrefix: Buffer | undefined
+    let upgraded = false
     const recordStatus = (chunk: Buffer): void => {
       const prefix = partialPrefix
         ? Buffer.concat([partialPrefix, chunk.subarray(0, prefixLength - partialPrefix.length)])
@@ -152,16 +167,26 @@ export function createIngressProxy(config: IngressConfig) {
       upstream.off('data', recordStatus)
       partialPrefix = undefined
       const code = /^HTTP\/1\.[01] ([1-5]\d{2})$/.exec(prefix.toString('latin1'))?.[1]
-      if (!code) {
-        return
+      if (code) {
+        const status = `${kind}:${code}`
+        stats.upgrades[status] = (stats.upgrades[status] ?? 0) + 1
       }
-      const status = `${kind}:${code}`
-      stats.upgrades[status] = (stats.upgrades[status] ?? 0) + 1
+      if (code === '101' && !client.destroyed && upstream.writable) {
+        upgraded = true
+        if (head.length) {
+          upstream.write(head)
+        }
+        client.pipe(upstream)
+        client.resume()
+      } else {
+        // Non-101 responses must never leave a raw client-to-upstream HTTP/1.1 pipe open,
+        // while still letting upstream finish sending any response body before closing.
+        client.once('end', () => upstream.end())
+        client.resume()
+      }
     }
     upstream.on('data', recordStatus)
-    // Byte pipe both ways. A FIN on one side half-closes the other once its writes have flushed.
     upstream.pipe(client)
-    client.pipe(upstream)
     client.on('close', () => {
       tunnels.delete(client)
       stats.tunnels = tunnels.size
@@ -169,13 +194,17 @@ export function createIngressProxy(config: IngressConfig) {
       setTimeout(() => upstream.destroy(), 5_000).unref()
     })
     upstream.on('close', () => {
-      client.end()
+      if (upgraded) {
+        client.end()
+      } else {
+        client.end(() => client.destroy())
+      }
       setTimeout(() => client.destroy(), 5_000).unref()
     })
   }
 
   async function onRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    if (!ROUTED.test(req.url ?? '')) {
+    if (!isRoutedUrl(req.url)) {
       res.writeHead(404, { 'content-length': 0 }).end()
       return
     }

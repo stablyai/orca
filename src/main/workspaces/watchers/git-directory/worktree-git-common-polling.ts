@@ -115,7 +115,8 @@ export async function startGitCommonPolling(
     ].map((path): WorktreeBasePollEvent => ({ type: 'update', path }))
     events.unshift({
       type: rootChanged ? 'delete' : 'update',
-      path: join(commonDirPath, 'worktrees')
+      path: join(commonDirPath, 'worktrees'),
+      resync: true
     })
     return events
   }

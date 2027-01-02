@@ -2,7 +2,7 @@
 // wait as chips until Share adds them through its host, which emails each invite as its signed-in
 // account (the owner row); removes and re-sends too. Only Orca people: Slack and GitHub people are
 // each connector's Who can ask. Every share asks Give access first, here, whoever draws the list.
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -103,13 +103,18 @@ export function useBotTeamShareList(
   const account = useBotHostOrcaAccount(bot.hostId, !bot.shareViewer)
   const everyone = useBotTeamEveryone(bot, readsTeam)
   const levels = useBotShareLevels(bot)
-  // An Admin's list: its host sends it one, and the computer and accounts are the owner's.
+  // An Admin's or a Member's list: its host sends it one, and the computer and accounts are the owner's.
   const viewer = bot.shareViewer
   const shares = viewer ? (levels ? viewer.people : undefined) : bot.shares
   const ownersName = viewer
     ? (viewer.ownerName ?? t('bots.teamShare.theOwner', 'the owner'))
     : undefined
-  const removal = useRemoveTeammateAccess(bot, everyone?.roles, ownersName)
+  const roles = everyone?.roles
+  const teamHasToo = useMemo(
+    () => (viewer ? viewer.teamHasToo : roles && Object.keys(roles)),
+    [viewer, roles]
+  )
+  const removal = useRemoveTeammateAccess(bot, teamHasToo, ownersName)
   const askingTeam = useRef(false)
   // Once somebody from the team is in, turning it off ends their work, so it asks.
   const confirmTeamOff = async (): Promise<void> => {
@@ -249,7 +254,9 @@ export function useBotTeamShareList(
   )?.shareId
   const listed = teamSharePeople(shares).map((person): TeamSharePerson => ({
     ...person,
-    ...(viewer && (person.level === 'admin' || person.fromTeam) ? { fixed: true } : {}),
+    ...(viewer && (viewer.role === 'member' || person.level === 'admin' || person.fromTeam)
+      ? { fixed: true }
+      : {}),
     ...(person.key === ownId ? { you: true } : {})
   }))
   const people = listed.filter((person) => {

@@ -32,7 +32,11 @@ async function worksAsOf(
     await Promise.all(
       linked.map(
         async ({ workspaceId, userName }) =>
-          [workspaceId, { signIn: await readLinearSignIn(workspaceId), userName }] as const
+          [
+            workspaceId,
+            // One that can't be read is left unsaid for an own bot; the linked workspaces still show.
+            { signIn: await readLinearSignIn(workspaceId).catch(() => undefined), userName }
+          ] as const
       )
     )
   )
@@ -41,14 +45,9 @@ async function worksAsOf(
       botLinearWorkspaces(bot).flatMap(({ workspaceId }) => {
         const there = signIns.get(workspaceId)
         const onTeam = bots.records.shareRoles.onTeam(bot.id)
-        return there
-          ? [
-              {
-                botId: bot.id,
-                workspaceId,
-                as: linearWorksAs(there.signIn, there.userName, onTeam)
-              }
-            ]
+        const signIn = onTeam ? null : there?.signIn
+        return there && signIn !== undefined
+          ? [{ botId: bot.id, workspaceId, as: linearWorksAs(signIn, there.userName, onTeam) }]
           : []
       })
     )
@@ -73,8 +72,7 @@ export const BOT_LINEAR_METHODS = [
                 ...state,
                 value: {
                   ...state.value,
-                  // An unreadable local sign-in is left unsaid; the linked workspaces still show.
-                  ...(await worksAsOf(context.runtime, state.value.workspaces).catch(() => ({})))
+                  ...(await worksAsOf(context.runtime, state.value.workspaces))
                 }
               }
             : state

@@ -8,23 +8,33 @@ import { isTuiAgent, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import { unwrapAgentCommandSlice } from './agent-command-setup-prefix'
 import { freshOmpPowerShellCallSlice } from './omp-fresh-launch'
 import { POWERSHELL_PROGRAM_CALL_OPERATOR } from './powershell-call-operator'
-import { tokenizeStartupCommand } from './tui-agent-startup-shell'
+import { quoteStartupArg, tokenizeStartupCommand } from './tui-agent-startup-shell'
 
 const POWERSHELL_HOST = /(?:^|[\\/])(?:powershell|pwsh)\.exe$/
+const CMD_SHIM_PROGRAM = /\.(?:bat|cmd)$/i
+const CMD_SHIM_OPERATOR_RE = /[%&|<>^(),;=\r\n]/
+const CMD_COMMAND_LINE_MAX_CHARS = 8191
 
-/** Whether the line runs an `.exe`, or the agent's own name where no Orca function takes it.
- * Any other override can be a batch file, or an alias or script that reaches such a function and escapes twice.
- * A PowerShell host counts as one of those, since it runs a script. */
-function runsAgentProgram(
+type WindowsPowerShellExecutable = 'powershell.exe' | 'pwsh.exe'
+
+/** Classifies whether the line runs an `.exe`, a `.bat`/`.cmd` shim, or the agent's bare name
+ *  where no Orca wrapper escapes its arguments. Any other override may be a script/alias reaching a wrapper. */
+function classifyAgentProgram(
   program: string,
   launchAgent: TuiAgent,
   escapingWrappers: readonly string[]
-): boolean {
+): 'exe' | 'cmd' | 'bare' | null {
   const name = program.toLowerCase()
-  return (
-    (name.endsWith('.exe') && !POWERSHELL_HOST.test(name)) ||
-    (name === TUI_AGENT_CONFIG[launchAgent].detectCmd && !escapingWrappers.includes(name))
-  )
+  if (name.endsWith('.exe') && !POWERSHELL_HOST.test(name)) {
+    return 'exe'
+  }
+  if (CMD_SHIM_PROGRAM.test(name)) {
+    return 'cmd'
+  }
+  if (name === TUI_AGENT_CONFIG[launchAgent].detectCmd && !escapingWrappers.includes(name)) {
+    return 'bare'
+  }
+  return null
 }
 
 /** Whether the planner put a prompt last on the line, judged by the token it writes before one. */
@@ -63,13 +73,45 @@ function quotePromptLiteral(prompt: string): string | null {
   return quotePowerShellNativeArgument(`${quotedBy51 ? '' : ' '}${prompt}${trailingBackslashes}`)
 }
 
-/** Windows PowerShell 5.1 passes `"` to native programs unescaped, which splits an agent's prompt (#61481).
- * Quote the prompt, which Orca puts last on the line, the way the program will parse it.
- * `escapingWrappers` names Orca's functions in the shell that runs the line; they escape their own arguments. */
+function isDotNetWhiteSpace(ch: string): boolean {
+  // .NET Char.IsWhiteSpace includes U+0085 (NEL) and excludes U+FEFF (BOM), unlike JS /\s/.
+  return ch !== '\uFEFF' && (ch === '\u0085' || /\s/.test(ch))
+}
+
+/** Matches PowerShell 6+ `NeedQuotes`: skips `\"` when tracking quote parity, so a backslash
+ *  before a quote or `%` followed by .NET whitespace causes pwsh to add an outer quote pair that flips cmd.exe parity. */
+function pwshNeedQuotes(value: string): boolean {
+  let inQuotes = false
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i]
+    if (ch === '"' && value[i - 1] !== '\\') {
+      inQuotes = !inQuotes
+    } else if (!inQuotes && isDotNetWhiteSpace(ch)) {
+      return true
+    }
+  }
+  return false
+}
+
+function cmdShimPromptLiteral(prompt: string, shell: WindowsPowerShellExecutable): string {
+  // cmd.exe cannot receive raw CR/LF in argv; normalize newlines to spaces before cmd-safe quoting.
+  const normalized = prompt.replace(/[\r\n]+/g, ' ')
+  const quoted = quoteStartupArg(normalized, 'cmd')
+  if (shell === 'pwsh.exe' && pwshNeedQuotes(quoted)) {
+    // Strip the outer quotes so pwsh's own outer pair completes the balanced cmd.exe quoting.
+    return quotePowerShellLiteral(quoteStartupArg(` ${normalized} `, 'cmd').slice(1, -1))
+  }
+  return quotePowerShellLiteral(quoted)
+}
+
+/** Quotes an Orca-built PowerShell agent prompt for Windows PowerShell 5.1 (`\"` for `.exe`) and for
+ *  `.bat`/`.cmd` shims across both `powershell.exe` and `pwsh.exe` (whose default `Windows` mode uses
+ *  legacy `cmd.exe` passing for batch shims). `escapingWrappers` names Orca functions that escape themselves. */
 export function escapeWindowsPowerShellPrompt(
   command: string,
   launchAgent: TuiAgent | undefined,
-  escapingWrappers: readonly string[]
+  escapingWrappers: readonly string[],
+  shell: WindowsPowerShellExecutable = 'powershell.exe'
 ): string {
   if (!isTuiAgent(launchAgent)) {
     return command
@@ -84,23 +126,65 @@ export function escapeWindowsPowerShellPrompt(
     parsed.tokens.length < 2 ||
     parsed.tokens.includes('--%') ||
     parsed.spans.some((span) => span.divergesFromShell) ||
-    !runsAgentProgram(parsed.tokens[0], launchAgent, escapingWrappers) ||
     !endsWithPrompt(parsed.tokens, launchAgent)
   ) {
     return command
   }
+  const targetKind = classifyAgentProgram(parsed.tokens[0], launchAgent, escapingWrappers)
+  if (!targetKind) {
+    return command
+  }
   const prompt = parsed.tokens.at(-1) ?? ''
   const span = parsed.spans.at(-1)
-  if (!span || !/"|\\$/.test(prompt)) {
+  if (!span) {
     return command
   }
   const promptStart = lineStart + span.start
   const promptEnd = lineStart + span.end
-  if (command.slice(promptStart, promptEnd) !== quotePowerShellLiteral(prompt)) {
+  const rawLiteral = quotePowerShellLiteral(prompt)
+  if (command.slice(promptStart, promptEnd) !== rawLiteral) {
     return command
   }
-  const literal = quotePromptLiteral(prompt)
-  return literal === null
-    ? command
-    : command.slice(0, promptStart) + literal + command.slice(promptEnd)
+  const needs51Quote = shell === 'powershell.exe' && /"|\\$/.test(prompt)
+  const hasCmdOperator = CMD_SHIM_OPERATOR_RE.test(prompt)
+
+  if (targetKind === 'exe') {
+    if (!needs51Quote) {
+      return command
+    }
+    const literal = quotePromptLiteral(prompt)
+    return literal === null
+      ? command
+      : command.slice(0, promptStart) + literal + command.slice(promptEnd)
+  }
+
+  if (targetKind === 'cmd') {
+    if (!hasCmdOperator && !/"|\\$/.test(prompt)) {
+      return command
+    }
+    const cmdLiteral = cmdShimPromptLiteral(prompt, shell)
+    const replacement =
+      shell === 'pwsh.exe'
+        ? `$(& { Set-StrictMode -Off; if ($PSNativeCommandArgumentPassing -eq 'Standard') { ${rawLiteral} } else { ${cmdLiteral} } })`
+        : cmdLiteral
+    return command.slice(0, promptStart) + replacement + command.slice(promptEnd)
+  }
+
+  // Bare agent command: only branch at runtime when cmd.exe operators/metacharacters are present.
+  const fallbackLiteral = needs51Quote ? (quotePromptLiteral(prompt) ?? rawLiteral) : rawLiteral
+  if (!hasCmdOperator) {
+    return fallbackLiteral === rawLiteral
+      ? command
+      : command.slice(0, promptStart) + fallbackLiteral + command.slice(promptEnd)
+  }
+  const cmdLiteral = cmdShimPromptLiteral(prompt, shell)
+  // cmd.exe cannot execute lines above 8,191 chars, so skip duplicating huge prompts past the 32k env budget.
+  if (cmdLiteral.length > CMD_COMMAND_LINE_MAX_CHARS) {
+    return fallbackLiteral === rawLiteral
+      ? command
+      : command.slice(0, promptStart) + fallbackLiteral + command.slice(promptEnd)
+  }
+  const programLiteral = quotePowerShellLiteral(parsed.tokens[0])
+  const runtimeReplacement = `$(& { Set-StrictMode -Off; $c = Get-Command ${programLiteral} -ErrorAction SilentlyContinue | Select-Object -First 1; $s = if ($c.ResolvedCommand) { $c.ResolvedCommand.Source } else { $c.Source }; if ($PSNativeCommandArgumentPassing -ne 'Standard' -and $s -match '\\.(bat|cmd)$') { ${cmdLiteral} } else { ${fallbackLiteral} } })`
+  return command.slice(0, promptStart) + runtimeReplacement + command.slice(promptEnd)
 }

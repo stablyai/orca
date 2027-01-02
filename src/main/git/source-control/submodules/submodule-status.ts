@@ -25,20 +25,23 @@ export async function getSubmoduleStatus(
 ): Promise<GitStatusResult> {
   const submoduleWorktreePath = resolveSubmoduleWorktreePath(worktreePath, submodulePath)
   const limit = resolveGitStatusLimit(options.limit)
-  // Read independent inputs concurrently; staged expansion needs HEAD/index only, not inner status.
+  const indexOid = await readGitlinkOidFromIndex(worktreePath, submodulePath, options)
+  const headOid = options.staged
+    ? await readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
+    : indexOid
+      ? ''
+      : await readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
+  // Refuse to invoke git inside a folder that is not an indexed (or HEAD, when staged) gitlink.
+  if (!indexOid && (!options.staged || !headOid)) {
+    return { entries: [], conflictOperation: 'unknown' }
+  }
   const [workingResult, fromOid, toOid] = await Promise.all([
     options.staged
       ? Promise.resolve<GitStatusResult>({ entries: [], conflictOperation: 'unknown' })
       : getStatus(submoduleWorktreePath, options),
-    // A clean moved gitlink still needs committed range rows.
+    Promise.resolve(options.staged ? headOid : indexOid || headOid),
     options.staged
-      ? readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
-      : readGitlinkOidFromIndex(worktreePath, submodulePath, options).then(
-          (indexOid) =>
-            indexOid || readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
-        ),
-    options.staged
-      ? readGitlinkOidFromIndex(worktreePath, submodulePath, options)
+      ? Promise.resolve(indexOid)
       : readWorkingSubmoduleHead(submoduleWorktreePath, options)
   ])
   if (fromOid && toOid && fromOid !== toOid) {

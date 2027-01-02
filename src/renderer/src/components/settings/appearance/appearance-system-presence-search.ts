@@ -1,3 +1,4 @@
+import type { Translate } from '@/i18n/use-translate'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
@@ -70,9 +71,10 @@ export function getSystemTrayEntries(): SettingsSearchEntry[] {
 }
 
 export function getMacInterfaceEntries(
-  options: SystemPresenceSearchOptions = {}
+  options: SystemPresenceSearchOptions = {},
+  t?: Translate
 ): SettingsSearchEntry[] {
   const show =
     options.showMacInterface ?? (getRendererAppPlatform() === 'darwin' && !isWebClientLocation())
-  return show ? getMacInterfaceCatalog() : []
+  return show ? getMacInterfaceCatalog(t) : []
 }

@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
   AgentJournalItemBody,
@@ -62,7 +63,7 @@ const h = createOrchestrationRpcHarness()
 let folder = ''
 let runtime: ReturnType<typeof setupBotMail>['runtime']
 
-// Lea is a Member and Ben an Admin of the team; Ana has the bot by hand.
+// Lea has the bot through the team alone; Ben and Ana are Admins.
 beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), 'orca-whose-turn-'))
   const mail = setupBotMail(h)
@@ -75,7 +76,8 @@ beforeEach(async () => {
       name: accountId,
       email: `${accountId}@example.invalid`,
       addedAt: 1,
-      acceptedAt: 2
+      acceptedAt: 2,
+      ...(accountId === 'lea' ? {} : { level: 'admin' as const })
     })
   )
   const bots = ['ranger', 'docs'].map((id) => makeTestBot({ id, name: 'Scout', shares }))
@@ -243,7 +245,7 @@ it.each<[start: string, opens: () => Body | Promise<Body>, whose: Owns, told?: s
   ['a Member on their computer', () => typed('lea'), 'Lea'],
   ['a Member on their phone', () => onPhone('lea', false), 'Lea'],
   ['an Admin on their computer', () => typed('ben'), 'Ben'],
-  ['somebody who has it by hand', () => typed('ana'), 'Ana'],
+  ['an Admin added by hand', () => typed('ana'), 'Ana'],
   [
     'the owner in Slack',
     () => ({ ...slack('U_MAYA'), asker: { ...slack('U_MAYA').asker, role: 'owner' } }),
@@ -388,7 +390,7 @@ it.each<[start: string, opens: () => Body | Promise<Body>, whose: Owns, told?: s
     owner: 'this message is from your owner',
     Lea: 'a Member writes here',
     Ben: 'an Admin writes here',
-    Ana: 'They have full access',
+    Ana: 'an Admin writes here',
     Dana: 'know from your team writes here',
     'somebody unknown': 'know from your team writes here',
     'nobody known': 'this message is from somebody else'
@@ -499,19 +501,29 @@ it('lists for a helper outside the bot’s home what whoever it works for sees',
   expect([await listed('lea'), await listed('ben')]).toEqual([[true, false], null])
 })
 
-it('holds a Member, and who Orca doesn’t know, on a bot without a team once somebody is a Member', async () => {
+it('holds a Member, and who Orca doesn’t know beside Admins alone too, on a bot without a team', async () => {
   const { records } = runtime.parts.bots
   await records.shareRoles.saveTeams(new Map(records.list().map(({ id }) => [id, null])))
   const bot = records.list().find(({ id }) => id === 'ranger')!
-  const byHand = (bot.shares ?? []).map((share) => ({ ...share, shareId: `hand-${share.shareId}` }))
+  const byHand = (bot.shares ?? []).map((share) => ({
+    ...share,
+    shareId: `hand-${share.shareId}`,
+    level: 'admin' as const
+  }))
   const refusedFor = async (wrote: Body) => {
     journals[RANGER_THREAD] = [message('m1', wrote)]
     return await refused()
   }
   const held = [typed('lea'), slack('U_LEA', 'lea'), slack('U_DANA')]
-  Object.assign(bot, { shares: byHand })
-  for (const wrote of held) {
-    expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
+  // Shared with nobody, then with Admins alone.
+  for (const [shares, refusals] of [
+    [[], [false, false, false]],
+    [byHand, [false, false, true]]
+  ] as const) {
+    Object.assign(bot, { shares })
+    for (const [at, wrote] of held.entries()) {
+      expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(refusals[at])
+    }
   }
   Object.assign(bot, {
     shares: byHand.map((share, at) => (at === 0 ? { ...share, level: 'member' } : share))
@@ -540,21 +552,51 @@ it('holds a Member, and who Orca doesn’t know, on a bot without a team once so
     state: 'running',
     userItemId: 'm1'
   })
+  // Lea; an account that never had the bot; nobody named.
   const nobodyNamed = { origin: 'connector' }
-  for (const wrote of [typed('lea'), slack('U_LEA', 'lea'), nobodyNamed]) {
+  for (const wrote of [typed('lea'), slack('U_LEA', 'lea'), slack('U_DANA', 'dana'), nobodyNamed]) {
     for (const after of [byHand.slice(1), byHand]) {
       Object.assign(bot, { shares })
-      await writerLines.line(RANGER_THREAD, asMessage(message('m1', wrote).body), false)
+      const told = await writerLines.line(
+        RANGER_THREAD,
+        asMessage(message('m1', wrote).body),
+        false
+      )
+      told?.given()
       Object.assign(bot, { shares: after })
       expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(true)
       journals[RANGER_THREAD].push(running)
       const orchestrationCaller = caller(RANGER_THREAD)
       const asked = await askForBotChange(change, { runtime, orchestrationCaller })
       expect(asked.kind).toBe('asked')
+      // What the bot was told of them still holds for a message that joins.
+      const more = asMessage(message('m2', wrote).body)
+      expect(await writerLines.line(RANGER_THREAD, more, true)).toBeNull()
       expect(await chatsOfMembersTurn(runtime, RANGER_THREAD, 'ranger')).not.toBeNull()
       // The next turn goes by what they may do then.
       await writerLines.line(RANGER_THREAD, asMessage(message('m1', wrote).body), false)
-      expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
+      const nowAdmin =
+        after === byHand && held.slice(0, 2).some((by) => isDeepStrictEqual(by, wrote))
+      expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(!nowAdmin)
     }
   }
+  // Made an Admin in their turn, they still may pause their own automation in it, and only theirs.
+  Object.assign(bot, { shares })
+  const opener = message('m1', typed('lea'))
+  await writerLines.line(RANGER_THREAD, asMessage(opener.body), false)
+  Object.assign(bot, { shares: byHand })
+  journals[RANGER_THREAD] = [opener]
+  const pauseRefused = async (home?: string) => {
+    const of = { botId: 'ranger', runsIn: 'new' as const, resultsTo: 'chat' as const, home }
+    const { automations } = runtime.parts.commands
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: whose an automation is reads only its bot.
+    vi.spyOn(automations, 'show').mockReturnValue({ bot: of } as ReturnType<
+      typeof automations.show
+    >)
+    const pause = { id: 'a1', updates: { enabled: false } }
+    return await memberTurnRefuses(runtime, 'automation.update', pause, RANGER_THREAD, {
+      caller: LOCAL_CLI_RPC_CALLER
+    })
+  }
+  expect([await pauseRefused('lea'), await pauseRefused()]).toEqual([false, true])
 })

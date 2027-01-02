@@ -21,15 +21,13 @@ export function AppearanceInterfaceAdvancedSettings({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
-  const titlebarEntry = getTitlebarEntries()[0]
-  const reduceVisualEffectsEntry = getReduceVisualEffectsEntries()[0]
-  const macEntries = getMacInterfaceEntries({ showMacInterface: isDesktopMac })
+  const titlebarEntries = getTitlebarEntries(t)
+  const reduceVisualEffectsEntries = getReduceVisualEffectsEntries(t)
+  const [titlebarEntry] = titlebarEntries
+  const [reduceVisualEffectsEntry] = reduceVisualEffectsEntries
+  const macEntries = getMacInterfaceEntries({ showMacInterface: isDesktopMac }, t)
   const [menuBarIconEntry, tabContext] = macEntries
-  const advancedEntries = [
-    ...getTitlebarEntries(),
-    ...getReduceVisualEffectsEntries(),
-    ...macEntries
-  ]
+  const advancedEntries = [...titlebarEntries, ...reduceVisualEffectsEntries, ...macEntries]
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   if (isSearching && !matchesSettingsSearch(searchQuery, advancedEntries)) {
     return null

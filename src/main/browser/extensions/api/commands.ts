@@ -64,6 +64,7 @@ function findCommand(
 export function observeBrowserExtensionCommands(contents: Electron.WebContents): void {
   contents.on('before-input-event', (event, input) => {
     if (
+      event.defaultPrevented ||
       input.type !== 'keyDown' ||
       input.isAutoRepeat ||
       !(input.control || input.meta || input.alt) ||

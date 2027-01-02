@@ -36,9 +36,10 @@ export function useUnmountedRichMarkdownNote(args: {
   rootRef: RefObject<HTMLElement | null>
   popoverRef: RefObject<RichMarkdownAnnotationTarget | null>
   ownerRef: MutableRefObject<DiffCommentOwner | null>
+  passageNow: (target: RichMarkdownAnnotationTarget) => RichMarkdownAnnotationTarget
   show: (editor: Editor, target: RichMarkdownAnnotationTarget) => void
 }) {
-  const { viewKey, rootRef, popoverRef, ownerRef, show } = args
+  const { viewKey, rootRef, popoverRef, ownerRef, passageNow, show } = args
   const bodyRef = useRef('')
   // A note being saved is on its way; a view that leaves meanwhile does not keep it.
   const savingRef = useRef(false)
@@ -56,7 +57,7 @@ export function useUnmountedRichMarkdownNote(args: {
     () => () => {
       const popover = popoverRef.current
       if (unmountedRef.current && popover && !savingRef.current) {
-        const { lineNumber, startLine, selectedText } = popover
+        const { lineNumber, startLine, selectedText } = passageNow(popover)
         const owner = ownerRef.current
         keepNote(viewKey, {
           lineNumber,
@@ -68,7 +69,7 @@ export function useUnmountedRichMarkdownNote(args: {
         })
       }
     },
-    [inUseRef, ownerRef, popoverRef, viewKey]
+    [inUseRef, ownerRef, passageNow, popoverRef, viewKey]
   )
 
   // The kept note reopens on its text if that is still there; the copy it was typed for stays its owner.

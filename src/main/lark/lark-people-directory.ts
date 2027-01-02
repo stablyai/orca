@@ -6,6 +6,10 @@ import {
   type ConnectorLarkPeopleResult
 } from '#shared/connector-bot-lark-contract'
 import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import type { LarkHostService } from './lark-host-service'
 import { findLarkColleagues, type LarkColleagueClient } from './lark-colleague-search'
 import { listLarkChatMemberPage, type LarkChatClient } from './lark-chat-members'
@@ -179,15 +183,14 @@ export async function listLarkDirectory(
       })
     }
   }
-  const needle = foldSearchText(query.trim())
+  const searchWords = toSearchWords(query)
+  const matchesSearch = (name: string, id: string): boolean => {
+    const folded = foldSearchText(`${name}\n${id}`)
+    return searchWords.every((word) => includesComposedSearchText(folded, word))
+  }
   const people = [...byId.entries()]
     .map(([openId, found]) => ({ openId, ...found }))
-    .filter(
-      (p) =>
-        !needle ||
-        foldSearchText(p.name).includes(needle) ||
-        foldSearchText(p.openId).includes(needle)
-    )
+    .filter((p) => matchesSearch(p.name, p.openId))
   // From every listed group, so a query that finds one of two namesakes still says so.
   const names = new Set<string>()
   const sharedNames = new Set<string>()
@@ -199,12 +202,7 @@ export async function listLarkDirectory(
     names.add(key)
   }
   const groups = (dir?.groups ?? [])
-    .filter(
-      (g) =>
-        !needle ||
-        foldSearchText(g.name).includes(needle) ||
-        foldSearchText(g.chatId).includes(needle)
-    )
+    .filter((g) => matchesSearch(g.name, g.chatId))
     .map((g) =>
       sharedNames.has(g.name.trim())
         ? ({ ...g, nameShared: true } satisfies AddedReplyField<ConnectorLarkGroup, 'nameShared'>)
