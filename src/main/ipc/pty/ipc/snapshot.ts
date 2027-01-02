@@ -91,10 +91,10 @@ export function installPtySnapshotIpcHandlers(deps: {
 
   ipcMain.handle(
     'pty:getPlaceholderImages',
-    (
+    async (
       _event,
       args: { id?: unknown; imageIds?: unknown; screen?: unknown; paintedSeq?: unknown }
-    ): string[] => {
+    ): Promise<string[]> => {
       if (!runtime || typeof args?.id !== 'string' || !Array.isArray(args.imageIds)) {
         return []
       }
