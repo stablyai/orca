@@ -150,13 +150,8 @@ beforeEach(() => {
     fake(withInMemorySessions({ getBots: () => [AGENT], getSettings: () => ({}) }))
   )
   vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([AGENT])
-  vi.spyOn(runtime.parts.bots.records.ownerOffers, 'of').mockReturnValue(undefined)
-  vi.spyOn(runtime.parts.bots.records.ownerOffers, 'standing').mockReturnValue({
-    canAsk: false,
-    offer: undefined,
-    canAnswer: false,
-    declined: undefined
-  })
+  const noOffer = { canAsk: false, canAnswer: false, offer: undefined, declined: undefined }
+  vi.spyOn(runtime.parts.bots.records.ownerOffers, 'standing').mockReturnValue(noOffer)
   const composio = composioBotsOf(runtime)
   const pending = [{ app: 'jira', url: 'https://connect.composio.dev/secret', startedAt: 1 }]
   vi.spyOn(composio, 'connections').mockResolvedValue({ connections: SIGN_INS, pending })
