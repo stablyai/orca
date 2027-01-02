@@ -15,10 +15,9 @@ const DROPPED_HOST_PUSH_MARKER = '[backend-ipc] Dropped unlisted host push chann
 // Compares live registrations and checks the lazy groups exercised by startup.
 // Calls absent in both modes and unexercised lazy handler bodies are outside this check.
 const unansweredBrowser = [
-  // Hosted browser viewer and SSH browser bridge control.
+  // SSH browser bridge control.
   'invoke:browser:remoteHostControlDisallow',
-  'invoke:browser:remoteHostControlStop',
-  'invoke:runtimeEnvironments:browserClientHostViewer'
+  'invoke:browser:remoteHostControlStop'
 ]
 const unansweredWsl = [
   // WSL moves and drive conversion. Only Windows has the real handlers.

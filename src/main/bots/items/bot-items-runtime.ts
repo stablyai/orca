@@ -48,6 +48,8 @@ export type BotItemsHostDeps = {
   /** The bots DB worker the store's SQL runs in. */
   db: Pick<BotsDbWorkerClient, 'items' | 'dispose'>
   bots: () => readonly Bot[]
+  /** Without those that are being moved. */
+  restingBots?: () => readonly Bot[]
   /** The host's GitHub PR and issue caches: the desktop's, read on use, never a GitHub call. */
   githubCache: BotItemGitHubCache
   automations: BotItemAutomations
@@ -126,7 +128,7 @@ export class BotItemsHost {
       changed: (items) => this.notifyChanged(items)
     })
     this.waitingCheckBacks = new BotItemWaitingCheckBacks({
-      bots: deps.bots,
+      bots: deps.restingBots ?? deps.bots,
       automations: deps.automations,
       existingStore: () => this.existingStore(),
       changed: (items) => this.changed(items),
