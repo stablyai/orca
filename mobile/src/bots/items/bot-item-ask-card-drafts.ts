@@ -4,14 +4,7 @@ import {
   botItemHostWaitingAsk,
   botItemQuestionPairing
 } from '#shared/bots/items/bot-item-question-answers'
-import {
-  BOT_ITEM_OPEN_STATUSES,
-  isOpenBotItemStatus,
-  parseBotItemEventId,
-  type BotItem,
-  type BotItemEvent,
-  type BotItemStatus
-} from '#shared/bots/items/bot-items'
+import { parseBotItemEventId, type BotItem, type BotItemEvent } from '#shared/bots/items/bot-items'
 import {
   botItemReplyTargetKey,
   sessionBotItemReplyTargets
@@ -38,12 +31,9 @@ import {
 // Each item's unsent answer card: leaving the item, or closing the app, and opening it again shows
 // the picks and typed words as they were. One per item, for the ask it answers: it goes when the
 // host's read names a newer ask or the item closes, and a newer ask's card takes its place.
-// An open item page reads the host for its own card; the bot's item list reads every item's state,
-// so a card whose item closed elsewhere after you left it goes with the next list read. No count
-// cap: a card can only drop on the host's word, so an open item's unsent words are never lost, and
-// what stays is one card per item still open when last read.
-// Unfiltered first-page list reads also retire off-page cards absent from the complete open set,
-// plus replaced Needs you cards with no unsent words to rescue; open non-Needs-you items stay.
+// An open item page reads the host for its own card and rescues unsent typed words into the comment
+// box when the ask ends; off-page list reads retire cards explicitly returned as closed or replaced
+// only when they hold no unsent words to rescue, keeping cards omitted from a list read intact.
 // Each is one entry per item ever typed into (about 1 KiB), with a saved row that goes when it does.
 // The clock counts what the phone saw in order, not the host's: a slow page read that still shows
 // the ask waiting re-stamps its card, so a list read asked before that can't drop it.
@@ -61,10 +51,7 @@ type Draft = {
 const drafts = new Map<string, Map<string, Draft>>()
 /** Cards on an open item page, whose own read gives their words back as it drops them. */
 const onPage = new Set<string>()
-const absentCardsOnce = new Map<string, Set<string>>()
-const latestCardReadSeq = new Map<string, number>()
 let clock = 0
-let listReadSeq = 0
 
 function botCardsKey(hostKey: string, botId: string): string {
   return `${hostKey}\0${botId}`
@@ -88,11 +75,9 @@ function findDraft(itemKey: string): Draft | undefined {
 
 function dropDraft(itemKey: string): void {
   const { bot, uid } = splitItemKey(itemKey)
-  clearAbsentOnRead(absentCardsOnce, bot, uid)
   const cards = drafts.get(bot)
   if (cards?.delete(uid) && cards.size === 0) {
     drafts.delete(bot)
-    latestCardReadSeq.delete(bot)
   }
   saveCard(itemKey, '')
   if (!onPage.has(itemKey)) {
@@ -132,8 +117,6 @@ export function useSavedBotItemAskCard(itemKey: string): number {
     () => movedCard(itemKey) !== null
   )
   useEffect(() => {
-    const { bot, uid } = splitItemKey(itemKey)
-    clearAbsentOnRead(absentCardsOnce, bot, uid)
     onPage.add(itemKey)
     return () => {
       onPage.delete(itemKey)
@@ -159,11 +142,6 @@ export function useSavedBotItemAskCard(itemKey: string): number {
 /** Taken before a list read is asked: cards saved after it are newer than what the read says. */
 export function botItemAskCardDraftsClock(): number {
   return clock
-}
-
-/** Monotonic id taken before a list read is sent so late replies older than a newer read drop. */
-export function nextBotItemListReadSeq(): number {
-  return ++listReadSeq
 }
 
 /** Advances the shared read-order clock for sibling item draft stores. */
@@ -213,7 +191,6 @@ export function saveBotItemAskCardDraft(
 
 function keepDraft(itemKey: string, draft: Draft): void {
   const { bot, uid } = splitItemKey(itemKey)
-  clearAbsentOnRead(absentCardsOnce, bot, uid)
   let cards = drafts.get(bot)
   if (!cards) {
     cards = new Map()
@@ -338,154 +315,51 @@ export function retireBotItemAskCardDraft(
 
 export type ListedBotItem = Pick<BotItem, 'uid' | 'status'> & Partial<Pick<BotItem, 'question'>>
 
-type BotItemListRetireReason = 'closed' | 'absent' | 'replaced' | null
-
-/** Ignores list replies older than the newest sequence already applied for `bot`. */
-export function acceptBotItemListReadSeq(
-  latestReadSeq: Map<string, number>,
-  bot: string,
-  readSeq?: number
-): boolean {
-  if (readSeq === undefined) {
-    return true
+function listedBotItemRetireReason(
+  item: ListedBotItem,
+  askId: string
+): 'closed' | 'replaced' | null {
+  if (item.status === 'done' || item.status === 'canceled') {
+    return 'closed'
   }
-  const latest = latestReadSeq.get(bot)
-  if (latest !== undefined && readSeq <= latest) {
-    return false
+  const question = item.status === 'needs_you' ? item.question : null
+  if (!question || !question.decisions?.length) {
+    return null
   }
-  latestReadSeq.set(bot, readSeq)
-  return true
+  const nextId = parseBotItemEventId(question.eventId)
+  const draftId = parseBotItemEventId(askId)
+  return nextId !== null && draftId !== null && nextId > draftId ? 'replaced' : null
 }
 
-/** Tracks keys missing from one `openComplete` read; returns true on the 2nd consecutive miss. */
-export function confirmAbsentOnRead(
-  absentOnce: Map<string, Set<string>>,
-  bot: string,
-  key: string
-): boolean {
-  const seen = absentOnce.get(bot)
-  if (seen?.delete(key)) {
-    if (seen.size === 0) {
-      absentOnce.delete(bot)
-    }
-    return true
-  }
-  const next = seen ?? new Set<string>()
-  next.add(key)
-  absentOnce.set(bot, next)
-  return false
-}
-
-export function clearAbsentOnRead(
-  absentOnce: Map<string, Set<string>>,
-  bot: string,
-  key?: string
-): void {
-  if (key === undefined) {
-    absentOnce.delete(bot)
-    return
-  }
-  const seen = absentOnce.get(bot)
-  if (seen?.delete(key) && seen.size === 0) {
-    absentOnce.delete(bot)
-  }
-}
-
-/** Classifies an item's ask from one list read; pass `counts` only on unscoped first pages. */
-export function botItemListRetirer(
-  items: readonly ListedBotItem[],
-  counts?: Partial<Record<BotItemStatus, number>>
-): {
-  openComplete: boolean
-  classify: (uid: string, askId: string) => BotItemListRetireReason
-} {
-  const byUid = new Map<string, ListedBotItem>()
-  for (const item of items) {
-    byUid.set(item.uid, item)
-  }
-  // Empty `{}` can be BotItemsListReadSchema's `.catch({})` fallback; fail closed unless non-empty.
-  const validCounts =
-    counts !== undefined &&
-    Object.keys(counts).length > 0 &&
-    Object.values(counts).every(
-      (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0
-    )
-  let returnedOpen = 0
-  if (validCounts) {
-    for (const item of byUid.values()) {
-      if (isOpenBotItemStatus(item.status)) {
-        returnedOpen += 1
-      }
-    }
-  }
-  const openComplete =
-    validCounts &&
-    returnedOpen ===
-      BOT_ITEM_OPEN_STATUSES.reduce((total, status) => total + (counts[status] ?? 0), 0)
-  return {
-    openComplete,
-    classify: (uid, askId) => {
-      const item = byUid.get(uid)
-      if (!item) {
-        return openComplete ? 'absent' : null
-      }
-      if (item.status === 'done' || item.status === 'canceled') {
-        return 'closed'
-      }
-      const question = item.status === 'needs_you' ? item.question : null
-      if (!question || !question.decisions?.length) {
-        return null
-      }
-      const nextId = parseBotItemEventId(question.eventId)
-      const draftId = parseBotItemEventId(askId)
-      return nextId !== null && draftId !== null && nextId > draftId ? 'replaced' : null
-    }
-  }
-}
-
-/** Retires off-page cards closed, absent across two open reads, or replaced without words. */
+/** Retires off-page cards explicitly returned as closed or replaced when they hold no unsent words. */
 export function retireClosedBotItemAskCardDrafts(
   hostKey: string,
   botId: string,
   items: readonly ListedBotItem[],
-  askedAt: number,
-  counts?: Partial<Record<BotItemStatus, number>>,
-  readSeq?: number
+  askedAt: number
 ): void {
-  const bot = botCardsKey(hostKey, botId)
-  const cards = drafts.get(bot)
-  if (!cards) {
-    clearAbsentOnRead(absentCardsOnce, bot)
-    latestCardReadSeq.delete(bot)
+  const cards = drafts.get(botCardsKey(hostKey, botId))
+  if (!cards || cards.size === 0) {
     return
   }
-  if (!acceptBotItemListReadSeq(latestCardReadSeq, bot, readSeq)) {
-    return
-  }
-  const { openComplete, classify } = botItemListRetirer(items, counts)
-  if (!openComplete) {
-    clearAbsentOnRead(absentCardsOnce, bot)
-  }
-  for (const [uid, draft] of cards) {
-    const itemKey = botItemAskCardKey(hostKey, botId, uid)
-    if (draft.at > askedAt || draft.recording !== undefined || onPage.has(itemKey)) {
-      clearAbsentOnRead(absentCardsOnce, bot, uid)
+  for (const item of items) {
+    const draft = cards.get(item.uid)
+    if (!draft || draft.at > askedAt || draft.recording !== undefined) {
       continue
     }
-    const reason = classify(uid, draft.askId)
-    if (reason === 'absent') {
-      if (confirmAbsentOnRead(absentCardsOnce, bot, uid)) {
-        dropDraft(itemKey)
-        sessionBotItemReplyTargets.write(botItemReplyTargetKey(itemKey), '')
-      }
+    const itemKey = botItemAskCardKey(hostKey, botId, item.uid)
+    if (onPage.has(itemKey)) {
       continue
     }
-    clearAbsentOnRead(absentCardsOnce, bot, uid)
-    if (reason === 'closed' || (reason === 'replaced' && unsentWords(draft) === '')) {
+    const reason = listedBotItemRetireReason(item, draft.askId)
+    if (reason === null) {
+      continue
+    }
+    if (reason === 'closed') {
+      sessionBotItemReplyTargets.write(botItemReplyTargetKey(itemKey), '')
+    }
+    if (unsentWords(draft) === '') {
       dropDraft(itemKey)
-      if (reason === 'closed') {
-        sessionBotItemReplyTargets.write(botItemReplyTargetKey(itemKey), '')
-      }
     }
   }
 }

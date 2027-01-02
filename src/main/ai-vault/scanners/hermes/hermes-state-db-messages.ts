@@ -5,6 +5,7 @@ import { parseJsonObject } from '../../parsing/session-json-object'
 import { asRecord } from '../../parsing/session-record-fields'
 import { decodeSessionMessage } from '../../transcripts/session-decoded-message'
 import type { HermesConversation } from './hermes-state-db-conversations'
+import { SQL_TOOL_ERROR } from './hermes-tool-error'
 import type { HermesSchema } from './hermes-state-db-schema'
 
 // Hermes marks JSON-encoded (multimodal) content with this prefix (hermes_state.py _CONTENT_JSON_PREFIX).
@@ -53,6 +54,7 @@ export type MessageRow = {
   compressed_summary: number
   tool_calls: string | null
   tool_call_id: string | null
+  tool_error: number
   reasoning: string | null
   timestamp: number
 }
@@ -63,7 +65,7 @@ const SUMMARY_END =
   '\n\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---'
 const PRIOR_START = '[PRIOR CONTEXT — for reference only; not a new message]\n'
 const PRIOR_END = '\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n[CONTEXT '
-const REPLAY =
+export const REPLAY =
   '[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]\n'
 const CONTINUE =
   'Continue from the compressed conversation context above. This marker exists because no human user turn was available.'
@@ -80,6 +82,13 @@ function summaryText(source: string): string {
 }
 
 const SUMMARY_TEXT = summaryText('m.content')
+
+/** Plain text without the handoff Hermes flagged in the row. Cut it only after this. */
+export function visibleTextSql(schema: HermesSchema): string {
+  return schema.messages.has('_compressed_summary')
+    ? `CASE WHEN m._compressed_summary = 1 THEN ${SUMMARY_TEXT} ELSE m.content END`
+    : 'm.content'
+}
 
 function visibleSummaryClause(schema: HermesSchema): string {
   if (!schema.messages.has('_compressed_summary')) {
@@ -255,9 +264,7 @@ function bodyColumns(
   const reasoning = ['reasoning_content', 'reasoning'].filter(has).map((column) => `m.${column}`)
   const reasoningColumn =
     reasoning.length > 1 ? `COALESCE(${reasoning.join(', ')})` : (reasoning[0] ?? 'NULL')
-  const text = has('_compressed_summary')
-    ? `CASE WHEN m._compressed_summary = 1 THEN ${SUMMARY_TEXT} ELSE m.content END`
-    : 'm.content'
+  const text = visibleTextSql(schema)
   const limited = (source: string) =>
     !full
       ? `CAST(substr(CAST(${source} AS BLOB), 1, ${PREVIEW_CONTENT_BYTES}) AS TEXT)`
@@ -289,6 +296,8 @@ function bodyColumns(
       ? '0 AS content_truncated'
       : `NOT (${MULTIMODAL_ARRAY}) AND length(CAST(${text} AS BLOB)) > ${PREVIEW_CONTENT_BYTES} AS content_truncated`,
     tools && has('tool_calls') ? 'm.tool_calls' : 'NULL AS tool_calls',
+    // Only the chat transcript, which cuts texts, shows failures; the scanner skips the parse.
+    `${textChars ? SQL_TOOL_ERROR : '0'} AS tool_error`,
     tools && has('tool_call_id') ? 'm.tool_call_id' : 'NULL AS tool_call_id',
     `${textChars && reasoning.length > 0 ? `substr(${reasoningColumn}, 1, ${textChars})` : reasoningColumn} AS reasoning`
   ].join(', ')

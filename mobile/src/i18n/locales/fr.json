@@ -1152,6 +1152,7 @@
       "weeklyHasReset": "{{agent}} : limite hebdomadaire réinitialisée",
       "weeklyModelHasReset": "{{agent}} : limite hebdomadaire du modèle réinitialisée",
       "creditsHasReset": "{{agent}} : limite d’utilisation supplémentaire réinitialisée",
+      "canContinueNow": "{{agent}} peut reprendre maintenant",
       "limitHasReset": "{{agent}} : limite réinitialisée",
       "metaResets": "Réinitialisation : {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -9111,6 +9112,7 @@
       "reachSlack": "Publier dans Slack en tant que {{name}}",
       "reachGitHub": "Commenter, relire et pousser sur GitHub en votre nom",
       "reachGitHubAs": "Commenter, soumettre des revues et pousser du code sur GitHub en tant que {{account}}",
+      "reachGitHubAsBots": "Travailler sur GitHub en tant que orca-bots",
       "reachGoogleEmail": "Lire et envoyer vos e-mails",
       "reachGoogleCalendar": "Utiliser votre agenda",
       "reachGoogleDrive": "Utiliser vos fichiers Drive",
@@ -9629,7 +9631,8 @@
         "issueClosed": "Quand une issue est fermée",
         "deployFinished": "Quand un déploiement se termine",
         "securityAlert": "À chaque alerte de sécurité",
-        "workflowFinished": "Quand une exécution de workflow se termine"
+        "workflowFinished": "Quand une exécution de workflow se termine",
+        "releasePublished": "Quand une version est publiée"
       },
       "linear": {
         "assigned": "Quand une issue vous est assignée dans Linear",
