@@ -147,7 +147,13 @@ export class RuntimeHostStatusOwner {
         }
       }
     )
-    this.startRequest(retry)
+    const quiet =
+      !options.force &&
+      !options.reconnect &&
+      this.snapshot.verification === 'unavailable' &&
+      this.snapshot.checkedAt > 0 &&
+      this.snapshot.transport !== 'ready'
+    this.startRequest(retry, undefined, quiet)
     return result
   }
 
@@ -215,7 +221,8 @@ export class RuntimeHostStatusOwner {
 
   private startRequest(
     kind: 'wsl' | 'send' | null = null,
-    recheck?: RuntimeHostStatusResponse
+    recheck?: RuntimeHostStatusResponse,
+    quiet = false
   ): void {
     if (this.disposed || this.request || this.snapshot.verification === 'blocked') {
       return
@@ -227,7 +234,7 @@ export class RuntimeHostStatusOwner {
     this.request = { controller, outage, retryAt }
     this.requestKind = kind ? 'fresh' : 'ordinary'
     const verified = this.snapshot.verification === 'verified'
-    if (kind !== 'wsl' && (recheck ? verified : !verified)) {
+    if (kind !== 'wsl' && !quiet && (recheck ? verified : !verified)) {
       this.update({ verification: 'checking' })
     }
     void this.verify(controller, kind === 'send')
@@ -305,7 +312,12 @@ export class RuntimeHostStatusOwner {
     this.retry = setTimeout(
       () => {
         this.retry = null
-        this.startRequest()
+        // Already-failed offline hosts retry quietly so background backoff never flaps UI health back to Connecting.
+        const quiet =
+          this.snapshot.verification === 'unavailable' &&
+          this.snapshot.checkedAt > 0 &&
+          this.snapshot.transport !== 'ready'
+        this.startRequest(null, undefined, quiet)
       },
       Math.max(0, this.nextProbeAt - Date.now())
     )
