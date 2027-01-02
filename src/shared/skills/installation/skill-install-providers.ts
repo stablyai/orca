@@ -102,7 +102,6 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     globalSegments: ['.gemini', 'config', 'skills'],
     workspaceSegments: null
   },
-  // Install into OpenClaude’s own roots; OpenClaude also borrows Claude’s and shared .agents/skills.
   {
     id: 'openclaude',
     displayName: 'OpenClaude',
