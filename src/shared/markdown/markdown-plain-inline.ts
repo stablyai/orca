@@ -18,6 +18,7 @@ const ASCII_ALNUM = /[A-Za-z0-9]/
 const BARE_URL = /https?:\/\/[^\s<>()[\]]*/iy
 const URL_END = /[\s<>]/
 const URL_PARAMETERS = /[?=#]/
+const URL_ARRAY_VALUE = /(?:\[[^\s<>[\]]*\])+[=&*]/y
 const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
 const FLATTENED_FENCE_LANG = /([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/iy
@@ -42,12 +43,13 @@ function scanRunEnd(text: string, start: number, ch: string): number {
   return end
 }
 
-function scanMarksEnd(text: string, start: number): number {
+/** Trailing marks belong to the address only when brackets follow; `_(` may start prose. */
+function urlTailStart(text: string, start: number): number {
   let end = start
   while (end < text.length && '*_~'.includes(text[end])) {
     end += 1
   }
-  return end
+  return text[end] === '[' ? end : start
 }
 
 /** Windows paths/globs (`C:\repo\*.ts`, `\\server\share`) and bare URLs stay verbatim. */
@@ -271,9 +273,18 @@ function inlineTokens(
         return dunderEnd
       }
     }
-    const marker: DelimToken | null = classifyDelimiter(text, index, runEnd, ch)
-    if (marker?.canClose && index < literalEnd) {
-      if ((text[runEnd] === '(' || text[runEnd] === '[') && text[index - 1] !== '=') {
+    // `?a=*[0]=1` is a wildcard, not a mark closing the address.
+    const isWildcard =
+      index < literalEnd &&
+      text[index - 1] === '=' &&
+      execAt(URL_ARRAY_VALUE, text, runEnd) !== null
+    const marker: DelimToken | null = isWildcard ? null : classifyDelimiter(text, index, runEnd, ch)
+    if (marker && index < literalEnd) {
+      if (
+        marker.canClose &&
+        (text[runEnd] === '(' || text[runEnd] === '[') &&
+        text[index - 1] !== '='
+      ) {
         inQuery = false
       }
       pending ??= { start: literalStart, deferred: [] }
@@ -293,7 +304,7 @@ function inlineTokens(
       index += literal.length
       if (index >= literalEnd) {
         literalStart = index - literal.length
-        literalEnd = literalTailEnd(text, scanMarksEnd(text, index))
+        literalEnd = literalTailEnd(text, urlTailStart(text, index))
         inQuery = false
       }
       inQuery ||= index < literalEnd && URL_PARAMETERS.test(literal)
@@ -326,10 +337,11 @@ function inlineTokens(
     if ((ch === '!' && text[index + 1] === '[') || ch === '[') {
       const openBracket = ch === '!' ? index + 1 : index
       const rawClose = closeBracket.get(openBracket)
-      // Brackets inside a bare URL belong to it, unless an emphasis mark may have ended it.
-      if (rawClose !== undefined && (index >= literalEnd || pending)) {
+      if (rawClose !== undefined) {
         const linkEnd = linkEndOf(text, openBracket, rawClose, links, lastStopIndex, refDefs)
-        if (linkEnd !== -1) {
+        const isInsideUrl = linkEnd <= literalEnd
+        // A link inside a bare URL belongs to it, unless an emphasis mark may have ended it.
+        if (linkEnd !== -1 && (!isInsideUrl || pending)) {
           const labelClose = closeIndexOf(rawClose)
           const label =
             depth < 8
@@ -340,7 +352,7 @@ function inlineTokens(
                   isWholeSource
                 )
               : text.slice(openBracket + 1, labelClose)
-          if (pending && index < literalEnd) {
+          if (pending && isInsideUrl) {
             pending.deferred.push({ index: tokens.length, value: label })
             tokens.push(text.slice(index, linkEnd))
           } else {

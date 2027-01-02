@@ -25,7 +25,9 @@ it.each([
   'https://example.org/?a[0][1]=1',
   'https://example.org/[0](x)/b',
   'https://example.org/?a_[0]=1',
-  'https://example.org/?a[0]=b_&c[1]=2'
+  'https://example.org/?a[0]=b_&c[1]=2',
+  'https://example.org/?q=*[0]*&b=1',
+  'https://example.org/[0]/*a*/b'
 ])('keeps defined labels inside the bare address %s', (url) => {
   const defs = '\n\n[0]: /a\n[1]: /b\n[::1]: /c\n[guide]: /g'
   expect(markdownPlainText(`See ${url} then [Guide].${defs}`)).toBe(`See ${url} then Guide.`)
@@ -38,6 +40,23 @@ it('resolves links that directly follow an emphasized address', () => {
   )
   expect(markdownPlainText(`_**https://example.org/[0]**[Guide](/g)_${defs}`)).toBe(
     'https://example.org/[0]Guide'
+  )
+})
+
+it.each([
+  ['https://e.org/[User Guide]', 'https://e.org/User Guide'],
+  ['https://e.org/[docs](/x "Title")', 'https://e.org/docs'],
+  ['https://e.org/_[User Guide](/x)', 'https://e.org/_User Guide']
+])('resolves the link in %s, which runs past the address', (source, expected) => {
+  expect(markdownPlainText(`${source}\n\n[user guide]: /g`)).toBe(expected)
+})
+
+it('keeps a query wildcard before an array value inside an emphasized address', () => {
+  const defs = '\n\n[0]: /a\n[guide]: /g'
+  expect(markdownPlainText(`*https://e.org/?a=*[0]=1*${defs}`)).toBe('https://e.org/?a=*[0]=1')
+  expect(markdownPlainText(`*https://e.org/?a=*[Guide]${defs}`)).toBe('https://e.org/?a=Guide')
+  expect(markdownPlainText(`**https://e.org/[0]**&amp;_[Guide]_${defs}`)).toBe(
+    'https://e.org/[0]&Guide'
   )
 })
 
@@ -104,6 +123,10 @@ describe('markdownPlainText HTML entities', () => {
         'A &amp; \\&amp; `&amp;` **https://[::1]/(a)?items[0]=one&amp;b=2**(R&amp;D notes)\n```html\n&amp;\n```'
       )
     ).toBe('A & &amp; &amp; https://[::1]/(a)?items[0]=one&amp;b=2(R&D notes) &amp;')
+  })
+
+  it('decodes prose in parentheses after a mark that follows an address', () => {
+    expect(markdownPlainText('https://e.org/_(R&amp;D notes)')).toBe('https://e.org/_(R&D notes)')
   })
 
   it('keeps Markdown digit limits and invalid characters separate from HTML decoding', () => {
