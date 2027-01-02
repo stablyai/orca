@@ -4,6 +4,8 @@ import {
   getConnectionIdFromState
 } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { toast } from 'sonner'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
+import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import { useAppStore } from '@/store/index'
 import { findRepoOfWorktree } from '@/store/repos/repo-host-identity'
 import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
@@ -35,6 +37,8 @@ import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-ses
 
 export type ResumeSleepingAgentSessionsOptions = {
   suppressNavigation?: boolean
+  /** A later desktop sweep can recover other records, but only these requested a phone mount. */
+  matchesWake?: (record: SleepingAgentSessionRecord) => boolean
   // Mounted in-place wakes own these claim keys until spawn succeeds; generic resume must neither launch nor clear their records.
   skipClaimKeys?: ReadonlySet<string>
   /** Called with the tab id of each freshly launched resume tab, so
@@ -103,6 +107,10 @@ export function launchSleepingAgentSession(
   record: SleepingAgentSessionRecord,
   options?: ResumeSleepingAgentSessionsOptions
 ): boolean {
+  const requested = !options?.matchesWake || options.matchesWake(record)
+  if (!requested && options?.suppressNavigation) {
+    return false
+  }
   const state = useAppStore.getState()
   const launchConfig = record.launchConfig
   const { resumeTarget, launchCwd } = getResumeLaunchContext(state, record.worktreeId)
@@ -135,6 +143,10 @@ export function launchSleepingAgentSession(
   }
 
   const expectedStatus = state.agentStatusByPaneKey.get(record.paneKey)
+  // Inventory can finish after the user has selected a chat in this workspace.
+  const preserveChat =
+    selectActiveTabForWorktree(state, record.worktreeId)?.contentType === 'agent-session'
+  const activate = !options?.suppressNavigation && !preserveChat
   const tab = state.createTab(record.worktreeId, undefined, undefined, {
     launchAgent: record.agent,
     pendingStartup: {
@@ -174,13 +186,17 @@ export function launchSleepingAgentSession(
       providerSession: record.providerSession,
       recordPaneKey: record.paneKey
     },
-    ...(options?.suppressNavigation ? { activate: false, recordInteraction: false } : {})
+    ...(!activate ? { activate: false, recordInteraction: false } : {})
   })
   state.clearSleepingAgentSession(record.paneKey)
-  if (!options?.suppressNavigation) {
+  if (activate) {
     state.setActiveTabType('terminal', record.worktreeId)
   }
   persistAgentLaunchTabOrder(record.worktreeId, tab.id)
-  options?.onSessionLaunched?.(tab.id)
+  if (requested && options?.onSessionLaunched) {
+    options.onSessionLaunched(tab.id)
+  } else if (preserveChat && !options?.suppressNavigation) {
+    requestBackgroundTerminalWorktreeMount({ worktreeId: record.worktreeId, tabIds: [tab.id] })
+  }
   return true
 }

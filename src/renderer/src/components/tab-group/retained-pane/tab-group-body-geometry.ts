@@ -81,7 +81,7 @@ function syncObservedBody(source: GroupBodyGeometrySource): void {
   source.observedBody = body
 }
 
-function onGroupBodyChanged(groupId: string): void {
+export function refreshTabGroupBodyRect(groupId: string): void {
   for (const source of sourcesByGroupId.get(groupId) ?? []) {
     syncObservedBody(source)
     measureSource(source)
@@ -90,14 +90,14 @@ function onGroupBodyChanged(groupId: string): void {
 
 export function registerTabGroupBody(groupId: string, body: HTMLElement): () => void {
   bodiesByGroupId.set(groupId, body)
-  onGroupBodyChanged(groupId)
+  refreshTabGroupBodyRect(groupId)
   return () => {
     // A remounted panel may already have registered its replacement body.
     if (bodiesByGroupId.get(groupId) !== body) {
       return
     }
     bodiesByGroupId.delete(groupId)
-    onGroupBodyChanged(groupId)
+    refreshTabGroupBodyRect(groupId)
   }
 }
 
