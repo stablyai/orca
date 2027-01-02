@@ -11,7 +11,14 @@ export class FileWatchEventBuffer {
   }
 
   push(nextEvents: readonly FsChangeEvent[]): void {
-    if (nextEvents.length === 0 || this.overflowed) {
+    if (nextEvents.length === 0) {
+      return
+    }
+    if (this.overflowed) {
+      const resync = nextEvents.find((event) => event.kind === 'overflow' && event.resync)
+      if (resync) {
+        this.events = [resync]
+      }
       return
     }
     const incomingOverflow = nextEvents.find((event) => event.kind === 'overflow')

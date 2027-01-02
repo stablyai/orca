@@ -49,8 +49,8 @@ const {
   releaseAfterFailure: releaseRuntimeRootAfterFailure
 } = createRuntimeRootOwnershipReleaser(runtimeRootWatches, forgetRuntimeWatcherProcessRoot)
 
-function overflowEvent(rootPath: string): FsChangeEvent[] {
-  return [{ kind: 'overflow', absolutePath: rootPath }]
+function overflowEvent(rootPath: string, resync?: true): FsChangeEvent[] {
+  return [{ kind: 'overflow', absolutePath: rootPath, ...(resync && { resync }) }]
 }
 
 function mapWatcherEvents(events: readonly WatcherProcessEvent[]): FsChangeEvent[] {
@@ -108,9 +108,9 @@ function shouldRetryWatchInstall(error: unknown): boolean {
 
 function subscribeRuntimeRootWatch(root: RuntimeRootWatch, recovering: boolean): Promise<void> {
   const generation = ++root.generation
-  const emitOverflow = (): void => {
+  const emitOverflow = (resync?: true): void => {
     if (root.generation === generation) {
-      emitToSubscribers(root, overflowEvent(root.rootPath))
+      emitToSubscribers(root, overflowEvent(root.rootPath, resync))
     }
   }
   return subscribeViaRuntimeWatcherProcess(
@@ -135,7 +135,7 @@ function subscribeRuntimeRootWatch(root: RuntimeRootWatch, recovering: boolean):
         includeDirectoryMetadata: true,
         maxEventsPerBatch: RUNTIME_FILE_WATCH_EVENT_LIMIT
       },
-      onInterruption: emitOverflow,
+      onInterruption: () => emitOverflow(true),
       onOverflow: emitOverflow,
       onTerminalError: () => recoverRuntimeRootWatch(root, generation),
       // Crash-resubscribe has no transport deadline; bound it to avoid freezing the shard.
@@ -151,7 +151,7 @@ function subscribeRuntimeRootWatch(root: RuntimeRootWatch, recovering: boolean):
     root.watchLimitFailures = 0
     // A re-list triggered at interruption can finish before the replacement starts watching.
     if (recovering) {
-      emitOverflow()
+      emitOverflow(true)
     }
   })
 }

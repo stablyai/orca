@@ -3,6 +3,8 @@ export type FsChangeEvent = {
   absolutePath: string
   oldAbsolutePath?: string
   isDirectory?: boolean
+  /** On overflow, the watch resumed after a gap. */
+  resync?: true
 }
 
 export type FsChangedPayload = {

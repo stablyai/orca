@@ -165,7 +165,7 @@ export class RuntimeFileWatches {
     }
     const initial = await openInitial()
     if (recovering) {
-      callback([{ kind: 'overflow', absolutePath: target.path }])
+      callback([{ kind: 'overflow', absolutePath: target.path, resync: true }])
     }
     return registerRuntimeFileWatcherRelease(
       this.host.getRuntimeId(),
@@ -176,7 +176,7 @@ export class RuntimeFileWatches {
         const { unsubscribe } = await open()
         // Changes made while the watcher was closed for removal were never reported.
         if (!signal?.aborted) {
-          callback([{ kind: 'overflow', absolutePath: target.path }])
+          callback([{ kind: 'overflow', absolutePath: target.path, resync: true }])
         }
         return unsubscribe
       },
