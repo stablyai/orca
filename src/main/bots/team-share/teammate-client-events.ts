@@ -150,7 +150,7 @@ function botsChangedFor(
     return null
   }
   const items = event.itemUids?.[botId]
-  const { kindBots: _others, needsYou: _owners, copiesLeft: _copies, ...rest } = event
+  const { kindBots: _others, needsYou: _owners, ...rest } = event
   return {
     ...rest,
     botIds: [botId],

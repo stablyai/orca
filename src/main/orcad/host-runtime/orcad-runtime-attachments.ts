@@ -36,6 +36,8 @@ export async function attachOrcadRuntimeServices(args: {
   registerCleanup: (cleanup: BackendServiceCleanup) => void
   host: { browsers?: DesktopAccountBrowsers; desktopProfile?: boolean }
   attachAccounts: () => void
+  /** Settles once the server published its port. */
+  serving: Promise<void>
 }): ReturnType<typeof installOrcadRelayAndAccount> {
   const { runtime, store, userDataPath, registerCleanup } = args
   // Register before RPC starts so early status reads already advertise CLI consent and receipt capabilities.
@@ -95,7 +97,7 @@ export async function attachOrcadRuntimeServices(args: {
   // A headless host dials its own paired servers; one removed by `orca environment rm` must stop.
   const { watchRemovedRuntimeEnvironmentTransports } =
     await import('../../runtime/environments/catalog/runtime-environment-removed-transports')
-  registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath))
+  registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath, args.serving))
   return services
 }
 
