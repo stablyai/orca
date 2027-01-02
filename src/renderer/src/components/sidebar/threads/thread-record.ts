@@ -11,17 +11,13 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { RelayedWslCopies } from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
-import {
-  choiceRevision,
-  messageFields,
-  snoozeAfterMessage,
-  snoozeOf
-} from './snooze/snooze-history'
+import { choiceRevision, messageFields, snoozeAfterMessage } from './snooze/snooze-history'
 import { isUntouchedOrcaOpenedChat } from '@/store/native-chat/orca-opened-chats'
 import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import { threadMessageIdentity } from '#shared/notifications/thread-snooze'
 import { threadDoneAfterMs } from '#shared/threads/thread-inactivity'
 import { threadTurn } from '#shared/threads/thread-record'
+import { settleInactive } from './thread-rest'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 
 export type PendingClose = { revision?: number } & (
@@ -49,6 +45,8 @@ export type SavedThread = {
   completionAt?: number
   /** The `completionAt` of a Done that inactivity made, and no person. */
   restedAt?: number
+  /** When that rest began. Older versions did not keep it. */
+  restedFrom?: number
   turn?: number
   /** When a person last sent it a message; its host may not say. */
   sentAt?: number
@@ -279,35 +277,6 @@ export function routelessKey({ key, host }: SavedThread): string {
   return key.replace(JSON.stringify(host), '')
 }
 
-function deadline(
-  row: SavedThread,
-  protectedFromCompletion: boolean | undefined,
-  doneAfterMs: number
-) {
-  return row.done || row.archived || protectedFromCompletion || row.at <= 0
-    ? Infinity
-    : Math.max(row.at, row.reopenedAt ?? 0, row.resumedAt ?? 0, row.snoozedUntil ?? 0) + doneAfterMs
-}
-
-export function completionDeadline(row: SavedThread, doneAfterMs: number) {
-  return deadline(row, row.protectedFromCompletion, doneAfterMs)
-}
-
-/** What protects a thread ends with its pane, except a stop that is still unconfirmed. */
-export function closedDeadline(row: SavedThread, doneAfterMs: number) {
-  return deadline(row, !!row.pendingClose && row.protectedFromCompletion, doneAfterMs)
-}
-
-/** Done by inactivity. */
-export function settled(row: SavedThread, completionAt: number): SavedThread {
-  return { ...row, ...snoozeOf(), done: true, completionAt, restedAt: completionAt }
-}
-
-function settleInactive(row: SavedThread, now: number, doneAfterMs: number): SavedThread {
-  const at = completionDeadline(row, doneAfterMs)
-  return now < at ? row : settled(row, at)
-}
-
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
   const newerTurn =
     other.turn && other.turn > turnBoundary(row)
@@ -333,6 +302,7 @@ function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread 
     ...messageFields(latest, latest === row ? other : row),
     completionAt: choice.completionAt,
     restedAt: choice.restedAt,
+    restedFrom: choice.restedFrom,
     done: choice.done,
     archived: choice.archived,
     reopenedAt: choice.reopenedAt
@@ -418,6 +388,7 @@ export function transferTabChoice(
       done: saved.done,
       completionAt: at,
       restedAt: saved.restedAt,
+      restedFrom: saved.restedFrom,
       reopenedAt: saved.reopenedAt,
       archived: undefined
     }
@@ -443,6 +414,7 @@ const MERGED_FIELDS = [
   'done',
   'completionAt',
   'restedAt',
+  'restedFrom',
   'turn',
   'sentAt',
   'promptId',
@@ -505,6 +477,7 @@ export function mergeThread(
     done,
     completionAt,
     restedAt: prior?.restedAt,
+    restedFrom: prior?.restedFrom,
     turn,
     ...messageFields(row, prior),
     reopenedAt

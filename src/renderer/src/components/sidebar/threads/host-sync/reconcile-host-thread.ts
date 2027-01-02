@@ -50,23 +50,24 @@ export function hostIdentity(row: SavedThread): HostIdentity | undefined {
   return identity ?? undefined
 }
 
-/** How long older versions, which did not mark it, let every thread rest. */
-const UNMARKED_REST_MS = 7 * 24 * 60 * 60 * 1000
-
-const lastUsedAt = (row: SavedThread): number =>
-  Math.max(row.at, row.reopenedAt ?? 0, row.resumedAt ?? 0)
+/** How long older versions, which kept no `restedFrom`, let every thread rest. */
+const OLDER_REST_MS = 7 * 24 * 60 * 60 * 1000
 
 /** Whether a closed row is done only because nobody touched it, which each computer decides by its own setting. */
 function settledItself(row: SavedThread): boolean {
   if (row.restedAt !== undefined) {
     return row.restedAt === row.completionAt
   }
-  return row.completionAt === lastUsedAt(row) + UNMARKED_REST_MS
+  // Older versions did not mark it.
+  const usedAt = Math.max(row.at, row.reopenedAt ?? 0, row.resumedAt ?? 0)
+  return row.completionAt === usedAt + OLDER_REST_MS
 }
 
 /** When the person last chose for it. Nobody chose its rest: that began with its last use. */
-const chosenAt = (row: SavedThread): number =>
-  settledItself(row) ? lastUsedAt(row) : (row.completionAt ?? 0)
+function chosenAt(row: SavedThread): number {
+  const at = row.completionAt ?? 0
+  return settledItself(row) ? (row.restedFrom ?? at - OLDER_REST_MS) : at
+}
 
 /** What the host chose, unless a newer turn began here. */
 const hostChoice = (host: SyncedThread | undefined, row: SavedThread) =>
@@ -232,8 +233,7 @@ export function takeHostThread(
     return backSinceDelete(saved, host, behind)
   }
   const row = isOpen ? saved : withHostLook(saved, host, behind)
-  // The host's look may move `row.at`, which must not move when a standing rest began.
-  const lastChosenAt = chosenAt(row.completionAt === undefined ? row : saved)
+  const lastChosenAt = chosenAt(row)
   const { snooze } = host
   const choice = hostChoice(host, row)
   const at = (choice?.at ?? 0) + behind

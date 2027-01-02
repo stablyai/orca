@@ -3,13 +3,8 @@ import { canReopenThread } from '../can-reopen-thread'
 import { editSnooze, orderSnoozes } from './snooze-order'
 import { noClosedChoices, type ClosedChoices } from './closed-choices'
 import { closedThread } from '../closed-thread'
-import {
-  closedDeadline,
-  completionDeadline,
-  settled,
-  type SavedThread,
-  type SidebarThread
-} from '../thread-record'
+import type { SavedThread, SidebarThread } from '../thread-record'
+import { closedDeadline, completionDeadline, settled } from '../thread-rest'
 import type { SnoozeCandidate } from './snooze-candidate'
 
 export type ClosedCandidate = {

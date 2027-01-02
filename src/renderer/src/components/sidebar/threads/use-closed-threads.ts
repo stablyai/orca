@@ -15,7 +15,8 @@ import { parseAgentStatusPaneIdentity } from '#shared/agent-status/identity/agen
 import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { runtimeWorkerKeys } from './thread-inventory-changes'
-import { closedDeadline, type SavedThread } from './thread-record'
+import type { SavedThread } from './thread-record'
+import { closedDeadline } from './thread-rest'
 import type { Worktree } from '#shared/worktree/types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 
