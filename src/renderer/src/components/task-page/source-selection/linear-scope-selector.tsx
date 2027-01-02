@@ -42,6 +42,8 @@ type LinearScopeTeamSelectionInput = {
   nextSelectedTeamIds: ReadonlySet<string>
 }
 
+const NO_TEAMS: ReadonlySet<string> = new Set()
+
 export const LINEAR_SCOPE_TEAM_FILTER_QUERY_MAX_BYTES = 2 * 1024
 
 function isLinearScopeTeamFilterQueryTooLarge(
@@ -182,6 +184,7 @@ export function LinearScopeSelector({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [commandValue, setCommandValue] = useState('')
+  const [teamsCleared, setTeamsCleared] = useState(false)
   const workspaceById = useMemo(
     () => new Map(workspaces.map((workspace) => [workspace.id, workspace])),
     [workspaces]
@@ -197,30 +200,35 @@ export function LinearScopeSelector({
     t
   )
   const showWorkspaceNames = selectedWorkspaceId === 'all' || workspaces.length > 1
-  const allTeamsSelected = teams.length > 0 && teams.every((team) => selectedTeamIds.has(team.id))
+  // Only the open list shows a cleared selection; the saved one stays until a team is picked.
+  const checkedTeamIds = teamsCleared ? NO_TEAMS : selectedTeamIds
+  const allTeamsChecked =
+    !teamsCleared &&
+    (teamSelectionIsStickyAll ||
+      (teams.length > 0 && teams.every((team) => selectedTeamIds.has(team.id))))
   const filteredTeams = useMemo(
     () => filterLinearScopeTeams(teams, query, workspaceById),
     [query, teams, workspaceById]
-  )
-
-  const handleOpenChange = useCallback(
-    (nextOpen: boolean) => {
-      setOpen(nextOpen)
-      if (nextOpen) {
-        onOpen?.()
-        return
-      }
-      setQuery('')
-      setCommandValue('')
-    },
-    [onOpen]
   )
 
   const closeSelector = useCallback(() => {
     setOpen(false)
     setQuery('')
     setCommandValue('')
+    setTeamsCleared(false)
   }, [])
+
+  const handleOpenChange = useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen) {
+        closeSelector()
+        return
+      }
+      setOpen(true)
+      onOpen?.()
+    },
+    [closeSelector, onOpen]
+  )
 
   const commitTeamSelection = useCallback(
     (nextSelectedTeamIds: ReadonlySet<string>) => {
@@ -235,20 +243,24 @@ export function LinearScopeSelector({
   )
 
   const handleAllTeams = useCallback(() => {
-    onTeamSelectionChange(new Set(teams.map((team) => team.id)), null)
-  }, [onTeamSelectionChange, teams])
+    setTeamsCleared(allTeamsChecked)
+    if (!allTeamsChecked) {
+      onTeamSelectionChange(new Set(teams.map((team) => team.id)), null)
+    }
+  }, [allTeamsChecked, onTeamSelectionChange, teams])
 
   const handleTeamToggle = useCallback(
     (teamId: string) => {
-      const next = new Set(selectedTeamIds)
+      const next = new Set(checkedTeamIds)
       if (next.has(teamId)) {
         next.delete(teamId)
       } else {
         next.add(teamId)
       }
+      setTeamsCleared(false)
       commitTeamSelection(next)
     },
-    [commitTeamSelection, selectedTeamIds]
+    [checkedTeamIds, commitTeamSelection]
   )
 
   return (
@@ -329,13 +341,14 @@ export function LinearScopeSelector({
               </div>
               <CommandItem
                 value="teams:all"
+                aria-checked={allTeamsChecked}
                 onSelect={() => handleAllTeams()}
                 className="items-center gap-2 px-3 py-1.5 text-xs"
               >
                 <Check
                   className={cn(
                     'size-3 text-muted-foreground',
-                    allTeamsSelected || teamSelectionIsStickyAll ? 'opacity-70' : 'opacity-0'
+                    allTeamsChecked ? 'opacity-70' : 'opacity-0'
                   )}
                 />
                 <span>{t('auto.components.linear.scope.selector.7783361266', 'All teams')}</span>
@@ -343,7 +356,7 @@ export function LinearScopeSelector({
             </div>
             {filteredTeams.length > 0 ? (
               filteredTeams.map((team) => {
-                const isSelected = selectedTeamIds.has(team.id)
+                const isSelected = checkedTeamIds.has(team.id)
                 const workspaceName =
                   team.workspaceName ??
                   (team.workspaceId ? workspaceById.get(team.workspaceId)?.organizationName : null)
@@ -351,6 +364,7 @@ export function LinearScopeSelector({
                   <CommandItem
                     key={`${team.workspaceId ?? 'workspace'}:${team.id}`}
                     value={`${team.workspaceId ?? 'workspace'}:${team.id}`}
+                    aria-checked={isSelected}
                     onSelect={() => handleTeamToggle(team.id)}
                     className="items-center gap-2 px-3 py-1.5 text-xs"
                   >
