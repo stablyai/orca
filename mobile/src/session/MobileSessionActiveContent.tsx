@@ -33,6 +33,8 @@ import { useOpenUrlInOrca } from '../browser/tab-navigation/use-open-url-in-orca
 import { useMobileTerminalLinkOpen } from '../terminal/session/links/use-mobile-terminal-link-open'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
+import { buildWorktreeNavigationActions } from '../agent-history/worktree-navigation-actions'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useOpenHostAccounts } from '../accounts/use-open-mobile-accounts'
 import { useChatAccountSignIn } from '../accounts/sign-in/use-chat-account-sign-in'
 import { useHostProfile } from '../host-catalog/use-host-profile'
@@ -147,6 +149,38 @@ export function MobileSessionActiveContent(props: {
     onSignedIn: showToast,
     openAccounts: openNativeChatAccounts
   })
+  const { router } = controller.route
+  const { worktreeName } = controller.workspace
+  const { hostCapabilities } = controller.connection
+  const { showAgentSessionHistoryAction } = controller.panelRoutes
+  const colors = useMobileColors()
+  const openHandoff = useMemo(
+    () =>
+      showAgentSessionHistoryAction
+        ? buildWorktreeNavigationActions({
+            hostId,
+            worktreeId,
+            worktreeName: worktreeName || '',
+            executionHost,
+            hostCapabilities,
+            navigate: (target) => router.push(target),
+            onDone: () => {},
+            t,
+            colors
+          }).find(({ id }) => id === 'handoffAgentSession')?.onPress
+        : undefined,
+    [
+      showAgentSessionHistoryAction,
+      hostId,
+      worktreeId,
+      worktreeName,
+      executionHost,
+      hostCapabilities,
+      router,
+      t,
+      colors
+    ]
+  )
   const navigateToSender = useCallback(
     (senderWorktreeId: string, paneKey: string) => {
       const execution = executionHost ? `&executionHost=${encodeURIComponent(executionHost)}` : ''
@@ -446,6 +480,7 @@ export function MobileSessionActiveContent(props: {
                         agentInstall={agentInstall}
                         onRunInTerminal={nativeChatTerminalRunner(controller)}
                         onOpenAccounts={chatAccounts.openAccounts}
+                        onOpenHandoff={openHandoff}
                         accountSignIn={chatAccounts.accountSignIn}
                         onToast={controller.feedback.showToast}
                       />

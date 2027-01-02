@@ -85,7 +85,7 @@ export function MobileNativeChatUsageLimitCard({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
-  const { usageLimit, openAccounts, openAntigravityAccounts, toast } = useContext(
+  const { usageLimit, openAccounts, openAntigravityAccounts, openHandoff, toast } = useContext(
     MobileNativeChatNoticeContext
   )
   const sheet = useMobileNativeChatDetailsSheet()
@@ -126,6 +126,7 @@ export function MobileNativeChatUsageLimitCard({
       : null
   // The card waits until the reset it names; Continue may apply sooner, at the cut's own reset.
   const waiting = !shownPassed
+  const handOff = answered !== null && waiting ? (openHandoff ?? null) : null
   const continueNow = answered !== null && resetPassed ? answered.continueNow : null
   // Past the reset the host may still queue the send for minutes; it can be stopped until it goes.
   const auto =
@@ -157,8 +158,10 @@ export function MobileNativeChatUsageLimitCard({
   const mark = (size: number) => <Gauge size={size} color={ink} strokeWidth={2} />
   const settable = auto !== null && setAuto !== null && auto.autoContinuePending === null
   const waits =
-    !continuesItself && (auto !== null || switchAccount !== null || continueNow !== null)
-  const hasSheet = hasDetails || auto !== null || (continuesItself && switchAccount !== null)
+    !continuesItself &&
+    (auto !== null || switchAccount !== null || handOff !== null || continueNow !== null)
+  const hasSheet =
+    hasDetails || auto !== null || (continuesItself && (switchAccount !== null || handOff !== null))
   const showSheet = () => {
     setShownSheet(true)
     sheet.show()
@@ -203,6 +206,10 @@ export function MobileNativeChatUsageLimitCard({
             switchAccount && {
               label: t('chat.usageLimit.switchAccount', 'Switch account'),
               onPress: switchAccount
+            },
+            handOff && {
+              label: t('chat.usageLimit.handOff', 'Hand off to another agent'),
+              onPress: handOff
             }
           ]}
           // Nothing to press: it goes on by itself, or there is no way round it here.
@@ -216,7 +223,7 @@ export function MobileNativeChatUsageLimitCard({
           title={title}
           subtitle={refused ?? meta ?? undefined}
         >
-          {auto || switchAccount ? (
+          {auto || switchAccount || handOff ? (
             <MobileNativeChatSheetGroups>
               <ListGroup>
                 {auto ? (
@@ -241,6 +248,13 @@ export function MobileNativeChatUsageLimitCard({
                     title={t('chat.usageLimit.switchAccount', 'Switch account')}
                     navigates
                     onPress={() => sheet.close(switchAccount)}
+                  />
+                ) : null}
+                {handOff ? (
+                  <ListRow
+                    title={t('chat.usageLimit.handOff', 'Hand off to another agent')}
+                    navigates
+                    onPress={() => sheet.close(handOff)}
                   />
                 ) : null}
               </ListGroup>

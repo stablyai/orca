@@ -25,6 +25,8 @@ export type MobileNativeChatNoticeView = {
   accountSignIn?: ChatAccountSignIn
   /** Opens the saved Antigravity accounts of the host running this usage-limited chat. */
   openAntigravityAccounts?: () => void
+  /** Opens the workspace's agent history to pick what another agent continues; absent where it can't. */
+  openHandoff?: () => void
   /** Shows a short message over the chat; absent where the view has no toast. */
   toast?: (message: string) => void
   /** Rows whose failure no later successful turn resolved; absent when the transcript is unknown. */

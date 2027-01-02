@@ -75,6 +75,8 @@ export type MobileNativeChatOverlayProps = {
   hostName: string | null
   /** Opens the accounts of the host that runs this chat; absent when the phone can't reach them. */
   onOpenAccounts?: () => void
+  /** Opens agent history to hand work to another agent; absent where the host can't. */
+  onOpenHandoff?: () => void
   /** Signs the chat's managed account in again on its host; absent where the phone can't. */
   accountSignIn?: ChatAccountSignIn
   onToast?: (message: string, durationMs?: number) => void
@@ -120,6 +122,7 @@ export function MobileNativeChatOverlayContent({
   hostOutage = null,
   agentInstall = null,
   onOpenAccounts,
+  onOpenHandoff,
   accountSignIn,
   onToast
 }: MobileNativeChatOverlayProps): React.JSX.Element {
@@ -238,6 +241,7 @@ export function MobileNativeChatOverlayContent({
       usageLimit,
       unresolvedFailureRows: controller.nativeChatUnresolvedFailureRows,
       ...accounts.links,
+      ...(onOpenHandoff ? { openHandoff: onOpenHandoff } : {}),
       ...(onToast ? { toast: onToast } : {}),
       ...(accountSignIn ? { accountSignIn } : {}),
       ...(cliUpdate ? { cliUpdate } : {}),
@@ -265,6 +269,7 @@ export function MobileNativeChatOverlayContent({
       usageLimit,
       controller.nativeChatUnresolvedFailureRows,
       accounts.links,
+      onOpenHandoff,
       onToast,
       accountSignIn,
       cliUpdate,
