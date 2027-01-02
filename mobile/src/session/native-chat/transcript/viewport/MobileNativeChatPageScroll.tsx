@@ -32,12 +32,14 @@ export function MobileNativeChatPageScroll({
 const END_ANCHORED = { dataSet: { chatEndAnchored: '' } }
 
 // RN Web passes it through to CSS; ViewStyle doesn't name it.
-type EndAnchored = ViewStyle & { overflowAnchor: 'none' }
+type EndAnchored = ViewStyle & { overflowAnchor: 'none'; touchAction: 'pan-x pan-y' }
 
 const pageScrollSheet = themedStyleSheet((colors) => {
   const endAnchored: EndAnchored = {
     flexDirection: 'column-reverse',
     overflowAnchor: 'none',
+    // No two-finger zoom of the whole page.
+    touchAction: 'pan-x pan-y',
     // Opaque scroller layer: some Android GPUs draw its transparent pixels black during selection (#36553).
     backgroundColor: colors.chatCanvas
   }
