@@ -257,14 +257,18 @@ function trimInactiveDiffBodies(): void {
 // Dirty cached edits survive until their guarded save or conflict action handles disk changes.
 function invalidateCleanSections(
   view: CachedCombinedDiffViewState,
-  isStale: (section: DiffSection) => boolean
+  isStale: (section: DiffSection) => boolean,
+  keepStaged = false
 ): CachedCombinedDiffViewState {
   let changed = false
-  const sections = view.sections.map((section) => {
+  const sections = view.sections.map<DiffSection>((section) => {
     if (!isReloadableSection(section) || !isStale(section)) {
       return section
     }
     changed = true
+    if (keepStaged && section.area === 'staged' && section.diffResult) {
+      return { ...section, unreadSinceReopen: true }
+    }
     return {
       ...section,
       originalContent: '',
@@ -288,23 +292,26 @@ function invalidateCleanSections(
 
 function invalidateCachedViews(
   matches: (memory: CombinedDiffViewMemory) => boolean,
-  isStale: (section: DiffSection) => boolean
+  isStale: (section: DiffSection) => boolean,
+  keepStaged?: boolean
 ): void {
   for (const [viewKey, memory] of memoryByViewKey) {
     if (!memory.view || !matches(memory)) {
       continue
     }
-    const view = invalidateCleanSections(memory.view, isStale)
+    const view = invalidateCleanSections(memory.view, isStale, keepStaged)
     if (view !== memory.view) {
       memoryByViewKey.set(viewKey, { ...memory, view })
     }
   }
 }
 
-export function forgetCombinedDiffViewsShowingPath(relativePath: string): void {
+/** A write to the file leaves its staged diff as it was, so a review committed since is kept. */
+export function forgetCombinedDiffViewsShowingPath(worktreeId: string, relativePath: string): void {
   invalidateCachedViews(
-    () => true,
-    (section) => section.path === relativePath
+    (memory) => memory.worktreeId === worktreeId,
+    (section) => section.path === relativePath,
+    true
   )
 }
 

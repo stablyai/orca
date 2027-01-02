@@ -158,12 +158,11 @@ export function useCombinedDiffSectionRevalidation({
         })
         const index = sectionIndexByKeyRef.current.get(key)
         if (index !== undefined) {
-          // The file itself changed, so its new text outranks the review taken over from a closed tab.
-          if (sectionsRef.current[index]?.unreadSinceReopen) {
+          // New file text outranks an old review, but cannot change a staged diff: once committed, that one stays.
+          const unreadSinceReopen = area === 'staged' ? true : undefined
+          if (sectionsRef.current[index]?.unreadSinceReopen !== unreadSinceReopen) {
             setSections((prev) =>
-              prev.map((section, i) =>
-                i === index ? { ...section, unreadSinceReopen: undefined } : section
-              )
+              prev.map((section, i) => (i === index ? { ...section, unreadSinceReopen } : section))
             )
           }
           requestSectionReload(index)

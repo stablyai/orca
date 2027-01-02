@@ -7,10 +7,13 @@ import { useAppStore } from '@/store'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { reloadOtherViewsAfterSave } from '../../external-changes/reload-from-disk/editor-reload-tab-state'
 import { useCombinedDiffSectionLoadRegistry } from '../load-sections/combined-diff-section-load-registry'
 import { useCombinedDiffSectionLoader } from '../load-sections/use-combined-diff-section-loader'
+import { useCombinedDiffSectionRevalidation } from '../load-sections/use-combined-diff-section-revalidation'
 import { useCombinedDiffSectionRetry } from '../load-sections/use-combined-diff-section-retry'
 import { useCombinedDiffStaleBaselineRefresh } from '../load-sections/use-combined-diff-stale-baseline-refresh'
+import { createCombinedDiffSectionIndexMap } from '../resolve-changes/combined-diff-section-identity'
 import { useCombinedDiffSectionRowKeys } from '../resolve-changes/use-combined-diff-section-row-keys'
 import { useCombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
 import {
@@ -141,6 +144,18 @@ async function openReview(file = reviewFile, renderedIndices = [0, 1]) {
       registry,
       setSectionHeights,
       setSections
+    })
+    useCombinedDiffSectionRevalidation({
+      file,
+      gitStatusEntries,
+      hasUncommittedEntriesSnapshot: entrySet.hasUncommittedEntriesSnapshot,
+      registry,
+      requestSectionReload,
+      sectionIndexByKeyRef: { current: createCombinedDiffSectionIndexMap(sections) },
+      sectionEntries: entrySet.entries,
+      setSections,
+      shouldAutoReloadFromGitStatus: entrySet.shouldAutoReloadFromGitStatus,
+      treeMode: entrySet.treeMode
     })
     useCombinedDiffViewPersist({
       combinedGitStatusSignature: '',
@@ -481,4 +496,47 @@ it('keeps the review of a collapsed file whose status changed before it was comm
     originalContent: 'base\n',
     modifiedContent: 'on disk\n'
   })
+})
+
+// Data loss: a save writes only the working file, and a committed file has no staged diff left to read.
+it.each(['shown', 'hidden'])('keeps a committed staged review %s during a save', async (view) => {
+  const stagedFiles: GitStatusEntry[] = [
+    { ...edited, area: 'staged' },
+    { ...other, area: 'staged' }
+  ]
+  const stagedFile = {
+    ...changesFile,
+    combinedAreaFilter: 'staged',
+    uncommittedEntriesSnapshot: stagedFiles
+  }
+  publishStatus(stagedFiles)
+  let review = await openReview(stagedFile)
+  const gitDiff = vi.fn(async () => ({ ...savedDiff, originalContent: 'on disk\n' }))
+  vi.stubGlobal('api', { git: { diff: gitDiff } })
+  await act(async () => publishStatus([{ ...other, area: 'staged' }]))
+  if (view === 'hidden') {
+    review.unmount()
+  } else {
+    vi.useFakeTimers()
+  }
+  for (const { path } of stagedFiles) {
+    const tab = makeOpenFile({
+      id: path,
+      filePath: `/repo/${path}`,
+      relativePath: path,
+      worktreeId: reviewFile.worktreeId
+    })
+    act(() => reloadOtherViewsAfterSave(tab, [tab.id]))
+  }
+  if (view === 'hidden') {
+    review = await openReview(stagedFile)
+    vi.useFakeTimers()
+  }
+  await act(() => vi.advanceTimersByTimeAsync(1000))
+
+  expect(review.result.current.sections).toMatchObject([
+    { path: edited.path, originalContent: 'base\n' },
+    { path: other.path, originalContent: 'on disk\n' }
+  ])
+  expect(gitDiff).toHaveBeenCalledTimes(1)
 })
