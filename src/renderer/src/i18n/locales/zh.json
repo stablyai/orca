@@ -38475,6 +38475,7 @@
     "unpinned": "已取消固定 {{name}}",
     "undo": "撤销",
     "openedInTab": "已在浏览器标签页中打开 {{host}}",
+    "openInOrcaNeedsLocalWorkspace": "选择一个本地工作区，以在浏览器标签页中打开此内容。",
     "rename": "重命名"
   }
 }
