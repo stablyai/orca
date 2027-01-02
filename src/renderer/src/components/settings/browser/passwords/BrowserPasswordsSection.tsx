@@ -95,6 +95,9 @@ function BrowserPasswordsProfile({
       neverOrigins: neverOrigins ?? [],
       loadedAt: Date.now()
     })
+    if (entries?.length === 0) {
+      setQuery('')
+    }
   }, [api, browserProfileId])
 
   useEffect(() => {
@@ -305,7 +308,7 @@ function BrowserPasswordsProfile({
 
       {ready && view.entries.length > 0 ? (
         <div className="space-y-2">
-          {view.entries.length > SEARCH_THRESHOLD ? (
+          {view.entries.length > SEARCH_THRESHOLD || query.length > 0 ? (
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}

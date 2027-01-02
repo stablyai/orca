@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Keyboard, ScrollView, Text, View } from 'react-native'
+import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
 import { Check } from 'lucide-react-native'
 import type {
   NativeChatAnswerSendHooks,
@@ -17,6 +17,7 @@ import {
   toggleAskOption
 } from '#shared/native-chat/input/questions/native-chat-ask-card-rules'
 import { useResponsiveLayout } from '../../../../layout/responsive-layout'
+import { pressedStyle } from '../../../../theme/mobile-theme'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -27,7 +28,6 @@ import {
 } from './MobileNativeChatPromptCardTitle'
 import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { useReadBeforePress } from '../../../../components/bottom-drawer/second-tap-guard'
-import { MobileSegmentedControl } from '../../../../components/controls/MobileSegmentedControl'
 import { ListGroup } from '../../../../components/list/ListGroup'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
 import {
@@ -302,21 +302,35 @@ export function MobileNativeChatAsk({
 
   const tabs =
     total > 1 ? (
-      <MobileSegmentedControl
-        tabs
-        scrollWhenCrowded
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
         style={[styles.tabs, isLandscapePhone && styles.tabsInScroll]}
-        disabled={submitting || micLive}
-        selected={String(index)}
-        onSelect={(step) => showStep(() => Number(step))}
-        segments={prompt.questions.map((qq, i) => ({
-          value: String(i),
-          label: qq.header || t('chat.ask.step', 'Step {{step}}', { step: i + 1 }),
-          trailing: isAnswered(i) ? (
-            <Check size={12} color={colors.statusGreen} strokeWidth={3} />
-          ) : undefined
-        }))}
-      />
+        contentContainerStyle={styles.tabsContent}
+        keyboardShouldPersistTaps="always"
+        accessibilityRole="tablist"
+      >
+        {prompt.questions.map((qq, i) => (
+          <Pressable
+            // oxlint-disable-next-line react-doctor/no-array-index-as-key -- Questions are positional: selections are index-addressed and a prompt never reorders them.
+            key={i}
+            style={({ pressed }) => [
+              styles.tab,
+              i === index && styles.tabActive,
+              pressed && pressedStyle
+            ]}
+            disabled={submitting || micLive}
+            accessibilityRole="tab"
+            aria-selected={i === index}
+            onPress={() => showStep(() => i)}
+          >
+            <Text style={[styles.tabText, i === index && styles.tabTextActive]} numberOfLines={1}>
+              {qq.header || t('chat.ask.step', 'Step {{step}}', { step: i + 1 })}
+            </Text>
+            {isAnswered(i) ? <Check size={11} color={colors.statusGreen} strokeWidth={3} /> : null}
+          </Pressable>
+        ))}
+      </ScrollView>
     ) : null
   return (
     <View style={styles.card}>

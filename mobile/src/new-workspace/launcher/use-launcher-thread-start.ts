@@ -6,6 +6,7 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { structuredSessionOperationId } from '../../session/native-chat/agent-session/structured-session-operation-id'
+import { translate } from '../../i18n/mobile-i18n'
 import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { LauncherPlace } from './launcher-places'
@@ -161,8 +162,11 @@ export function useLauncherThreadStart(args: {
         )
         return
       }
+      let startReleased = true
       if (spentStartId) {
-        releaseLauncherStartId(args.draftKey, spentStartId)
+        startReleased =
+          (await releaseLauncherStartId(args.draftKey, spentStartId)) ||
+          (await releaseLauncherStartId(args.draftKey, spentStartId))
       }
       if (result.kind === 'failed') {
         // Uncertain is not a failure to retry: sending again could start a second one.
@@ -173,7 +177,13 @@ export function useLauncherThreadStart(args: {
         return
       }
       retry.current = null
-      const draftWarning = await args.settleDraft(result.promptSent)
+      const draftWarning =
+        !startReleased && result.promptSent
+          ? translate(
+              'newWorkspace.launcher.draftSaveFailed',
+              'Couldn’t save draft changes. Check the workspace before sending again.'
+            )
+          : await args.settleDraft(result.promptSent)
       const thread = result.thread
       if (draftWarning) {
         thread.warning = [thread.warning, draftWarning].filter(Boolean).join(' ')

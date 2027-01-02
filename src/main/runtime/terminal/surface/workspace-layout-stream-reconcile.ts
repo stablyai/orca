@@ -202,6 +202,7 @@ export type WorkspaceLayoutStreamDeps = PaneStartStatuses.PaneFactSources & {
   remoteTerminalHandle?: RemotePaneHandleResolver
   remoteGroupIds?: RemoteGroupIds
   isQuitting?: () => boolean
+  equalizeSplits?: () => boolean
 }
 
 export function createLayoutStreamPools(args: {
@@ -212,6 +213,7 @@ export function createLayoutStreamPools(args: {
   homeHostId: (key: string) => WorkspaceSessionPartitionId | null
   remoteTerminalHandle?: RemotePaneHandleResolver
   remoteGroupIds?: RemoteGroupIds
+  equalizeSplits?: () => boolean
   logFailure: (what: string, error: unknown) => void
 }): {
   windowPool: WindowLayoutSubscriptionPool
@@ -225,6 +227,7 @@ export function createLayoutStreamPools(args: {
       getWorkspaceEditorDrafts: (key) => args.projection.editorDraftsOf(key),
       browserHydrationSource: { projection: args.projection, store: args.store },
       homeHostId: args.homeHostId,
+      equalizeSplits: args.equalizeSplits,
       logFailure: args.logFailure
     }),
     remotePool: new RemoteLayoutSubscriptionPool({
