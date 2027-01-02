@@ -1882,7 +1882,12 @@
       "modeNotifyDescription": "在后台检查，并在更新就绪时通知你。",
       "modeAutoDescription": "下载符合条件的更新，并自动重启以完成安装。",
       "teamDisabled": "已被你的团队禁用",
-      "teamRequired": "你的团队要求启用"
+      "teamRequired": "你的团队要求启用",
+      "autoRestartWhenIdleTitle": "空闲时自动重启",
+      "autoRestartWhenIdleDescription": "更新下载完成后，在不会中断任何工作的情况下自动重启。如果有正在运行的任务，则稍后重试。",
+      "keywordRestart": "重启",
+      "keywordIdle": "空闲",
+      "keywordUnattended": "无人值守"
     },
     "cloudConsole": {
       "manageInBrowser": "在浏览器中管理",

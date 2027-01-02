@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { isWindowsProtectedInstallDirectory } from '../install/windows-protected-install-dir'
 import { resolveWindowsUpdateInstallDirectory } from './windows-update-install-directory'
 
 const roots: string[] = []
@@ -54,5 +55,24 @@ describe('resolveWindowsUpdateInstallDirectory', () => {
         resolveWindowsUpdateInstallDirectory('win32', join(staged, 'Orca.exe'), [])
       ).toBeUndefined()
     }
+  })
+
+  it('detects Program Files roots for unattended Windows restart UAC safety', () => {
+    const env = { SystemDrive: 'D:', ProgramW6432: 'E:\\Apps\\Programs\\' }
+    expect(isWindowsProtectedInstallDirectory('C:\\Program Files\\Orca\\Orca.exe', {})).toBe(true)
+    expect(isWindowsProtectedInstallDirectory('c:\\program files (x86)\\Orca\\Orca.exe', {})).toBe(
+      true
+    )
+    expect(isWindowsProtectedInstallDirectory('D:\\Program Files\\Orca\\Orca.exe', env)).toBe(true)
+    expect(isWindowsProtectedInstallDirectory('E:\\Apps\\Programs\\Orca\\Orca.exe', env)).toBe(true)
+    expect(
+      isWindowsProtectedInstallDirectory(
+        'C:\\Users\\alice\\AppData\\Local\\Programs\\Orca\\Orca.exe',
+        env
+      )
+    ).toBe(false)
+    expect(isWindowsProtectedInstallDirectory('C:\\Program Files Custom\\Orca\\Orca.exe', {})).toBe(
+      false
+    )
   })
 })

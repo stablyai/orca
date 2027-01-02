@@ -3201,7 +3201,12 @@
       "modeNotifyDescription": "Prüft im Hintergrund und benachrichtigt dich, sobald ein Update bereit ist.",
       "modeAutoDescription": "Lädt geeignete Updates herunter und startet zur Installation automatisch neu.",
       "teamDisabled": "Von deinem Team deaktiviert",
-      "teamRequired": "Von deinem Team vorgeschrieben"
+      "teamRequired": "Von deinem Team vorgeschrieben",
+      "autoRestartWhenIdleTitle": "Im Leerlauf automatisch neu starten",
+      "autoRestartWhenIdleDescription": "Nach einem heruntergeladenen Update automatisch neu starten, wenn nichts unterbrochen wird. Versucht es später erneut, falls Arbeit aktiv ist.",
+      "keywordRestart": "neu starten",
+      "keywordIdle": "Leerlauf",
+      "keywordUnattended": "unbeaufsichtigt"
     },
     "cloudConsole": {
       "manageInBrowser": "Im Browser verwalten",

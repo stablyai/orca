@@ -39,6 +39,7 @@ export class InstallRequests {
       quitTimeInstall: Pick<QuitTimeInstall, 'isMacStagingDeferred'>
       requiredRestart: Pick<RequiredTeamRestart, 'recordAttempt'>
       installer: Pick<UpdateInstaller, 'run'>
+      onNonAutomaticRequest?: () => void
     }
   ) {}
 
@@ -48,6 +49,9 @@ export class InstallRequests {
   ): QuitAndInstallAdmission {
     const { feed, available, check, status, teamRules, handoff, preparation, quitTimeInstall } =
       this.updater
+    if (trigger !== 'automatic') {
+      this.updater.onNonAutomaticRequest?.()
+    }
     if (feed.isSelectingBuild || (isLocalWindowInstall(trigger) && chatMoveInstallHeld())) {
       return { accepted: false, reason: 'busy' }
     }
@@ -88,7 +92,7 @@ export class InstallRequests {
     if (process.platform === 'darwin') {
       setMacInstallPreflightInProgress(true)
     }
-    handoff.request(() => void this.install(trigger, isCurrentTeamRestart))
+    handoff.request(() => void this.install(trigger, isCurrentTeamRestart), trigger)
     return { accepted: true }
   }
 

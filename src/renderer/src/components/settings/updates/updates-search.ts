@@ -4,7 +4,10 @@ import type { OrcaCloudTeamPolicy } from '../../../../../shared/orca-profiles/or
 import { resolveAutomaticUpdateMode } from '../../../../../shared/updater/automatic-update-mode'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
-import { getAutomaticUpdatesSettingCopy } from './automatic-updates-copy'
+import {
+  getAutomaticUpdatesSettingCopy,
+  getAutoRestartAfterUpdateSettingCopy
+} from './automatic-updates-copy'
 import { getUpdateDelayDescription, getUpdateDelayTitle } from './update-delay-copy'
 
 export function isUpdateDelaySettingVisible(
@@ -24,6 +27,21 @@ export function isUpdateDelaySettingVisible(
     (resolveAutomaticUpdateMode(settings) !== 'off' ||
       teamPolicy?.updateDelayDays !== undefined ||
       teamPolicy?.forceUpdates === true)
+  )
+}
+
+export function isAutoRestartAfterUpdateSettingVisible(
+  settings: Parameters<typeof resolveAutomaticUpdateMode>[0],
+  teamPolicy:
+    | Pick<OrcaCloudTeamPolicy, 'disableUpdates' | 'minimumVersion' | 'forceUpdates'>
+    | undefined
+): boolean {
+  const definitelyDisabledByTeam =
+    teamPolicy?.disableUpdates === true && teamPolicy.minimumVersion === undefined
+  return (
+    !definitelyDisabledByTeam &&
+    teamPolicy?.forceUpdates !== true &&
+    resolveAutomaticUpdateMode(settings) === 'auto'
   )
 }
 
@@ -58,6 +76,19 @@ export const getAutomaticUpdatesSearchEntry = createLocalizedCatalog((): Setting
     ['settings.automaticUpdates.modeAuto', 'Install']
   ])
 }))
+
+export const getAutoRestartAfterUpdateSearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
+    ...getAutoRestartAfterUpdateSettingCopy(),
+    keywords: searchKeywords([
+      ['auto.components.settings.general.search.f89a94773c', 'update'],
+      ['components.settings.workspaceCleanup.search.automatic', 'automatic'],
+      ['settings.automaticUpdates.keywordRestart', 'restart'],
+      ['settings.automaticUpdates.keywordIdle', 'idle'],
+      ['settings.automaticUpdates.keywordUnattended', 'unattended']
+    ])
+  })
+)
 
 /** The server row's own terms, so a match never opens the Updates card without that row. */
 export function getServerAutomaticUpdatesSearchEntry(host: string): SettingsSearchEntry {

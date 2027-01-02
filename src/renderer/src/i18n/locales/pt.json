@@ -4326,7 +4326,12 @@
       "modeNotifyDescription": "Verifica em segundo plano e avisa você quando uma atualização estiver pronta.",
       "modeAutoDescription": "Baixa as atualizações elegíveis e reinicia para instalá-las automaticamente.",
       "teamDisabled": "Desativado pela sua equipe",
-      "teamRequired": "Exigido pela sua equipe"
+      "teamRequired": "Exigido pela sua equipe",
+      "autoRestartWhenIdleTitle": "Reiniciar automaticamente quando ocioso",
+      "autoRestartWhenIdleDescription": "Reinicia após baixar uma atualização quando nada for interrompido. Tenta novamente mais tarde se houver trabalho ativo.",
+      "keywordRestart": "reiniciar",
+      "keywordIdle": "ocioso",
+      "keywordUnattended": "autônomo"
     },
     "cloudConsole": {
       "manageInBrowser": "Gerenciar no navegador",

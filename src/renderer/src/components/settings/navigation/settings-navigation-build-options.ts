@@ -47,6 +47,8 @@ export type SettingsNavigationBuildOptions = {
   /** Desktop client viewing local notifications, where NotificationsPane replaces ServerNotificationsPane. */
   showLocalNotifications?: boolean
   showLocalBrowserSettings?: boolean
+  /** Opt-in idle auto-restart row is shown in General › Updates. */
+  showAutoRestartAfterUpdate?: boolean
   /** Update delay row is shown in General › Updates. */
   showUpdateDelay?: boolean
   showSettingsFile?: boolean

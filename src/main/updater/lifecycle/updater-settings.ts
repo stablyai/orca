@@ -19,6 +19,7 @@ export type UpdaterSettingsSource = {
   getUpdateDelayDays?: () => number
   getAutomaticUpdateMode?: () => AutomaticUpdateMode
   getAutomaticUpdates?: () => boolean
+  getAutoRestartAfterUpdateWhenIdle?: () => boolean
   installMode?: UpdateInstallMode
 }
 
@@ -75,6 +76,14 @@ export class UpdaterSettings {
 
   isAutomaticDownloadAndInstallEnabled(): boolean {
     return this.effectiveMode() === 'auto'
+  }
+
+  isAutoRestartWhenIdleEnabled(): boolean {
+    return (
+      this.installMode === 'interactive' &&
+      this.isAutomaticDownloadAndInstallEnabled() &&
+      this.source.getAutoRestartAfterUpdateWhenIdle?.() === true
+    )
   }
 
   checkVariant(options?: UpdateCheckOptions): UpdateCheckVariant {

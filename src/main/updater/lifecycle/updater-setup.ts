@@ -81,8 +81,10 @@ export class UpdaterSetup {
   }
 
   applyAutomaticUpdatesSetting(): void {
-    const { settings, status, schedule, results, monitors, downloads } = this.updater
+    const { settings, status, schedule, results, monitors, downloads, automaticIdleRestart } =
+      this.updater
     if (!settings.areBackgroundChecksEnabled()) {
+      automaticIdleRestart.cancel()
       schedule.clear()
       results.cancelBackgroundCheck()
       downloads.revealSuppressedOffer()
@@ -92,12 +94,20 @@ export class UpdaterSetup {
       monitors.arm()
     }
     if (!settings.isAutomaticDownloadAndInstallEnabled()) {
+      automaticIdleRestart.cancel()
       downloads.revealSuppressedOffer()
       return
     }
     if (status.current.state === 'downloaded' && !status.current.installing) {
-      downloads.publishProgress(status.current)
+      if (settings.isAutoRestartWhenIdleEnabled()) {
+        automaticIdleRestart.syncFromSettings()
+      } else {
+        automaticIdleRestart.cancel()
+      }
     } else {
+      if (!settings.isAutoRestartWhenIdleEnabled()) {
+        automaticIdleRestart.cancel()
+      }
       downloads.downloadOfferAutomatically({ recheckMetered: true })
     }
   }

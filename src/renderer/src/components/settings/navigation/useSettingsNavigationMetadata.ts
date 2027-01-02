@@ -57,7 +57,10 @@ import {
 } from '../advanced/experimental-search'
 import { isOrcaAccountSelfDeleteAvailable } from '#shared/orca-profiles/account-deletion'
 import { getOrcaCloudTeamCapabilities } from '#shared/orca-profiles/orca-cloud-team-policy'
-import { isUpdateDelaySettingVisible } from '../updates/updates-search'
+import {
+  isAutoRestartAfterUpdateSettingVisible,
+  isUpdateDelaySettingVisible
+} from '../updates/updates-search'
 import { useUpdatesGroupSearchOptions } from '../updates/use-updates-group-search-options'
 import { isZcodeCliSetupVisible } from '../agents/launch/zcode-cli-setup-search'
 import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
@@ -191,6 +194,14 @@ export function useSettingsNavigationMetadata(
     pickedHost,
     defaultHost: runtimeTarget
   })
+  const showAutoRestartAfterUpdate = useAppStoreFields(
+    ['settings', 'orcaProfileAuthStatus'],
+    (state) =>
+      isAutoRestartAfterUpdateSettingVisible(
+        state.settings,
+        getOrcaCloudTeamCapabilities(state.orcaProfileAuthStatus)?.teamPolicy
+      )
+  )
   const showUpdateDelay = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], (state) =>
     isUpdateDelaySettingVisible(
       state.settings,
@@ -254,6 +265,7 @@ export function useSettingsNavigationMetadata(
                 showAutomaticAccountSwitching,
                 showLocalNotifications,
                 showLocalBrowserSettings,
+                showAutoRestartAfterUpdate,
                 showUpdateDelay,
                 showSettingsFile,
                 showRemoteServerUpdates,
@@ -304,6 +316,7 @@ export function useSettingsNavigationMetadata(
       showAutomaticAccountSwitching,
       showLocalNotifications,
       showLocalBrowserSettings,
+      showAutoRestartAfterUpdate,
       showUpdateDelay,
       showSettingsFile,
       showRemoteServerUpdates,

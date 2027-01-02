@@ -7,6 +7,7 @@ import type { UpdateCheckVariant } from './updater-types'
 
 export { AUTO_UPDATE_CHECK_INTERVAL_MS }
 export const AUTO_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
+export const AUTO_RESTART_IDLE_RETRY_INITIAL_MS = 5 * 60 * 1000
 export const MAX_AUTO_DOWNLOAD_ATTEMPTS = 2
 export const AUTO_DOWNLOAD_STALL_TIMEOUT_MS = 5 * 60 * 1000
 export const TEAM_POLICY_CHECK_RETRY_MS = 15_000

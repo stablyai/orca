@@ -1882,7 +1882,12 @@
       "modeNotifyDescription": "バックグラウンドで確認し、アップデートの準備ができたら通知します。",
       "modeAutoDescription": "対象のアップデートをダウンロードし、自動的に再起動してインストールします。",
       "teamDisabled": "チームにより無効",
-      "teamRequired": "チームにより必須"
+      "teamRequired": "チームにより必須",
+      "autoRestartWhenIdleTitle": "アイドル時に自動で再起動",
+      "autoRestartWhenIdleDescription": "アップデートのダウンロード後、作業を中断しない状態であれば自動的に再起動します。実行中の作業がある場合は後で再試行します。",
+      "keywordRestart": "再起動",
+      "keywordIdle": "アイドル",
+      "keywordUnattended": "無人"
     },
     "cloudConsole": {
       "manageInBrowser": "ブラウザで管理",

@@ -1714,7 +1714,12 @@
       "modeNotifyDescription": "Comprueba en segundo plano y te avisa cuando hay una actualización lista.",
       "modeAutoDescription": "Descarga las actualizaciones elegibles y se reinicia para instalarlas automáticamente.",
       "teamDisabled": "Desactivado por tu equipo",
-      "teamRequired": "Requerido por tu equipo"
+      "teamRequired": "Requerido por tu equipo",
+      "autoRestartWhenIdleTitle": "Reiniciar automáticamente cuando esté inactivo",
+      "autoRestartWhenIdleDescription": "Reinicia tras descargar una actualización cuando no se interrumpa nada. Vuelve a intentarlo más tarde si hay trabajo activo.",
+      "keywordRestart": "reiniciar",
+      "keywordIdle": "inactivo",
+      "keywordUnattended": "desatendido"
     },
     "cloudConsole": {
       "manageInBrowser": "Gestionar en el navegador",

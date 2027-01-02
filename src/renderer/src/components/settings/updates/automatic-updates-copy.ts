@@ -12,6 +12,19 @@ export function getAutomaticUpdatesSettingCopy(t: Translate = translate) {
   }
 }
 
+export function getAutoRestartAfterUpdateSettingCopy(t: Translate = translate) {
+  return {
+    title: t(
+      'settings.automaticUpdates.autoRestartWhenIdleTitle',
+      'Restart automatically when idle'
+    ),
+    description: t(
+      'settings.automaticUpdates.autoRestartWhenIdleDescription',
+      'Restart after a downloaded update when nothing would be interrupted. Retries later if work is active.'
+    )
+  }
+}
+
 export function getAutomaticUpdateModeLabel(
   mode: AutomaticUpdateMode,
   t: Translate = translate

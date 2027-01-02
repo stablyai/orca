@@ -3,7 +3,8 @@ import { releaseServeSupervisorPark } from '../lifecycle/serve-supervisor-instal
 import { resumeWindowListAfterInstallerAbort } from '../lifecycle/updater-installer-session-release'
 import {
   MAC_DEFERRED_STAGING_TIMEOUT_MS,
-  QUIT_AND_INSTALL_DELAY_MS
+  QUIT_AND_INSTALL_DELAY_MS,
+  type UpdateInstallTrigger
 } from '../lifecycle/updater-state'
 import { isMacInstallRequested, resetMacInstallState } from '../mac-install/updater-mac-install'
 import {
@@ -14,6 +15,7 @@ import {
 /** How far a requested restart has got on its way to the native installer. */
 export class InstallHandoff {
   private requestTimer: ReturnType<typeof setTimeout> | null = null
+  private requestedTrigger: UpdateInstallTrigger | null = null
   private inProgress = false
   private quittingForUpdate = false
   // Only native-invoked failures can recover; pre-native errors must not clear quittingForUpdate.
@@ -55,7 +57,8 @@ export class InstallHandoff {
   }
 
   /** Starts the restart one tick later, so the renderer can flush state before windows close. */
-  request(start: () => void): void {
+  request(start: () => void, trigger?: UpdateInstallTrigger): void {
+    this.requestedTrigger = trigger ?? null
     this.requestTimer = setTimeout(start, QUIT_AND_INSTALL_DELAY_MS)
   }
 
@@ -64,11 +67,23 @@ export class InstallHandoff {
       clearTimeout(this.requestTimer)
       this.requestTimer = null
     }
+    this.requestedTrigger = null
+  }
+
+  /** Drops a queued restart before native installation begins, only if it matches `trigger`. */
+  cancelPendingRequest(trigger: UpdateInstallTrigger): boolean {
+    if (this.inProgress || this.requestTimer === null || this.requestedTrigger !== trigger) {
+      return false
+    }
+    this.clearRequestTimer()
+    this.reset()
+    return true
   }
 
   /** Drops a request whose install never began. */
   abandonRequest(): void {
     this.requestTimer = null
+    this.requestedTrigger = null
     this.reset()
   }
 

@@ -22,7 +22,10 @@ import {
   getGeneralPreviewTabsSearchEntry,
   getGeneralUpdatesCardSearchEntries
 } from './general-search'
-import { isUpdateDelaySettingVisible } from '../updates/updates-search'
+import {
+  isAutoRestartAfterUpdateSettingVisible,
+  isUpdateDelaySettingVisible
+} from '../updates/updates-search'
 import { useUpdatesGroupSearchOptions } from '../updates/use-updates-group-search-options'
 import { getOrcaCloudTeamCapabilities } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { getDefaultWorktreeHostSearchEntry } from './default-worktree-host-search'
@@ -102,6 +105,14 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
       getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy
     )
   )
+  const includeAutoRestartAfterUpdate = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) =>
+      isAutoRestartAfterUpdateSettingVisible(
+        props.settings,
+        getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy
+      )
+  )
   const updatesGroup = useUpdatesGroupSearchOptions(
     (props.hostScope ?? LOCAL_SETTINGS_HOST_SCOPE).target
   )
@@ -110,6 +121,7 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
   const aboutMatches = matchesSettingsSearch(
     query,
     getGeneralUpdatesCardSearchEntries({
+      includeAutoRestartAfterUpdate,
       includeUpdateDelay,
       ...updatesGroup
     })

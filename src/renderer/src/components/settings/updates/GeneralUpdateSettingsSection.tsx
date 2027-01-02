@@ -18,6 +18,7 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import { ReleaseChannelSection } from './ReleaseChannelSection'
 import { UpdateDelaySetting } from './UpdateDelaySetting'
 import { AutomaticUpdatesSetting } from './AutomaticUpdatesSetting'
+import { AutoRestartAfterUpdateSetting } from './AutoRestartAfterUpdateSetting'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
@@ -79,6 +80,8 @@ export function GeneralUpdateSettingsSection({
     (automaticUpdateMode !== 'off' ||
       teamDelayDays !== undefined ||
       teamPolicy?.forceUpdates === true)
+  const showAutoRestartWhenIdle =
+    !updatesDisabledByTeam && teamPolicy?.forceUpdates !== true && automaticUpdateMode === 'auto'
   const [failedRestartTarget, setFailedRestartTarget] = useState<typeof installTarget>(null)
   const showManualRestart =
     updateStatus.installOnQuit === true &&
@@ -195,6 +198,9 @@ export function GeneralUpdateSettingsSection({
             />
           </SearchableSetting>
           <AutomaticUpdatesSetting appVersion={appVersion} forceVisible={showAllRows} />
+          {showAutoRestartWhenIdle ? (
+            <AutoRestartAfterUpdateSetting forceVisible={showAllRows} />
+          ) : null}
           {showUpdateDelay ? <UpdateDelaySetting forceVisible={showAllRows} /> : null}
         </>
       )}

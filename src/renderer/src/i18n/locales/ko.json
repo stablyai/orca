@@ -1667,7 +1667,12 @@
       "modeNotifyDescription": "백그라운드에서 확인하고 업데이트가 준비되면 알려 드립니다.",
       "modeAutoDescription": "적용 가능한 업데이트를 다운로드한 후 자동으로 다시 시작하여 설치합니다.",
       "teamDisabled": "팀에서 비활성화함",
-      "teamRequired": "팀에서 필수로 지정함"
+      "teamRequired": "팀에서 필수로 지정함",
+      "autoRestartWhenIdleTitle": "유휴 상태일 때 자동으로 다시 시작",
+      "autoRestartWhenIdleDescription": "업데이트를 다운로드한 뒤 중단될 작업이 없으면 자동으로 다시 시작합니다. 진행 중인 작업이 있으면 나중에 다시 시도합니다.",
+      "keywordRestart": "다시 시작",
+      "keywordIdle": "유휴",
+      "keywordUnattended": "무인"
     },
     "cloudConsole": {
       "manageInBrowser": "브라우저에서 관리",

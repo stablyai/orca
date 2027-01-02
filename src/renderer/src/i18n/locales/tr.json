@@ -3177,7 +3177,12 @@
       "modeNotifyDescription": "Arka planda kontrol eder ve bir güncelleme hazır olduğunda size bildirir.",
       "modeAutoDescription": "Uygun güncellemeleri indirir ve yüklemek için otomatik olarak yeniden başlatır.",
       "teamDisabled": "Ekibiniz tarafından devre dışı bırakıldı",
-      "teamRequired": "Ekibiniz tarafından zorunlu tutuluyor"
+      "teamRequired": "Ekibiniz tarafından zorunlu tutuluyor",
+      "autoRestartWhenIdleTitle": "Boştayken otomatik olarak yeniden başlat",
+      "autoRestartWhenIdleDescription": "İndirilen güncellemeden sonra hiçbir şey kesintiye uğramayacaksa yeniden başlatır. Aktif iş varsa daha sonra yeniden dener.",
+      "keywordRestart": "yeniden başlat",
+      "keywordIdle": "boşta",
+      "keywordUnattended": "gözetimsiz"
     },
     "accounts": {
       "codexRemoveHome": "Orca, bu hesaba ait Codex klasörünü {{host}} üzerinden siler. Kayıtlı oturum açma bilgileri ve MCP oturumları da silinir. Bu işlem geri alınamaz. Bu hesap seçiliyse başlatacağınız bir sonraki Codex, Codex CLI oturumunu kullanır.",

@@ -16,6 +16,7 @@ import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
 import type { InstallHandoff } from './install-handoff'
 import type { RequiredTeamRestart } from './required-team-restart'
+import { isWindowsProtectedInstallDirectory } from './windows-protected-install-dir'
 
 export type InstallBlockers = Pick<UpdateBlockers, 'runningWork' | 'chatMove' | 'wslMove'>
 export type BackendInstallCheck = {
@@ -40,6 +41,7 @@ export class InstallPreparation {
       teamRules: TeamUpdateRules
       handoff: InstallHandoff
       requiredRestart: RequiredTeamRestart
+      onAutomaticInstallHeld?: (version: string) => void
     }
   ) {}
 
@@ -83,7 +85,11 @@ export class InstallPreparation {
       return false
     }
     const automatic = trigger === 'automatic'
-    if (automatic && !settings.isAutomaticDownloadAndInstallEnabled()) {
+    if (
+      automatic &&
+      (!settings.isAutoRestartWhenIdleEnabled() ||
+        (process.platform === 'win32' && isWindowsProtectedInstallDirectory(process.execPath)))
+    ) {
       this.cancelAutomaticInstall(version)
       return false
     }
@@ -107,6 +113,9 @@ export class InstallPreparation {
         { state: 'downloaded', version, ...(afterDownload ? {} : { automaticInstallHeld: true }) },
         { force: true }
       )
+      if (automatic) {
+        this.updater.onAutomaticInstallHeld?.(version)
+      }
       return false
     }
     recordUpdaterLifecycle(wslHold.lifecycleEvent, { version: version || null })

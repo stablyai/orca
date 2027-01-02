@@ -3201,7 +3201,12 @@
       "modeNotifyDescription": "Checks in the background and notifies you when an update is ready.",
       "modeAutoDescription": "Downloads eligible updates and restarts to install them automatically.",
       "teamDisabled": "Disabled by your team",
-      "teamRequired": "Required by your team"
+      "teamRequired": "Required by your team",
+      "autoRestartWhenIdleTitle": "Restart automatically when idle",
+      "autoRestartWhenIdleDescription": "Restart after a downloaded update when nothing would be interrupted. Retries later if work is active.",
+      "keywordRestart": "restart",
+      "keywordIdle": "idle",
+      "keywordUnattended": "unattended"
     },
     "cloudConsole": {
       "manageInBrowser": "Manage in browser",

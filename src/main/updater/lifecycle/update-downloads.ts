@@ -8,6 +8,7 @@ import type {
 import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import type { UpdateCheckSchedule } from '../checks/update-check-schedule'
+import type { AutomaticIdleRestart } from '../install/automatic-idle-restart'
 import type { InstallHandoff } from '../install/install-handoff'
 import type { InstallPreparation } from '../install/install-preparation'
 import type { InstallRequests } from '../install/install-requests'
@@ -65,6 +66,7 @@ export class UpdateDownloads {
       handoff: Pick<InstallHandoff, 'isAdmitted' | 'isRequested'>
       preparation: Pick<InstallPreparation, 'deferUnsupervisedServe'>
       installs: Pick<InstallRequests, 'request'>
+      automaticIdleRestart?: Pick<AutomaticIdleRestart, 'cancel' | 'onDownloaded'>
       recheck: (options?: UpdateCheckOptions) => void
     }
   ) {}
@@ -76,6 +78,7 @@ export class UpdateDownloads {
     const { available, check, status, teamRules, quitTimeInstall } = this.updater
     let required = false
     if (offer.state === 'available') {
+      this.updater.automaticIdleRestart?.cancel({ clearHeldStatus: false })
       if (this.failedAutomaticAttempt?.version !== offer.version) {
         this.failedAutomaticAttempt = null
       }
@@ -140,11 +143,15 @@ export class UpdateDownloads {
         recordDownloadOutcome(attempt.automatic, attempt.required, 'succeeded', 'none')
       }
       if (teamRules.requires(download.version)) {
+        this.updater.automaticIdleRestart?.cancel({ clearHeldStatus: false })
         requiredRestart.publishDownload(download)
         return
       }
       if (!handoff.isRequested) {
         status.send(download)
+      }
+      if (this.updater.available.isAutomaticDownload(download.version)) {
+        this.updater.automaticIdleRestart?.onDownloaded(download.version)
       }
       return
     }
@@ -179,6 +186,7 @@ export class UpdateDownloads {
     this.nextAttemptId += 1
     this.metered.cancelProbe()
     this.pendingRetry = null
+    this.updater.automaticIdleRestart?.cancel({ clearHeldStatus: false })
     if (this.activeDownload) {
       this.activeDownload.token?.cancel()
       this.clearActiveDownload(this.activeDownload)
