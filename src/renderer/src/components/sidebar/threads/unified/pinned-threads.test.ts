@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest'
-import type { SidebarThread } from '../thread-record'
+import type { SavedThread, SidebarThread } from '../thread-record'
+import type { ThreadRecords } from './thread-sort'
 import {
   getPinnedThreadKeys,
   isSidebarThreadPinned,
@@ -9,6 +10,65 @@ import {
   togglePinnedThread,
   toggleSidebarThreadPin
 } from './pinned-threads'
+
+function makeSaved(overrides: Partial<SavedThread> & { key: string; pane: string }): SavedThread {
+  return {
+    host: 'local',
+    workspace: 'ws-1',
+    agent: 'claude',
+    title: 'Thread',
+    at: 0,
+    chat: null,
+    provider: null,
+    ...overrides
+  }
+}
+
+function makeThread(paneKey: string, saved?: SavedThread): SidebarThread {
+  return {
+    paneKey,
+    paneTitle: 'Thread',
+    worktree: {
+      id: 'ws-1',
+      repoId: 'repo-1',
+      path: '/repos/orca',
+      head: 'abc',
+      branch: 'refs/heads/main',
+      isBare: false,
+      isMainWorktree: false,
+      displayName: 'main',
+      comment: '',
+      linkedIssue: null,
+      linkedPR: null,
+      linkedLinearIssue: null,
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 0
+    },
+    repo: null,
+    tab: {
+      id: paneKey,
+      ptyId: null,
+      worktreeId: 'ws-1',
+      title: 'Thread',
+      customTitle: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: 0
+    },
+    agentType: 'claude',
+    currentAgentState: null,
+    currentAgentEntry: null,
+    responsePreview: '',
+    latestTimestamp: 0,
+    latestEvent: null,
+    events: [],
+    unread: false,
+    ...(saved ? { saved } : {})
+  }
+}
 
 describe('pinned-threads', () => {
   beforeEach(() => {
@@ -61,15 +121,11 @@ describe('pinned-threads', () => {
   })
 
   it('keeps a live-pinned thread pinned across pane close and restore', () => {
-    const live = { paneKey: 'pane-1' } as SidebarThread
-    const records = new Map([
-      ['pane-1', { key: 'saved-1', pane: 'pane-1' }]
-    ]) as unknown as Parameters<typeof toggleSidebarThreadPin>[1]
+    const live = makeThread('pane-1')
+    const saved = makeSaved({ key: 'saved-1', pane: 'pane-1' })
+    const records: ThreadRecords = new Map([['pane-1', saved]])
     expect(toggleSidebarThreadPin(live, records)).toBe(true)
-    const closed = {
-      paneKey: 'history:saved-1',
-      saved: { key: 'saved-1', pane: 'pane-1' }
-    } as SidebarThread
+    const closed = makeThread('history:saved-1', saved)
     expect(isSidebarThreadPinned(closed, getPinnedThreadKeys())).toBe(true)
     expect(toggleSidebarThreadPin(closed)).toBe(false)
     expect(isSidebarThreadPinned(live, getPinnedThreadKeys(), records)).toBe(false)
@@ -78,51 +134,24 @@ describe('pinned-threads', () => {
   it('preserves and migrates a provisional terminal pin when provider session id arrives', () => {
     const provisionalKey = JSON.stringify(['local', 'ws-1', 'terminal', 'claude', 'pane-1'])
     const providerKey = JSON.stringify(['local', 'ws-1', 'terminal', 'claude', 'sess-42'])
-    const live = { paneKey: 'pane-1' } as SidebarThread
-    const initialRecords = new Map([
-      [
-        'pane-1',
-        {
-          key: provisionalKey,
-          host: 'local',
-          workspace: 'ws-1',
-          agent: 'claude',
-          provider: null,
-          pane: 'pane-1'
-        }
-      ]
-    ]) as unknown as Parameters<typeof toggleSidebarThreadPin>[1]
+    const live = makeThread('pane-1')
+    const initialRecords: ThreadRecords = new Map([
+      ['pane-1', makeSaved({ key: provisionalKey, pane: 'pane-1', provider: null })]
+    ])
     expect(toggleSidebarThreadPin(live, initialRecords)).toBe(true)
 
-    const discoveredRecords = new Map([
-      [
-        'pane-1',
-        {
-          key: providerKey,
-          host: 'local',
-          workspace: 'ws-1',
-          agent: 'claude',
-          provider: 'sess-42',
-          pane: 'pane-1'
-        }
-      ]
-    ]) as unknown as Parameters<typeof toggleSidebarThreadPin>[1]
+    const discoveredRecords: ThreadRecords = new Map([
+      ['pane-1', makeSaved({ key: providerKey, pane: 'pane-1', provider: 'sess-42' })]
+    ])
     expect(isSidebarThreadPinned(live, getPinnedThreadKeys(), discoveredRecords)).toBe(true)
 
     migratePinnedThreads([live], discoveredRecords)
     expect([...getPinnedThreadKeys()]).toEqual([`history:${providerKey}`])
 
-    const restored = {
-      paneKey: 'pane-2',
-      saved: {
-        key: providerKey,
-        host: 'local',
-        workspace: 'ws-1',
-        agent: 'claude',
-        provider: 'sess-42',
-        pane: 'pane-2'
-      }
-    } as SidebarThread
+    const restored = makeThread(
+      'pane-2',
+      makeSaved({ key: providerKey, pane: 'pane-2', provider: 'sess-42' })
+    )
     expect(isSidebarThreadPinned(restored, getPinnedThreadKeys())).toBe(true)
   })
 
