@@ -104,6 +104,7 @@
       "managedHostServer": "Needs migration to {{host}}",
       "missedGraceWindow": "This run was past its missed-run grace window when Orca next checked.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
+      "nextRunCameWhileWaiting": "This run was still waiting its turn when the automation's next time came, so Orca skipped it.",
       "noDispatchHost": "No Orca window was available to launch the automation.",
       "noRunnableHost": "This automation has no host to run on.",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",

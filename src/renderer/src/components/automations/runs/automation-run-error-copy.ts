@@ -215,6 +215,8 @@ const COPY: Record<
     ),
   earlierRunQueued: () =>
     translate('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  nextRunCameWhileWaiting: () =>
+    translate('automations.runFailures.nextRunCameWhileWaiting', EN.nextRunCameWhileWaiting),
   mailSenderNotConfirmed: () =>
     translate('automations.runFailures.mailSenderNotConfirmed', EN.mailSenderNotConfirmed),
   chatMoveInProgress: () =>

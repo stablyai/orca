@@ -232,6 +232,7 @@ const HOST_OWNED_SETTINGS = {
   agentSkillSharingEnabled: hostSwitch(false),
   nestedWorkerMaxDepth: hostSetting(() => z.number().int().min(1), NESTED_WORKER_MAX_DEPTH_DEFAULT),
   orchestrationWorkerAutoReleaseEnabled: hostSwitch(true),
+  missedAutomationRunLimit: hostSetting(() => z.number().int().min(1).nullable(), null),
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: hostSwitch(false),
   serverAutomaticUpdates: hostSwitch(true),

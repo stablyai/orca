@@ -1,6 +1,7 @@
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../search/settings-search-keywords'
+import { getMissedRunLimitSearchEntry } from './MissedRunLimitSetting'
 
 export const getAutomationsSettingsSearchEntries = createLocalizedCatalog(() => [
   {
@@ -15,5 +16,6 @@ export const getAutomationsSettingsSearchEntries = createLocalizedCatalog(() => 
       ['auto.components.settings.automations.keywordAgent', 'agent'],
       ['auto.components.settings.automations.keywordRuns', 'runs']
     ])
-  }
+  },
+  getMissedRunLimitSearchEntry()
 ])

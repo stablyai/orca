@@ -142,6 +142,9 @@ function hostSettingsKeptByBrowser(
     ...(Array.isArray(host.prBotAuthorOverrides)
       ? { prBotAuthorOverrides: normalizePRBotAuthorOverrides(host.prBotAuthorOverrides) }
       : {}),
+    ...(host.missedAutomationRunLimit !== undefined
+      ? { missedAutomationRunLimit: host.missedAutomationRunLimit }
+      : {}),
     ...prefNorm.runtimeChatPermissionSetting(host),
     ...(pairingStillActive ? prefNorm.runtimeWorkspaceDirectorySettings(host) : {}),
     // Read-only host capability; a host without a sharing service omits it, which must not keep a stale local grant.
@@ -244,6 +247,9 @@ export async function syncRuntimeBackedSettings(
         updates.prBotAuthorOverrides
       )
     }
+    if (updates.missedAutomationRunLimit !== undefined) {
+      runtimeUpdates.missedAutomationRunLimit = updates.missedAutomationRunLimit
+    }
     const workspaceDirUpdates = prefNorm.runtimeWorkspaceDirectorySettingUpdates(updates)
     const hasWorkspaceDirUpdates = Object.keys(workspaceDirUpdates).length > 0
     Object.assign(
@@ -289,6 +295,7 @@ export async function syncRuntimeBackedSettings(
         if (
           visibilityDefaults ||
           hasWorkspaceDirUpdates ||
+          runtimeUpdates.missedAutomationRunLimit !== undefined ||
           typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
         ) {
           throw error

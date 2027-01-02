@@ -247,6 +247,8 @@ const COPY: Record<
   },
   earlierRunQueued: (_params, t) =>
     t('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  nextRunCameWhileWaiting: (_params, t) =>
+    t('automations.runFailures.nextRunCameWhileWaiting', EN.nextRunCameWhileWaiting),
   mailSenderNotConfirmed: (_params, t) =>
     t('automations.runFailures.mailSenderNotConfirmed', EN.mailSenderNotConfirmed),
   chatMoveInProgress: (_params, t) =>

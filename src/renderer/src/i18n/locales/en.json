@@ -4020,6 +4020,12 @@
       "newChatsStartIn": "New chats start in",
       "newChatsStartInDescription": "Last workspace opens where you were. New workspace always starts with its own copy.",
       "lastWorkspace": "Last workspace"
+    },
+    "missedAutomationRunLimit": {
+      "title": "Missed runs at once",
+      "description": "After sleep or a restart, run at most this many missed scheduled runs at a time. The others wait their turn, oldest first.",
+      "keywordLimit": "limit",
+      "none": "No limit"
     }
   },
   "menu": {
@@ -31681,6 +31687,7 @@
       "botFolderMissing": "The bot's folder is no longer available.",
       "botPaused": "{{bot}} is paused, so Orca skipped this run.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
+      "nextRunCameWhileWaiting": "This run was still waiting its turn when the automation's next time came, so Orca skipped it.",
       "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
       "chatMoveInProgress": "This chat is being moved. No message was sent.",
       "gitIndexLocked": "Git's index.lock file is blocking this workspace, so Orca skipped this run. Wait for Git to finish. If no Git command is running here, delete the file and try again. To find it, run this in the workspace: git rev-parse --git-path index.lock",

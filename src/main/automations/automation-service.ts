@@ -47,6 +47,8 @@ import {
 } from './automation-trigger-runs'
 import { manualRunOccurrence } from './automation-rerun'
 import { runDueAutomations } from './automation-due-runs'
+import { missedRunLine } from './dispatch/missed-run-line'
+import { resolveHostOwnedSetting } from '#shared/settings/host-owned-settings'
 import type { AutomationServiceOptions } from './automation-service-options'
 
 export class AutomationService {
@@ -291,8 +293,13 @@ export class AutomationService {
       if (this.availableLauncher()) {
         this.completionWatcher?.markTerminalSurfaceReady()
       }
+      const line = missedRunLine(
+        this.triggerRunContext(this.wakeGate.takeDelayMs(now, this.tickMs)),
+        now,
+        resolveHostOwnedSetting(this.store.getSettings(), 'missedAutomationRunLimit')
+      )
       const pass = {
-        ctx: this.triggerRunContext(this.wakeGate.takeDelayMs(now, this.tickMs)),
+        ctx: line.ctx,
         now,
         isActive: () => !this.stopped && generation === this.dispatchGeneration,
         captureTarget: (listed: Automation) =>
@@ -301,8 +308,16 @@ export class AutomationService {
       }
       const catchUp = this.restartCatchUp
       this.restartCatchUp = null
-      await settleRestartCatchUp(catchUp, pass)
-      await runDueAutomations(pass)
+      try {
+        await settleRestartCatchUp(catchUp, pass)
+        await runDueAutomations(pass)
+      } finally {
+        const waiting = pass.isActive() ? await line.launchOldest() : null
+        // A restart meanwhile holds these saved rows itself.
+        if (waiting && pass.isActive()) {
+          this.restartCatchUp = waiting
+        }
+      }
     }).catch((error: unknown) => console.error('[automations] scheduler pass failed', error))
   }
 
