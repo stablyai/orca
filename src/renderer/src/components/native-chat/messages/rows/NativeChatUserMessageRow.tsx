@@ -11,6 +11,7 @@ import { isNativeChatTemporaryUserMessage } from '../../../../../../shared/nativ
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatDeliveryNotice } from './NativeChatMessageRow'
 import { NativeChatRewindAction } from '../actions/NativeChatRewindAction'
+import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { NativeChatUserForkAction } from '../actions/NativeChatUserForkAction'
 import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-host'
 import { NativeChatUserMessageBody } from './NativeChatUserMessageBody'
@@ -162,6 +163,8 @@ export function NativeChatUserMessageRow({
   // A bot request's answer shows on its card, not as a mailbox pointer.
   const folded = useFoldedIntoBotRequest(from)
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
+  // A subagent's rows are read-only history; Fork there would copy the parent chat.
+  const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   // A Slack message draws its markup; copy keeps `markdown`, its readable form.
   const drawn = message.drawnMarkdown
   if (folded && !unfoldedForFind) {
@@ -177,7 +180,8 @@ export function NativeChatUserMessageRow({
   const replyQuote = from || message.asker ? null : nativeChatReplyQuoteOf(original)
   const shownMarkdown = replyQuote?.rest ?? original
   const rewindAction = rewind && !sending ? { itemId: message.id, surface: rewind } : undefined
-  const forkItemId = message.source === 'transcript' && !sending ? message.id : undefined
+  const forkItemId =
+    message.source === 'transcript' && !sending && !inSubagentSheet ? message.id : undefined
   const showsMeta =
     !from &&
     !(sending && deliveryNotice?.text !== undefined) &&

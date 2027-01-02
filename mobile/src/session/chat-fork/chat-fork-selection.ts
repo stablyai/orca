@@ -107,9 +107,10 @@ export function resolveChatForkSelection(input: {
   const enabled = (agent: TuiAgent | undefined): agent is TuiAgent =>
     agentChoices.some((choice) => choice.agent === agent && choice.enabled)
   const firstOther = others.find(enabled) ?? null
+  // A background subagent runs as this chat's own agent, so its preset keeps it.
   const agent = enabled(picks.agent)
     ? picks.agent
-    : source.usageLimited && firstOther
+    : source.usageLimited && firstOther && preset !== 'subagent'
       ? firstOther
       : sameAgentAllowed
         ? source.agent

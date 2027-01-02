@@ -125,7 +125,8 @@ export function chatForkRelayCallFor(client: RpcClient, signal?: AbortSignal): C
           client,
           commitChatForkImport,
           AiVaultChatForkImportIdParams.parse(params),
-          options
+          // A sent commit must answer, or retry, after a cancel: it may have placed the copy.
+          cleanupOptions
         )
       case 'aiVault.cancelChatForkImport':
         return runRpcOperation(
