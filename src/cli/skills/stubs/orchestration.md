@@ -2,6 +2,22 @@
 
 This discovery stub loads the version-matched guide from the Orca executable used for this session.
 
+Fetch the matching guide once with `ORCA skills get orchestration` (resolve `ORCA`
+below). After compaction in the same session, continue without refetching only if
+you already read it in full, can still follow the current action's constraints,
+and have resolved any uncertainty. If the executable or version changes, or you
+lack enough information to resolve uncertainty, check the matching guide first.
+
+If output is truncated, save it to a file and read the missing line ranges rather
+than request the same truncated output again. Find reference names with
+`ORCA skills get orchestration --references`, then read the required action gate
+with `--reference references/<file>.md`. For a failed `worker-start`, read
+`references/recovery-and-cleanup.md`; do not rerun the start on your own.
+
+If a prior write's outcome is unclear, check its receipt and live state under the
+existing recovery rules; do not repeat it from a summary. Required references and
+restrictions on retrying failed commands still apply.
+
 Never substitute a non-Orca subagent tool when the user asked for Orca orchestration.
 
 <!-- shared: resolver -->
