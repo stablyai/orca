@@ -1,10 +1,10 @@
 import type { PluginCapabilityKind } from '../../../../shared/plugins/capabilities/plugin-capabilities'
-import type { PluginWorkerPanelPost } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import { startPluginWorker } from '../parent-process/plugin-host-process'
 import type {
   PluginWorkerHandle,
   PluginWorkerHostCallExecutor,
-  PluginWorkerLogSink
+  PluginWorkerLogSink,
+  StartPluginWorkerOptions
 } from '../parent-process/plugin-host-process-types'
 import type { PluginWorkerSlotLease, PluginWorkerSlotPool } from './plugin-worker-slot-pool'
 
@@ -44,7 +44,7 @@ export type PluginWorkerFactory = (options: {
   allowProposed?: boolean
   holdsConnection?: boolean
   executeHostCall: PluginWorkerHostCallExecutor
-  onPanelPost?: (post: PluginWorkerPanelPost) => void
+  onPanelPost?: StartPluginWorkerOptions['onPanelPost']
   log: PluginWorkerLogSink
   signal: AbortSignal
 }) => Promise<PluginWorkerHandle>
@@ -65,7 +65,7 @@ export async function startPluginWorkerAttempt(options: {
   entryPath: string
   factory?: PluginWorkerFactory
   executeHostCall: PluginWorkerHostCallExecutor
-  onPanelPost?: (post: PluginWorkerPanelPost) => void
+  onPanelPost?: StartPluginWorkerOptions['onPanelPost']
   log: PluginWorkerLogSink
   assertActive: () => void
   verifyBeforeSpawn?: () => Promise<void>

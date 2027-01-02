@@ -2,6 +2,11 @@ import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
+  PANEL_POST_WITH_RECEIPT,
+  pluginWorkerPanelPostSchema,
+  type PluginPanelPostReceipt
+} from '#shared/plugins/workers/plugin-panel-bridge-protocol'
+import {
   PLUGIN_CONNECTION_SHUTDOWN_GRACE_MS,
   PLUGIN_WORKER_INVOKE_TIMEOUT_MS,
   PLUGIN_WORKER_READY_TIMEOUT_MS,
@@ -15,6 +20,7 @@ import {
   pluginEvent,
   pluginOutcomeResponse,
   pluginRequest,
+  pluginResult,
   normalizePluginErrorCode,
   readPluginEnvelope,
   type PluginEnvelope
@@ -148,6 +154,22 @@ export async function startPluginWorker(
     : null
   const signIns = holdsConnection ? createPluginWorkerChatSignIns(requests) : null
 
+  function postWithReceipt(params: unknown): PluginPanelPostReceipt {
+    const post = pluginWorkerPanelPostSchema.safeParse(params)
+    if (!post.success) {
+      return { status: 'refused', reason: 'invalid_params' }
+    }
+    if (!requests.isRunning() || !options.onPanelPost) {
+      return { status: 'unknown' }
+    }
+    try {
+      return options.onPanelPost(post.data) ?? { status: 'unknown' }
+    } catch {
+      // A channel can fail after other channels have already been sent the post.
+      return { status: 'unknown' }
+    }
+  }
+
   function rejectAllPending(reason: string): void {
     for (const [callId, entry] of pendingCommands) {
       clearTimeout(entry.timer)
@@ -245,6 +267,13 @@ export async function startPluginWorker(
             return
           }
           const { method, params } = message
+          if (method === PANEL_POST_WITH_RECEIPT) {
+            const receipt = postWithReceipt(params)
+            if (inFlightHostCalls.finish(id)) {
+              sendToChild(pluginResult(id, receipt))
+            }
+            return
+          }
           void (
             chat?.handleCall(method, params) ??
             signIns?.handleCall(method, params) ??

@@ -39,6 +39,21 @@ declare module 'orca/worker' {
   export type PanelCaller = { id: string; surface: 'panel' | 'editor'; contributionId: string }
   /** `signal` aborts when the request times out or its panel closes. */
   export type PanelRequestContext = { panel: PanelCaller; signal: AbortSignal }
+  /** Only the host can confirm acceptance. A panel may close or have no listener. */
+  export type PanelPostReceipt =
+    | { status: 'accepted' }
+    | {
+        status: 'refused'
+        reason:
+          | 'bytes'
+          | 'objects'
+          | 'depth'
+          | 'unsupported'
+          | 'rate_limited'
+          | 'no_panel'
+          | 'invalid_params'
+      }
+    | { status: 'unknown' }
   export type PanelsApi = {
     /** Answers a panel's `plugin.request(name, input)` with a JSON value. A thrown error whose
      *  `code` is a host error code (`invalid_params`, `conflict`, ...) reaches the panel with it;
@@ -54,7 +69,7 @@ declare module 'orca/worker' {
       name: Undeclared<N, PluginRequests>,
       handler: (input: JsonValue | undefined, context: PanelRequestContext) => unknown
     ): Disposable
-    /** To every open panel of this plugin, or one (`panel` from a request's context). Fire and
+    /** To every open panel of this plugin, or one (`{ panel: panel.id }` from a request). Fire and
      *  forget: at most 256 KiB, 200 per 10 s. */
     post<K extends keyof PluginPanelEvents>(
       event: K,
@@ -66,6 +81,18 @@ declare module 'orca/worker' {
       payload?: JsonValue,
       options?: { panel?: string }
     ): void
+    /** Omit the options to broadcast or pass `{ panel: panel.id }` to target the caller.
+     *  Shares the limits of `post`. An `unknown` result may already have reached a panel. */
+    postWithReceipt<K extends keyof PluginPanelEvents>(
+      event: K,
+      payload: PluginPanelEvents[K],
+      options?: { panel: string }
+    ): Promise<PanelPostReceipt>
+    postWithReceipt<N extends string>(
+      event: Undeclared<N, PluginPanelEvents>,
+      payload?: JsonValue,
+      options?: { panel: string }
+    ): Promise<PanelPostReceipt>
   }
   const hookContinue: unique symbol
   /** What `next(event)` returns; return it to let the chain go on. */

@@ -268,7 +268,8 @@ declare module 'orca/testing' {
     /** What the worker passed to `orca.log`. */
     readonly logs: readonly string[]
     readonly refusals: readonly MockHostRefusal[]
-    /** What the worker sent with `orca.panels.post`, in order. */
+    /** All `post` calls and accepted `postWithReceipt` messages, in order. The open panel is `test-panel`.
+     *  The test host measures values directly. Serialization can change the object count for repeated references. */
     readonly posts: readonly { event: string; payload?: unknown; panel?: string }[]
     /** Delivers an event as Orca would (checked against Orca's payload schema) and waits for every handler. */
     emit<E extends PluginEventName>(event: E, payload: PluginEvents[E]): Promise<void>

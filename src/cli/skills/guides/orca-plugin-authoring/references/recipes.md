@@ -13,10 +13,16 @@ plugin is `trusted-worker`. `ORCA plugin create <dir> --template worker-panel` s
   `declare module 'orca' { interface PluginRequests { 'todos.list': { input: { done?: boolean }; output: Todo[] } } interface PluginPanelEvents { 'todos.changed': { count: number } } }`.
   Declared names are typed on both sides; any other name carries JSON.
 - Worker: `orca.panels.handle(name, async (input, { panel, signal }) => output)` answers;
-  `orca.panels.post(event, payload, { panel? })` pushes to every open panel of the plugin, or to
-  `panel.id` from a request. JSON answers can be up to 1 MiB and posts up to 256 KiB (200 per
-  10 s). Both allow up to 10,000 objects including arrays and 100 levels of nesting. Check
-  `orca plugin logs <plugin-key>` for dropped posts.
+  `orca.panels.post(event, payload)` pushes to every open panel of the plugin. Pass
+  `{ panel: panel.id }` as the third argument to reach the caller. JSON answers can be up to 1 MiB
+  and posts up to 256 KiB (200 per 10 s). Both allow up to 10,000 objects including arrays and
+  100 levels of nesting. Check `orca plugin logs <plugin-key>` for dropped posts.
+- For a host decision, check `typeof orca.panels?.postWithReceipt === 'function'` and call
+  `await orca.panels.postWithReceipt(event, payload, { panel: panel.id })`. Omit the third argument
+  to broadcast. Before the bridge loads, the result is `no_panel` without spending rate budget.
+  After that, both methods share the same limits. Status `accepted` means Orca accepted the message
+  for forwarding. A panel might never read it. Check `reason` on `refused`. On `unknown` a retry
+  could duplicate the message.
 - Panel: `plugin.request(name, input, { signal, timeoutMs })` (frames: `orca.plugin.request`)
   starts the worker when needed; `plugin.on(event, handler)` hears posts. It rejects with
   `unknown_method` (no handler), `timeout` (default 30 s, max 120 s; the handler's `signal` aborts
