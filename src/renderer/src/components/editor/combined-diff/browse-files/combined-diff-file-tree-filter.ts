@@ -4,6 +4,7 @@ import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
+  type ComposedSearchQuery,
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../../../shared/quick-open/quick-open-path-search'
@@ -21,6 +22,17 @@ import {
 
 export const NO_EXTENSION_KEY = '(no extension)'
 const COMBINED_DIFF_FILE_TREE_QUERY_MAX_BYTES = 2 * 1024
+const SEARCH_WORD_SEPARATOR = /\s+/
+
+function toSearchWords(query: string): readonly ComposedSearchQuery[] {
+  const trimmed = query.trim()
+  if (trimmed.length === 0) {
+    return []
+  }
+  return [...new Set(foldSearchText(trimmed).split(SEARCH_WORD_SEPARATOR))].map(
+    toComposedSearchQuery
+  )
+}
 
 function isCombinedDiffFileTreeQueryTooLarge(
   query: string,
@@ -64,8 +76,8 @@ export function getCombinedDiffFileTreeEntriesMatchingStaticFilters({
   if (isCombinedDiffFileTreeQueryTooLarge(query)) {
     return []
   }
-  const composedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
-  const hasQuery = composedQuery.lower.length > 0
+  const searchWords = toSearchWords(query)
+  const hasQuery = searchWords.length > 0
   if (!hasQuery && excludedExtensions.size === 0) {
     return entries
   }
@@ -73,7 +85,11 @@ export function getCombinedDiffFileTreeEntriesMatchingStaticFilters({
     if (excludedExtensions.size > 0 && excludedExtensions.has(getEntryExtension(entry))) {
       return false
     }
-    return !hasQuery || includesComposedSearchText(getEntrySearchText(entry), composedQuery)
+    if (!hasQuery) {
+      return true
+    }
+    const searchText = getEntrySearchText(entry)
+    return searchWords.every((word) => includesComposedSearchText(searchText, word))
   })
 }
 
