@@ -3,6 +3,7 @@ import type { CommentMarkdownExtension } from '@/components/comment-markdown/Com
 import { stripHtmlComments } from '#shared/text/html-comments'
 import { remarkGitLabCalloutTitles } from './gitlab-callout-titles'
 import { decodeGitLabEmojiNames } from './gitlab-emoji-names'
+import { remarkGitLabImageAttributes } from './gitlab-image-attributes'
 import emojiNameData from './gitlab-emoji-names.json'
 
 // GitLab's rule: no [:alnum:] (Alphabetic, Nd) or colon either side, so `10:30:45` and `:a::b:` stay text.
@@ -60,7 +61,11 @@ function remarkGitLabEmojiShortcodes(): (tree: Root) => void {
 
 /** Markdown for GitLab issue and MR text. */
 export const gitLabEmojiMarkdown: CommentMarkdownExtension = {
-  remarkPlugins: [remarkGitLabEmojiShortcodes, remarkGitLabCalloutTitles],
+  remarkPlugins: [
+    remarkGitLabEmojiShortcodes,
+    remarkGitLabCalloutTitles,
+    remarkGitLabImageAttributes
+  ],
   sanitizeAttributes: { blockquote: ['dataCalloutTitle'] },
   components: {}
 }
