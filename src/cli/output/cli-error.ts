@@ -79,6 +79,22 @@ export function formatCliError(error: unknown, context: CliErrorContext = {}): s
       repoListNextStep(context.remoteServer)
     ])
   }
+  if (message === 'no_active_terminal' && context.commandPath?.[0] === 'terminal') {
+    const server = context.serverFlag ? ` ${context.serverFlag}` : ''
+    return formatMessageWithNextSteps(
+      'No --terminal was given, and Orca found no terminal to use here.',
+      [
+        `Open a terminal in the workspace, or pass --terminal <handle>. Run \`orca terminal list${server}\` to see the handles.`
+      ]
+    )
+  }
+  // Other commands get this code for other reasons, such as a slept agent that did not wake.
+  if (message === 'timeout' && context.commandPath?.join(' ') === 'terminal wait') {
+    return formatMessageWithNextSteps(
+      'The wait timed out before the condition was met. This does not mean the terminal failed.',
+      ['Read the terminal to see what it is doing, or wait again with a longer --timeout-ms.']
+    )
+  }
   const selector = contextRecovery(error, context)
   const workspaceChoices =
     error instanceof RuntimeClientError &&
