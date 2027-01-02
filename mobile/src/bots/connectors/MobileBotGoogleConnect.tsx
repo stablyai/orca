@@ -67,7 +67,9 @@ export function MobileBotGoogleConnect(props: {
   const [busy, setBusy] = useState(false)
   const picker = useMediaPicker()
   useBackClaim(() => {
-    props.onClose()
+    if (!busy) {
+      props.onClose()
+    }
     return true
   })
   const status = props.google.status
@@ -93,7 +95,7 @@ export function MobileBotGoogleConnect(props: {
   }
 
   const turnOn = () => {
-    if (!client) {
+    if (!client || busy) {
       return
     }
     setBusy(true)
@@ -212,6 +214,8 @@ export function MobileBotGoogleConnect(props: {
         message={warning}
         confirmLabel={t('bots.google.turnOn.confirm', 'Turn on')}
         destructive
+        // Wait for googleBotSet in place so confirming never runs onClose (which reports google-off).
+        confirmInSheet={{ ready: props.online && client !== null, busy }}
         onCancel={props.onClose}
         onConfirm={turnOn}
       />

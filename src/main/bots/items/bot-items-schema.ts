@@ -164,9 +164,19 @@ const ITEM_ADD_KEYS_SQL = `CREATE TABLE IF NOT EXISTS item_add_keys (
   key_hash TEXT NOT NULL,
   request_hash TEXT NOT NULL,
   maker_bot_id TEXT NOT NULL,
-  item_uid TEXT NOT NULL UNIQUE REFERENCES items(uid) ON DELETE CASCADE,
+  item_uid TEXT NOT NULL UNIQUE,
   PRIMARY KEY (owner_bot_id, key_hash)
 ) WITHOUT ROWID;`
+
+/** A preview tied keys to the item row. A move can leave reassigned items behind. */
+export function prepareMovedItemKeys(db: SyncDatabase): void {
+  if (db.prepare("SELECT 1 FROM pragma_foreign_key_list('item_add_keys')").get()) {
+    db.exec(`ALTER TABLE item_add_keys RENAME TO item_add_keys_preview;
+      ${ITEM_ADD_KEYS_SQL}
+      INSERT INTO item_add_keys SELECT * FROM item_add_keys_preview;
+      DROP TABLE item_add_keys_preview;`)
+  }
+}
 
 /** Steps 5-6 match main (#56247, #56615); step 7 catches up older sharing-numbered v5/v6 files;
  *  step 8 rebuilds the Needs you covering indexes to include acts_for_accounts; step 9 lets an item

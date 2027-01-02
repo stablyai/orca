@@ -33,7 +33,11 @@ const isSent = (
 type SelfSending = MobileNativeChatSavedQueuedSend & { clientMessageId: string }
 
 /** The messages at the front that need nothing from their chat. A command, a goal or another agent waits for it. */
-function selfSending(draft: MobileNativeChatSavedDraft, sent: ReadonlySet<string>): SelfSending[] {
+function selfSending(
+  draft: MobileNativeChatSavedDraft,
+  sent: ReadonlySet<string>,
+  refused: ReadonlySet<string>
+): SelfSending[] {
   const ready: SelfSending[] = []
   // An unanswered send ahead of them, or a closed tab, is the chat's to settle; a group's member is asked in its room.
   if (
@@ -54,7 +58,8 @@ function selfSending(draft: MobileNativeChatSavedDraft, sent: ReadonlySet<string
       goal ||
       targetSelection ||
       isSlashCommandDraft(text) ||
-      !queuedSendIdStands(clientMessageId)
+      !queuedSendIdStands(clientMessageId) ||
+      refused.has(clientMessageId)
     ) {
       break
     }
@@ -104,6 +109,7 @@ async function sendInOrder(
   botChat: boolean,
   messages: readonly SelfSending[],
   sent: Set<string>,
+  refused: Set<string>,
   stillWaits: (id: string) => Promise<WaitState>
 ): Promise<boolean> {
   const terms = await readSendTerms(client, sessionId, botChat)
@@ -125,8 +131,10 @@ async function sendInOrder(
       terms.takesSkills ? skills : []
     )
     if (!body.ok) {
+      refused.add(clientMessageId)
       return false
     }
+    let settledRefusal = false
     const outcome = await sendMobileStructuredAgentSessionMessage({
       client,
       sessionId,
@@ -139,9 +147,15 @@ async function sendInOrder(
         : {}),
       clientMessageId,
       // It stays in its chat's queue, which says why when it is opened.
-      onError: () => {}
+      onError: () => {},
+      onSettledRefusal: () => {
+        settledRefusal = true
+      }
     })
     if (outcome !== 'accepted' && outcome !== 'queued') {
+      if (settledRefusal) {
+        refused.add(clientMessageId)
+      }
       return outcome === 'unknown'
     }
     sent.add(clientMessageId)
@@ -185,10 +199,12 @@ export async function sendLeftQueuedMessages(args: {
   workspaces: readonly LeftChatWorkspace[]
   /** Ids already sent, kept by the caller for as long as it lives. */
   sent: Set<string>
+  /** Ids refused in this drain, skipped on backoff retries while staying in storage. */
+  refused?: Set<string>
   /** Nothing holds that workspace's chats open, so its row may be written here. */
   mayTidy: (worktreeId: string) => boolean
 }): Promise<LeftQueuedMessagesResult> {
-  const { sent, store, workspaces } = args
+  const { refused = new Set<string>(), sent, store, workspaces } = args
   const keys = workspaces.map(({ worktreeId }) => draftStoreKey('chat', worktreeId, ''))
   const read = await store.read('draft', keys)
   if (read.status !== 'ok') {
@@ -205,7 +221,7 @@ export async function sendLeftQueuedMessages(args: {
           return 'unreadable'
         }
         return [...parseSavedDrafts(now.value).values()].some((draft) =>
-          selfSending(draft, sent).some(({ clientMessageId }) => clientMessageId === id)
+          selfSending(draft, sent, refused).some(({ clientMessageId }) => clientMessageId === id)
         )
           ? 'waiting'
           : 'gone'
@@ -215,6 +231,7 @@ export async function sendLeftQueuedMessages(args: {
         workspaces[at]!,
         drafts,
         sent,
+        refused,
         stillWaits
       ).catch((error: unknown) => {
         console.warn('[home] a queued message is still waiting', error)
@@ -247,10 +264,11 @@ async function sendWorkspace(
   { botChat, executionHost, worktreeId }: LeftChatWorkspace,
   drafts: readonly MobileNativeChatSavedDraft[],
   sent: Set<string>,
+  refused: Set<string>,
   stillWaits: (id: string) => Promise<WaitState>
 ): Promise<boolean> {
   const chats = drafts.flatMap((draft) => {
-    const messages = selfSending(draft, sent)
+    const messages = selfSending(draft, sent, refused)
     return messages.length > 0 ? [{ sessionId: draft.sessionId, messages }] : []
   })
   if (chats.length === 0) {
@@ -266,7 +284,7 @@ async function sendWorkspace(
   for (const { messages, sessionId } of chats) {
     if (sessionId && open.includes(sessionId)) {
       try {
-        if (await sendInOrder(client, sessionId, botChat, messages, sent, stillWaits)) {
+        if (await sendInOrder(client, sessionId, botChat, messages, sent, refused, stillWaits)) {
           retry = true
         }
       } catch (error: unknown) {
