@@ -7,11 +7,17 @@ export function isOthersBot(bot: Pick<Bot, 'belongsTo'>): boolean {
   return bot.belongsTo !== undefined
 }
 
-export function othersBotText(t: Translate, { belongsTo }: Pick<Bot, 'belongsTo'>): string | null {
+export function othersBotText(
+  t: Translate,
+  { belongsTo, waitsForTool }: Pick<Bot, 'belongsTo' | 'waitsForTool'>
+): string | null {
   if (belongsTo === undefined) {
     return null
   }
-  return belongsTo
-    ? t('bots.row.belongsTo', 'Belongs to {{name}}', { name: belongsTo })
+  if (belongsTo) {
+    return t('bots.row.belongsTo', 'Belongs to {{name}}', { name: belongsTo })
+  }
+  return waitsForTool
+    ? t('bots.row.waitingFor', 'Waiting for {{label}}', { label: waitsForTool })
     : t('bots.row.notReady', 'Not ready yet')
 }

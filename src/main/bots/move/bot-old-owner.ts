@@ -9,6 +9,7 @@ import { botLinkOwners, withBotLinkOwner } from '#shared/bot-link-owners'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { BotToolSignOutError } from '../tools/bot-tools-removal'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import type { BotControllerDependencies } from '../core/bot-controller'
 import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
@@ -90,6 +91,8 @@ export function botOldOwners(
   wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms).unref())
 ) {
   const lanes = new Map<string, Promise<void>>()
+  /** The tool of a bot that the last try couldn't sign it out of. */
+  const heldBy = new Map<string, string>()
   let round = 0
   // Those that run now decide what was said for them.
   let signingIn = 0
@@ -139,6 +142,7 @@ export function botOldOwners(
   /** From now on it is at work here. */
   const release = async (botId: string, row: BotOldOwner, holds: () => boolean) => {
     if (await save(botId, row, undefined, { holds })) {
+      heldBy.delete(botId)
       deps().notifyBotsWritten(false)
       deps().releaseHeldMail?.(botId)
     }
@@ -210,6 +214,8 @@ export function botOldOwners(
         mine === round ? await step(botId) : false
       ).catch((error: unknown) => {
         console.warn('[bots] could not give a bot its new owner; trying again', error)
+        heldBy.set(botId, error instanceof BotToolSignOutError ? error.tool : '')
+        deps().notifyBotsWritten(false)
         return true
       })
       if (!again) {
@@ -236,6 +242,7 @@ export function botOldOwners(
       const row = rows.find(([id]) => id === botId)?.[1]
       return row?.phase === 'given' ? '' : row?.name
     },
+    heldBy: (botId: string): string | undefined => heldBy.get(botId) || undefined,
     /** Whether the bot keeps `next` not from signing in: it waits for an answer about its new owner or has one,
      *  or they are who takes it, also as they come back before that is over. */
     letsIn: (botId: string, next?: string): boolean => {

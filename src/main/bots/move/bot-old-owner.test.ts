@@ -17,6 +17,7 @@ import { botAccountSwitchBlocker } from '../chats/bot-account-switch-blocker'
 import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
 import { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
+import { BotToolSignOutError } from '../tools/bot-tools-removal'
 import { botOldOwners, type TakeOverCloud } from './bot-old-owner'
 
 let root: string
@@ -146,11 +147,12 @@ describe('a bot that gets a new owner on the same computer', () => {
   })
 
   it('finishes after a restart, without asking the cloud for what it has', async () => {
-    const { id, cloud, again, closeOldOwner, store, signIn } = await office()
+    const { id, cloud, owners, again, closeOldOwner, store, signIn } = await office()
     cloud.answer = YES
-    closeOldOwner.mockRejectedValue(new Error('disk full'))
+    closeOldOwner.mockRejectedValue(new BotToolSignOutError('notes'))
     await signIn()
     await vi.waitFor(() => expect(again).toHaveLength(1))
+    expect([owners.nameOf(id), owners.heldBy(id)]).toEqual(['', 'notes'])
     await store.flushPendingOrThrowAsync()
     await closeTestStores()
 

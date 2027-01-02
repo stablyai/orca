@@ -236,7 +236,11 @@ export class BotController {
     return {
       bots: this.list().map((bot) => {
         const belongsTo = this.oldOwners.nameOf(bot.id)
-        return belongsTo === undefined ? bot : { ...bot, belongsTo }
+        if (belongsTo === undefined) {
+          return bot
+        }
+        const waitsForTool = belongsTo ? undefined : this.oldOwners.heldBy(bot.id)
+        return { ...bot, belongsTo, waitsForTool }
       }),
       botsEnabled: this.enabled(),
       hideBotCreatedWorkspaces: this.deps.getStore()?.getUI?.().hideBotCreatedWorkspaces !== false
