@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Text, View } from 'react-native'
-import { Play, ShieldCheck, X } from 'lucide-react-native'
-import { radii, spacing, type } from '../../theme/mobile-theme'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Check } from 'lucide-react-native'
+import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useAccessibilityAnnouncer } from '../../platform/accessibility/accessibility-announcer'
-import { LIST_LEADING_INSET, ListGroup, ListRow } from '../list/ListGroup'
-import { SheetHeader } from '../nav-bar/SheetHeader'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { ReadFirst } from '../bottom-drawer/ReadFirst'
 
@@ -90,8 +88,11 @@ export function OrcaHookTrustDrawer({
               title={workspace ? `${copy.title}\n${workspace.name}` : copy.title}
             />
           ) : null}
-          <SheetHeader title={copy.title} subtitle={workspace?.name} onClose={onClose} />
-          <Text style={styles.subtitle}>{copy.description}</Text>
+          <View style={styles.trustHeader}>
+            <Text style={styles.title}>{copy.title}</Text>
+            {workspace ? <Text style={styles.subtitle}>{workspace.name}</Text> : null}
+            <Text style={styles.subtitle}>{copy.description}</Text>
+          </View>
 
           <View style={styles.trustScriptBox}>
             <Text style={styles.trustScriptLabel}>{copy.scriptLabel}</Text>
@@ -109,38 +110,68 @@ export function OrcaHookTrustDrawer({
           ) : null}
 
           {/* Keyed by workspace and script: one that changed under the finger is a new question. */}
-          <ReadFirst key={`answers:${questionKey}`}>
-            <ListGroup separatorInset={LIST_LEADING_INSET}>
-              {repoWideTrust ? (
-                <ListRow
-                  key="always"
-                  title={t('components.setupHookTrustDrawer.alwaysTrust', 'Always trust')}
-                  leading={<ShieldCheck size={22} color={colors.textPrimary} strokeWidth={1.8} />}
+          <ReadFirst
+            key={`answers:${questionKey}`}
+            style={[styles.trustActionGroup, busy && styles.trustActionsBusy]}
+          >
+            {repoWideTrust ? (
+              <>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.trustActionRow,
+                    pressed && { backgroundColor: colors.translucentFill }
+                  ]}
                   disabled={busy}
                   onPress={onAlwaysTrust}
-                />
-              ) : null}
-              {allowRunOnce || !repoWideTrust ? (
-                <ListRow
-                  key="run"
-                  title={
-                    !repoWideTrust
-                      ? t('components.setupHookTrustDrawer.runHooks', 'Run hooks')
-                      : t('components.setupHookTrustDrawer.runOnce', 'Run once')
-                  }
-                  leading={<Play size={22} color={colors.textPrimary} strokeWidth={1.8} />}
+                  accessibilityRole="button"
+                >
+                  <Check size={16} color={colors.textPrimary} />
+                  <Text style={[styles.trustActionText, styles.trustPrimaryActionText]}>
+                    {t('components.setupHookTrustDrawer.alwaysTrust', 'Always trust')}
+                  </Text>
+                </Pressable>
+                <View style={styles.trustActionSeparator} />
+              </>
+            ) : null}
+            {allowRunOnce || !repoWideTrust ? (
+              <>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.trustActionRow,
+                    pressed && { backgroundColor: colors.translucentFill }
+                  ]}
                   disabled={busy}
                   onPress={onRunOnce}
-                />
-              ) : null}
-              <ListRow
-                key="skip"
-                title={t('components.setupHookTrustDrawer.dontRun', "Don't run")}
-                leading={<X size={22} color={colors.textPrimary} strokeWidth={1.8} />}
-                disabled={busy}
-                onPress={onDontRun}
-              />
-            </ListGroup>
+                  accessibilityRole="button"
+                >
+                  <Check size={16} color={colors.textPrimary} />
+                  <Text
+                    style={[
+                      styles.trustActionText,
+                      !repoWideTrust && styles.trustPrimaryActionText
+                    ]}
+                  >
+                    {!repoWideTrust
+                      ? t('components.setupHookTrustDrawer.runHooks', 'Run hooks')
+                      : t('components.setupHookTrustDrawer.runOnce', 'Run once')}
+                  </Text>
+                </Pressable>
+                <View style={styles.trustActionSeparator} />
+              </>
+            ) : null}
+            <Pressable
+              style={({ pressed }) => [
+                styles.trustActionRow,
+                pressed && { backgroundColor: colors.translucentFill }
+              ]}
+              disabled={busy}
+              onPress={onDontRun}
+              accessibilityRole="button"
+            >
+              <Text style={styles.trustActionText}>
+                {t('components.setupHookTrustDrawer.dontRun', "Don't run")}
+              </Text>
+            </Pressable>
           </ReadFirst>
         </View>
       ) : null}
@@ -226,31 +257,73 @@ function hookTrustCopy(
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  title: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.textPrimary
+  },
   subtitle: {
-    ...type.rowSubtitle,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.lg
+    fontSize: 13,
+    color: colors.textMuted,
+    marginTop: 2
+  },
+  trustHeader: {
+    paddingHorizontal: spacing.xs,
+    marginBottom: spacing.md
+  },
+  trustActionsBusy: {
+    opacity: feedback.disabledOpacity
   },
   trustScriptBox: {
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.group,
-    padding: spacing.lg,
-    marginBottom: spacing.lg
+    borderRadius: radii.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    padding: spacing.md,
+    marginBottom: spacing.md
   },
   trustScriptLabel: {
-    ...type.footnote,
+    fontSize: 12,
     fontWeight: '600',
     color: colors.textSecondary,
     marginBottom: spacing.sm
   },
-  trustScriptText: { ...type.codeDense, color: colors.textPrimary },
+  trustScriptText: {
+    fontSize: 13,
+    fontFamily: typography.monoFamily,
+    color: colors.textPrimary
+  },
   trustScope: {
-    ...type.footnote,
+    fontSize: 13,
     color: colors.textMuted,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xs,
     marginBottom: spacing.md
+  },
+  trustActionGroup: {
+    backgroundColor: colors.sheetGroup,
+    borderRadius: radii.surface,
+    overflow: 'hidden'
+  },
+  trustActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md
+  },
+  trustActionText: {
+    flex: 1,
+    fontSize: typography.bodySize,
+    color: colors.textPrimary,
+    fontWeight: '500'
+  },
+  trustPrimaryActionText: {
+    fontWeight: '600'
+  },
+  trustActionSeparator: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.borderSubtle,
+    marginHorizontal: spacing.md
   }
 }))
 

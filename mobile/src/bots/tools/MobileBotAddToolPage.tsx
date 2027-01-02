@@ -81,13 +81,11 @@ export function MobileBotAddToolPage(props: {
         subtitle={`${agentName} · ${props.hostName}`}
         leading={{
           label: t('common.cancel', 'Cancel'),
-          symbol: 'close',
           onPress: cancel,
           disabled: saving
         }}
         trailing={{
           label: t('bots.tools.addButton', 'Add'),
-          symbol: 'check',
           onPress: add,
           disabled: !typed || !props.online,
           busy: saving

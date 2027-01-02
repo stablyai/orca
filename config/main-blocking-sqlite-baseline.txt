@@ -76,7 +76,7 @@
 4 src/main/runtime/orchestration/crew/presentation-dispatch-index.ts
 10 src/main/runtime/orchestration/db/attempt-observation-store.ts
 38 src/main/runtime/orchestration/db/bot-groups/bot-group-messages-db.ts
-16 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts
+24 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts # 4 indexed point queries on bot_group_remote_handoffs outbox inside existing placement/handoff transactions
 25 src/main/runtime/orchestration/db/bot-groups/bot-group-posted-replies-db.ts
 2 src/main/runtime/orchestration/db/bot-groups/bot-group-records-db.ts
 25 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts

@@ -11,7 +11,7 @@ export type MobileNativeChatSentRowLift = { follow: (row: HTMLElement) => void; 
 export function liftMobileNativeChatSentRow(
   row: HTMLElement,
   scroller: { getBoundingClientRect: () => { bottom: number } },
-  clearance: () => number
+  clearance: number
 ): MobileNativeChatSentRowLift | null {
   const root = row.closest<HTMLElement>('[data-testid="native-chat-view"]')
   const copy = row.cloneNode(true)
@@ -40,7 +40,7 @@ export function liftMobileNativeChatSentRow(
   return {
     follow: (current) => {
       const at = current.getBoundingClientRect()
-      if (at.top + drawn <= scroller.getBoundingClientRect().bottom - clearance()) {
+      if (at.top + drawn <= scroller.getBoundingClientRect().bottom - clearance) {
         drop()
         return
       }

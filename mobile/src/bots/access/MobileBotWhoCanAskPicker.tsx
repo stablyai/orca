@@ -194,16 +194,11 @@ export function MobileBotWhoCanAskPicker(props: {
       <SheetHeader
         title={t('bots.whoCanAsk.addPeople', 'Add people')}
         subtitle={connector.title}
-        leading={{
-          label: t('bots.whoCanAsk.cancel', 'Cancel'),
-          symbol: 'close',
-          onPress: props.onCancel
-        }}
+        leading={{ label: t('bots.whoCanAsk.cancel', 'Cancel'), onPress: props.onCancel }}
         trailing={
           differs
             ? {
                 label: t('common.save', 'Save'),
-                symbol: 'check',
                 onPress: () =>
                   props.onSave(
                     { ...changes, added: tellNamesakesApart(changes.added, everyone) },

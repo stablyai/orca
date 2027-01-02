@@ -11,7 +11,8 @@ import { ScrollView, View, type HostInstance, type ScrollViewInstance } from 're
 import {
   MobileNativeChatLowerRegionContext,
   MobileNativeChatLowerGeometryContext,
-  MobileNativeChatComposerPresenceContext
+  MobileNativeChatComposerPresenceContext,
+  MobileNativeChatSelectionBarHostContext
 } from './mobile-native-chat-lower-region-context'
 import { ChatDockHeightContext } from './chat-dock-height'
 import { connectMobileNativeChatLowerScroll } from './mobile-native-chat-lower-scroll'
@@ -26,6 +27,7 @@ export function MobileNativeChatLowerRegion({
   scopeKey?: string
 }) {
   const scrollRef = useRef<ScrollViewInstance>(null)
+  const [selectionBarHost, setSelectionBarHost] = useState<unknown>(null)
   const contentRef = useRef<HostInstance>(null)
   const coordinator = useRef<ReturnType<typeof connectMobileNativeChatLowerScroll> | null>(null)
   const [geometry, setGeometry] = useState<{
@@ -83,6 +85,8 @@ export function MobileNativeChatLowerRegion({
     <MobileNativeChatLowerRegionContext value={value}>
       <MobileNativeChatLowerGeometryContext value={geometry}>
         <MobileNativeChatComposerPresenceContext value={composerPresent}>
+          {/* No height of its own: growing the lower region would move the words under the finger. */}
+          <View ref={setSelectionBarHost} style={{ height: 0, zIndex: 1 }} />
           <ScrollView
             ref={scrollRef}
             testID="native-chat-lower-scroll"
@@ -91,7 +95,9 @@ export function MobileNativeChatLowerRegion({
             keyboardShouldPersistTaps="always"
             nestedScrollEnabled
           >
-            <View ref={contentRef}>{children}</View>
+            <MobileNativeChatSelectionBarHostContext value={selectionBarHost}>
+              <View ref={contentRef}>{children}</View>
+            </MobileNativeChatSelectionBarHostContext>
           </ScrollView>
         </MobileNativeChatComposerPresenceContext>
       </MobileNativeChatLowerGeometryContext>

@@ -38,6 +38,7 @@ export type DurableDraftRowOwner = {
 export type DurableDraftRow = {
   readonly key: string
   readonly state: () => 'pending' | 'loaded'
+  readonly readable: () => boolean
   /** Reads the row once per page; later calls wait for every earlier read and write. */
   load: (mode?: 'retry') => Promise<void>
   save: (timing: 'immediate' | 'deferred', edited?: boolean) => void
@@ -460,6 +461,7 @@ export function durableDraftRow(key: string, owner: DurableDraftRowOwner): Durab
     handle: {
       key,
       state: () => row.state,
+      readable: () => row.state === 'loaded' && !row.behind,
       // Why join: an editor asks again on every keystroke while a read is stalled. A joining call
       // waits for the queue's tail, so it still settles after writes queued since that read.
       load: (mode) => {

@@ -2,6 +2,7 @@
 // minute) on the computer that holds the sign-ins, checks only accounts an enabled rule listens on, and
 // hands each match to the same event path the cloud's Slack, GitHub and Linear deliveries take, which
 // drops repeats.
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import type { AutomationRunEvent } from '#shared/automation-event-triggers'
 import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import type { EventSkip } from '../automations/automation-trigger-runs'
@@ -28,6 +29,7 @@ import {
   groupGoogleTargets,
   isCalendarTarget,
   isGmailTarget,
+  type CalendarRule,
   type GoogleRuleSources,
   type GoogleRuleTarget
 } from './google-trigger-match'
@@ -65,6 +67,11 @@ export class GoogleTriggerChecker {
   private readonly timers = new Map<string, { timer: Timer; target: string }>()
   private readonly fired = new Set<string>()
   private readonly calendarEventsSeenBeforeStart = new Map<string, string>()
+  /** Reminders whose bot is being moved: due until they ran, also once the meeting has started. */
+  private readonly owed = new Map<
+    string,
+    { target: GoogleRuleTarget<CalendarRule>; event: AutomationRunEvent }
+  >()
   private warnedUnreadableDefault = false
   /** The default account when last readable; undefined until then. */
   private lastDefault: string | null | undefined
@@ -103,6 +110,7 @@ export class GoogleTriggerChecker {
     this.schedules.clear()
     this.fired.clear()
     this.calendarEventsSeenBeforeStart.clear()
+    this.owed.clear()
   }
 
   private async check(): Promise<void> {
@@ -129,6 +137,14 @@ export class GoogleTriggerChecker {
     this.trackListeners(state, targets, waiting, now)
     this.dropStaleTimers(targets)
     this.schedules.prune(now)
+    for (const [id, { target, event }] of this.owed) {
+      const current = targets
+        .filter(isCalendarTarget)
+        .find((each) => timerTarget(each) === timerTarget(target))
+      if (!current || (await this.fire(current, event))) {
+        this.owed.delete(id)
+      }
+    }
     const accounts = groupGoogleTargets(targets, (target) => target.account)
     const waitingAccounts = new Set(waiting.map((target) => target.account))
     // A checker runs only while a rule listens; with none, the next one starts from now.
@@ -435,6 +451,9 @@ export class GoogleTriggerChecker {
     } catch (error) {
       // The run path drops repeats by key, so the next check can safely try again.
       this.fired.delete(id)
+      if (error instanceof DeliverAgainError && isCalendarTarget(target)) {
+        this.owed.set(id, { target, event })
+      }
       console.warn('[google] could not start an automation run', error)
       return false
     }

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Pressable,
+  StyleSheet,
   Text,
   View,
   type StyleProp,
@@ -371,23 +372,27 @@ const stylesSheet = themedStyleSheet((colors) => ({
   detailsInLine: { maxWidth: undefined, textAlign: 'left' },
   action: {
     marginTop: spacing.sm,
-    minHeight: 44,
+    minHeight: 32,
     justifyContent: 'center',
-    paddingHorizontal: spacing.xl,
-    borderRadius: radii.button,
-    backgroundColor: colors.translucentFill
+    paddingHorizontal: 14,
+    borderRadius: radii.control,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgRaised
   },
   actionTarget: {
     marginTop: spacing.sm - ACTION_TARGET_PADDING,
     paddingVertical: ACTION_TARGET_PADDING
   },
   actionInTarget: { marginTop: 0 },
-  actionInRow: { marginTop: 0 },
+  // bgRaised is a dark group's own fill, so the edge alone draws it there, as a line button.
+  actionInRow: { marginTop: 0, borderColor: colors.floatingCardBorder },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm },
   actionPressed: { opacity: feedback.pressedOpacity },
   actionDisabled: { opacity: 0.5 },
   actionText: {
-    ...type.button,
-    color: colors.textPrimary
+    color: colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '600'
   }
 }))

@@ -1,6 +1,6 @@
 import { createContext } from 'react'
 
-const ORDER = ['outage', 'waiting', 'agent', 'paused', 'startFailed', 'limit', 'notSent'] as const
+const ORDER = ['outage', 'waiting', 'agent', 'paused', 'notSent', 'startFailed', 'limit'] as const
 
 export type MobileNativeChatState = (typeof ORDER)[number]
 

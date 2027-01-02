@@ -31,6 +31,7 @@ describe('useMobileNativeChatSendAgain', () => {
   let renderer: ReactTestRenderer | null = null
   let again: ReturnType<typeof useMobileNativeChatSendAgain>
   let message: string | null = null
+  let sameMessageFails = false
   const sent: { text: string; intent?: MobileNativeChatSendIntent }[] = []
 
   function Harness({ followUp }: { followUp: FollowUp }) {
@@ -38,7 +39,7 @@ describe('useMobileNativeChatSendAgain', () => {
     error.bannerMountedRef.current = true
     const refuse = async (text: string, intent?: MobileNativeChatSendIntent) => {
       sent.push({ text, ...(intent && { intent }) })
-      error.show('Message not sent')
+      error.show('Message not sent', sameMessageFails ? { sameMessageFails } : undefined)
       return false
     }
     again = useMobileNativeChatSendAgain(refuse, error, { key: SCOPE, followUp, blocked: false })
@@ -68,6 +69,7 @@ describe('useMobileNativeChatSendAgain', () => {
     act(() => renderer?.unmount())
     renderer = null
     sent.length = 0
+    sameMessageFails = false
     closeMobileNativeChatTabDraft(SCOPE)
   })
 
@@ -94,6 +96,20 @@ describe('useMobileNativeChatSendAgain', () => {
     })
     expect(message).toBe('Message not sent')
     expect(again.sendAgain).toBeUndefined()
+  })
+
+  it('offers nothing for a message that can only fail again, and says so until it is edited', async () => {
+    render(null)
+    sameMessageFails = true
+    await fail('Far too long')
+    expect(message).toBe('Message not sent')
+    expect(again.sendAgain).toBeUndefined()
+
+    sameMessageFails = false
+    type('Shorter')
+    expect(message).toBeNull()
+    await fail('Shorter')
+    expect(again.sendAgain).toBeDefined()
   })
 
   it('offers nothing once an attachment was added', async () => {

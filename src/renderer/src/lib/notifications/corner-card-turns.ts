@@ -16,6 +16,8 @@ const CORNER_CARDS = {
   'codex-shared-settings': 'notice',
   'agent-cli-update': 'update',
   // New features go at the top, so older tips never hold one back.
+  announcement: 'promo',
+  'threads-status-tip': 'promo',
   'unified-sidebar-intro': 'promo',
   'chat-ui-here': 'promo',
   'bots-teammate': 'promo',

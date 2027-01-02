@@ -243,6 +243,7 @@ function WorktreeCardAgentsBody({
         >
           <KeyedSummary
             worktreeId={worktreeId}
+            executionHostId={executionHostId}
             roots={roots}
             hostFiltered={hostFiltered}
             expanded={expansion.compactRootListExpanded}
@@ -352,6 +353,7 @@ const AgentBranch = React.memo(function AgentBranch({
   const threads = root ? context.threads : undefined
   const common = {
     agent: row,
+    executionHostId: context.hostId,
     showModel: context.showAgentModels,
     elsewhereLabel,
     isUnvisited: isAgentRowUnvisited(row, acknowledgedAt),

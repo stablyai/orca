@@ -5,6 +5,7 @@ import {
 } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { XtermConptyOptions } from '#shared/terminal/pty/native-process/xterm-conpty-options'
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
+import type { SavedKittyImage } from '../emulation/kitty-image-screens'
 import { StartupDeviceAttributesQueryFilter } from '../emulation/startup-device-attributes-responder'
 import { normalizePtySize } from '../protocol/daemon-pty-size'
 import type { PtyIngressEmission } from '#shared/terminal/pty/ingress/pty-startup-ingress-contract'
@@ -83,6 +84,7 @@ export class SessionOutputPlane {
       this.streamOpened = h.streamOpened
       this.emulatorSlot = new SessionEmulatorSlot({
         initialCheckpoint: h.checkpoint,
+        initialImages: h.images,
         recreateOptions,
         canSuspend: this.canSuspendEmulator,
         idleSuspendMs: opts.idleSuspendMs
@@ -110,6 +112,7 @@ export class SessionOutputPlane {
   exportHandoverState(): OutputPlaneHandoverState | null {
     return buildOutputPlaneHandoverState({
       checkpoint: this.emulatorSlot.exportCheckpoint(),
+      images: this.emulatorSlot.exportImages(),
       outputSequence: this._outputSequence,
       streamOpened: this.streamOpened,
       pendingOutputRecords: this.pendingOutput.records,
@@ -215,6 +218,7 @@ export class SessionOutputPlane {
     if (!base) {
       return null
     }
+    this.emulatorSlot.markImages(this._outputSequence)
     const terminalOwner = this.readTerminalOwner?.()
     return {
       ...base,
@@ -225,6 +229,10 @@ export class SessionOutputPlane {
       outputSequence: this._outputSequence
     }
   }
+
+  /** What the text of the snapshot at `paintedSeq` cannot carry. */
+  getImages = (paintedSeq?: number): SavedKittyImage[] =>
+    this.disposed ? [] : this.emulatorSlot.saveImages(paintedSeq)
 
   getVisibleProjection(): TerminalVisibleProjectionSnapshot | null {
     const base = this.disposed ? null : this.emulatorSlot.getVisibleProjection()

@@ -21,7 +21,7 @@ export function emitRuntimeClientWindowEvent(
   event: RuntimeClientEvent
 ): boolean {
   if (event.type === 'settingsChanged') {
-    if (event.keys.includes('disabledTuiAgents')) {
+    if (event.keys.includes('disabledTuiAgents') || event.keys.includes('customCliAgents')) {
       hostAgentAvailabilityChanged(environmentId)
     }
     return true

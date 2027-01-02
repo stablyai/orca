@@ -2,7 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import { toRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   closeAdmittedEnvironmentStore,
@@ -529,6 +531,11 @@ it('focuses direct remote custom ACP and CLI launches on the local desktop and w
       cwd: '/tmp',
       json: true
     })
+    expect(remoteCall).toHaveBeenLastCalledWith('customAcpAgent.launch', {
+      agent: 'remote-acp',
+      worktree: 'id:repo-1::/srv/app',
+      presentation: 'background'
+    })
     expect(revealCalls).toEqual([
       {
         worktreeId: 'repo-1::/srv/app',
@@ -599,6 +606,48 @@ it('focuses direct remote custom ACP and CLI launches on the local desktop and w
     expect(String(log.mock.lastCall?.[0])).toContain(
       '--environment other-mac --terminal term-remote-focus'
     )
+
+    desktopNavigated = true
+    revealCalls.length = 0
+    const relayedEnvironmentId = toRelayedWslHostEnvironmentId({
+      pairedEnvironmentId: saved.id,
+      hostEnvironmentId: 'wsl:Ubuntu'
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler uses call, isRemote, environmentSelector, and userDataPath.
+    const relayedClient = {
+      call: remoteCall,
+      isRemote: true,
+      environmentSelector: relayedEnvironmentId,
+      userDataPath
+    } as unknown as RuntimeClient
+    await AGENT_LAUNCH_HANDLERS['agent launch']!({
+      flags: new Map<string, string | boolean>([
+        ['agent', 'remote-cli'],
+        ['surface', 'terminal'],
+        ['worktree', 'id:repo-1::/srv/app'],
+        ['environment', relayedEnvironmentId],
+        ['focus', true]
+      ]),
+      client: relayedClient,
+      cwd: '/tmp',
+      json: true
+    })
+    expect(remoteCall).toHaveBeenLastCalledWith('customCliAgent.launch', {
+      agent: 'remote-cli',
+      worktree: 'id:repo-1::/srv/app',
+      presentation: 'background'
+    })
+    expect(revealCalls).toEqual([
+      {
+        worktreeId: 'repo-1::/srv/app',
+        tabId: 'tab-remote-focus',
+        leafId: '33333333-3333-4333-8333-333333333333',
+        executionHostId: toRuntimeExecutionHostId(relayedEnvironmentId)
+      }
+    ])
+    expect(JSON.parse(String(log.mock.lastCall?.[0]))).not.toMatchObject({
+      result: { warning: expect.any(String) }
+    })
   } finally {
     await closeAdmittedEnvironmentStore()
     rmSync(userDataPath, { recursive: true, force: true })
