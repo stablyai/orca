@@ -1,12 +1,15 @@
-import { expect, it } from 'vitest'
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { expect, it, vi } from 'vitest'
 import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '#shared/agent-session/journal/agent-session-reply-boundary'
 import type { BotItemNoteView } from '#shared/bots/items/bot-item-note'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import {
-  mobileNativeChatEarlierSetupRows,
-  noteMobileNativeChatSetupRowsSubset
-} from '../bot-cards/mobile-native-chat-setup-run'
+import { useMobileNativeChatTurnDisclosure } from '../turn-state/use-mobile-native-chat-turn-disclosure'
 import { mobileBotUpdateGroups } from './mobile-bot-update-groups'
+
+vi.mock('react-native', () => ({
+  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }
+}))
 import type { MobileNativeChatTurnRow } from './use-mobile-native-chat-row-props'
 import {
   botTurnAskedQuestions,
@@ -143,10 +146,8 @@ it('orders waiting ask cards after same-segment prose and isolates post-mail clo
   ])
   expect(ordered.rows[3]).toBe(ask)
   expect(ordered.turnKeys).toEqual(sharedKeys)
-  noteMobileNativeChatSetupRowsSubset(ordered.rows, rows)
-  expect(mobileNativeChatEarlierSetupRows(ordered.rows).size).toBe(0)
 
-  // Earlier Google setup card indices must be computed after ask reordering so the reply stays visible.
+  // Real disclosure -> effects -> resolveRow hides the outdated setup card, never the reply moved before the ask.
   const setupCard = (id: string): NativeChatMessage =>
     msg(id, 'system', {
       blocks: [
@@ -154,25 +155,37 @@ it('orders waiting ask cards after same-segment prose and isolates post-mail clo
       ]
     })
   const withSetup = [
+    msg('u_setup', 'user', { blocks: [{ type: 'text', text: 'Set up Google' }] }),
     msg('n_setup_ask', 'system', { botItemNote: askNote('w20', 'i1') }),
     setupCard('s_old'),
     msg('a_reply', 'assistant', { blocks: [{ type: 'text', text: 'Please confirm.' }] }),
     setupCard('s_new')
   ]
-  const setupKeys = ['u1', 'u1', 'u1', 'u1']
-  const reorderedSetup = orderBotTurnAsks(foldBotTurnNotes(withSetup, setupKeys), setupKeys)
-  noteMobileNativeChatSetupRowsSubset(reorderedSetup.rows, withSetup)
-  expect(reorderedSetup.rows.map((row) => row.id)).toEqual([
-    's_old',
-    'a_reply',
-    'n_setup_ask',
-    's_new'
-  ])
-  expect(
-    [...mobileNativeChatEarlierSetupRows(reorderedSetup.rows)].map(
-      (index) => reorderedSetup.rows[index]?.id
-    )
-  ).toEqual(['s_old'])
+  let disclosure: ReturnType<typeof useMobileNativeChatTurnDisclosure> | null = null
+  function Probe(): null {
+    disclosure = useMobileNativeChatTurnDisclosure({
+      messages: withSetup,
+      enabled: true,
+      isWorking: false,
+      scopeKey: 's1'
+    })
+    return null
+  }
+  let renderer: ReactTestRenderer | undefined
+  try {
+    act(() => {
+      renderer = create(createElement(Probe))
+    })
+    const { listMessages, resolveRow } = disclosure!
+    const ids = listMessages.map((row) => row.id)
+    expect(ids.indexOf('a_reply')).toBeLessThan(ids.indexOf('n_setup_ask'))
+    const replyIndex = ids.indexOf('a_reply')
+    const oldSetupIndex = ids.indexOf('s_old')
+    expect(resolveRow(replyIndex, listMessages[replyIndex]!).foldedAway).toBeUndefined()
+    expect(resolveRow(oldSetupIndex, listMessages[oldSetupIndex]!).foldedAway).toBe(true)
+  } finally {
+    act(() => renderer?.unmount())
+  }
 })
 
 const answersFor = (...entries: [uid: string, questionId: string, eventIds: string[]][]) =>
