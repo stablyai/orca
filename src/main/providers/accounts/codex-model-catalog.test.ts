@@ -110,7 +110,10 @@ describe('Codex account selection by model', () => {
         cooldowns,
         launchEnv: {},
         activeAccount: { id: 'a', home: a },
-        affectedChats: models.map((model) => ({ model })),
+        affectedChats: models.map((model) => ({
+          accountHome: { variable: 'CODEX_HOME', path: a },
+          model
+        })),
         skipHistoryCheck: true,
         now: NOW
       })

@@ -81,19 +81,18 @@ function savedAccountScope(
   }
 }
 
-const stoppedModel = (record: AgentSessionRecord, cut: HostUsageLimitCut) =>
+const stoppedModel = (record: AgentSessionRecord, cut: Pick<HostUsageLimitCut, 'model'>) =>
   cut.model ?? record.options?.model
 
-const modelSource = (
-  record: AgentSessionRecord,
-  hit: { home?: AgentSessionAccountHome | null; accountId?: string | null }
-) => ({
+const modelSource = (record: AgentSessionRecord, hit: ReturnType<typeof usageLimitCutLaunch>) => ({
   home: agentSessionAccountHomePath(hit.home ?? record.accountHome) ?? undefined,
-  accountId: hit.accountId
+  accountId: hit.route === 'system' ? null : hit.accountId
 })
 
-const holdsStoppedModel = (cut: HostUsageLimitCut, renewed?: boolean) =>
-  !renewed && !cut.signedOut && !cut.switchOnly
+const holdsStoppedModel = (
+  cut: Pick<HostUsageLimitCut, 'signedOut' | 'switchOnly'>,
+  renewed?: boolean
+) => !renewed && !cut.signedOut && !cut.switchOnly
 
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
