@@ -134,7 +134,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
   args.timing.recordExecutionHost(localWorktreeCreateExecutionHost(gitExecOptions))
   if (!hasRepoWorktreeBasePath(repo)) {
     // Refuses an unreadable WSL home; one that was read stays cached for the roots below.
-    await resolveCreateWorkspaceRoot(repo, pathSettings)
+    await traceCreate('resolve_workspace_root', resolveCreateWorkspaceRoot, repo, pathSettings)
   }
   // Resolve ask setup before Git work; checking after add formerly orphaned refused worktrees.
   if ((await traceCreate('read_hooks', () => getEffectiveHooksAsync(repo)))?.scripts.setup) {
