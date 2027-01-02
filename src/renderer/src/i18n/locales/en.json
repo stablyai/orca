@@ -436,7 +436,9 @@
       "detailsRow": "Details row"
     },
     "agentMarkStack": {
-      "summary": "{{agents}} · {{status}}"
+      "summary": "{{agents}} · {{status}}",
+      "collapse": "Collapse workspace",
+      "expand": "Expand workspace"
     },
     "projectWindow": {
       "searchProject": "Search {{project}}",

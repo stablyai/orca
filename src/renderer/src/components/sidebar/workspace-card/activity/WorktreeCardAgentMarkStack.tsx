@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo } from 'react'
 import { Activity, ChevronDown, MoreHorizontal } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -350,27 +349,20 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     return null
   }
 
+  const toggleLabel = compactRootListExpanded
+    ? t('sidebar.agentMarkStack.collapse', 'Collapse workspace')
+    : t('sidebar.agentMarkStack.expand', 'Expand workspace')
+
   return (
-    <Button
-      variant="sidebar-chip"
-      size="chip-flush"
-      type="button"
-      draggable={false}
-      data-worktree-agent-mark-stack=""
-      data-worktree-card-identity-indicator=""
-      aria-expanded={compactRootListExpanded}
-      aria-label={accessibleSummary}
+    <span
       title={accessibleSummary}
-      onClick={handleClick}
-      onDoubleClick={handleDoubleClick}
-      onPointerDown={handlePointerDown}
+      data-worktree-card-identity-indicator=""
+      className="group/agent-stack inline-flex items-center gap-0.5 text-muted-foreground hover:text-foreground"
       onPointerEnter={hover?.onPointerEnter}
       onPointerLeave={hover?.onPointerLeave}
       onFocus={hover?.onFocus}
-      onKeyDown={handleKeyDown}
-      className="group/agent-stack"
     >
-      <span className="inline-flex items-center gap-0.5">
+      <span role="img" aria-label={accessibleSummary} className="inline-flex items-center gap-0.5">
         {marks.map(({ paneKey, kind, badge }) => (
           <span
             key={paneKey}
@@ -380,7 +372,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
               agentType={kind}
               active={badge !== null}
               className={cn(
-                'transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:contrast-150 dark:group-hover/agent-stack:brightness-115 group-focus-visible/agent-stack:opacity-100 group-focus-visible/agent-stack:contrast-150 dark:group-focus-visible/agent-stack:brightness-115 motion-reduce:transition-none',
+                'transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:contrast-150 dark:group-hover/agent-stack:brightness-115 group-has-[:focus-visible]/agent-stack:opacity-100 group-has-[:focus-visible]/agent-stack:contrast-150 dark:group-has-[:focus-visible]/agent-stack:brightness-115 motion-reduce:transition-none',
                 compactRootListExpanded && 'opacity-100 contrast-150 dark:brightness-115',
                 badge === 'monitoring' && MONITORING_LOGO_CUTOUT_CLASS
               )}
@@ -388,22 +380,35 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
             {badge ? <MarkBadgeGlyph badge={badge} /> : null}
           </span>
         ))}
+        {totalCount > marks.length ? (
+          <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center">
+            <MoreHorizontal aria-hidden="true" className="size-2.5 shrink-0 text-muted-foreground" />
+            {overflowBadge ? <MarkBadgeGlyph badge={overflowBadge} /> : null}
+          </span>
+        ) : null}
       </span>
-      {totalCount > marks.length ? (
-        <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center">
-          <MoreHorizontal aria-hidden="true" className="size-2.5 shrink-0 text-muted-foreground" />
-          {overflowBadge ? <MarkBadgeGlyph badge={overflowBadge} /> : null}
-        </span>
-      ) : null}
-      <ChevronDown
-        aria-hidden="true"
-        className={cn(
-          'size-2.5 shrink-0 text-muted-foreground transition-[opacity,transform] motion-reduce:transition-none',
-          compactRootListExpanded
-            ? 'opacity-100'
-            : '-rotate-90 opacity-0 group-hover/agent-stack:opacity-100 group-focus-visible/agent-stack:opacity-100'
-        )}
-      />
-    </Button>
+      <button
+        type="button"
+        draggable={false}
+        data-worktree-agent-mark-stack=""
+        aria-expanded={compactRootListExpanded}
+        aria-label={toggleLabel}
+        onClick={handleClick}
+        onDoubleClick={handleDoubleClick}
+        onPointerDown={handlePointerDown}
+        onKeyDown={handleKeyDown}
+        className="relative inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-none before:absolute before:-inset-y-1 before:left-0 before:-right-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            'size-2.5 shrink-0 text-muted-foreground transition-[opacity,transform] motion-reduce:transition-none',
+            compactRootListExpanded
+              ? 'opacity-100'
+              : '-rotate-90 opacity-0 group-hover/agent-stack:opacity-100 group-has-[:focus-visible]/agent-stack:opacity-100'
+          )}
+        />
+      </button>
+    </span>
   )
 })
