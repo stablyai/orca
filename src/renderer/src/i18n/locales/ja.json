@@ -33307,6 +33307,7 @@
       "manualSortSwitchDescription": "「手動」では、ボットはドロップした位置に残ります。",
       "hidePaused": "一時停止中のボットを非表示",
       "workerDisplay": "ワーカーの表示設定",
+      "showCollapsedAvatars": "折りたたみ時にアバターを表示",
       "hideSleepingWorkers": "スリープ中のワーカーを非表示",
       "hideSleepingWorkersAria": "ボットのワーカーワークスペースのうち、何も実行していないものを非表示にする",
       "activeFilters_one": "ボットのオプション（{{count}} 件のフィルターが有効）",

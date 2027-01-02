@@ -1,6 +1,7 @@
 import React from 'react'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { BotSidebarEntry } from '../../../../../shared/bots/sidebar/bot-sidebar-entries'
@@ -65,6 +66,12 @@ export function BotSidebarSectionHeader({
 }): React.JSX.Element {
   const t = useTranslate()
   const folders = React.useContext(FolderMenuContext)
+  const showPreview = useAppStoreKeyWhen(
+    collapsed,
+    'botSidebarView',
+    (view) => view.showCollapsedAvatars,
+    false
+  )
   const collapseLabel = collapsed
     ? t('bots.section.expand', 'Expand Bots')
     : t('bots.section.collapse', 'Collapse Bots')
@@ -102,7 +109,7 @@ export function BotSidebarSectionHeader({
         ) : null
       }
       summary={
-        collapsed ? (
+        showPreview ? (
           <BotCollapsedPreview
             facts={facts}
             pinned={pinned}

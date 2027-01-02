@@ -33904,6 +33904,7 @@
       "manualSortSwitchDescription": "Con el orden «Manual», los bots se quedan donde los sueltas.",
       "hidePaused": "Ocultar bots en pausa",
       "workerDisplay": "Visualización de trabajadores",
+      "showCollapsedAvatars": "Mostrar avatares al contraer",
       "hideSleepingWorkers": "Ocultar trabajadores en reposo",
       "hideSleepingWorkersAria": "Ocultar los espacios de trabajo de trabajadores de un bot que no tienen nada en ejecución",
       "hideShared": "Ocultar agentes compartidos",

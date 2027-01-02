@@ -1,5 +1,13 @@
 import React from 'react'
-import { FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import {
+  FunnelX,
+  GitBranch,
+  Moon,
+  Pause,
+  SquareArrowOutUpRight,
+  UserRound,
+  Users
+} from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   DropdownMenuItem,
@@ -147,6 +155,12 @@ export function BotSidebarOptionsMenu({
           />
         </DropdownMenuSubContent>
       </DropdownMenuSub>
+      <FilterToggleRow
+        icon={<UserRound className="size-3.5" />}
+        label={t('bots.options.showCollapsedAvatars', 'Show avatars when collapsed')}
+        checked={view.showCollapsedAvatars}
+        onChange={(showCollapsedAvatars) => setView({ showCollapsedAvatars })}
+      />
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />
       <FilterToggleRow

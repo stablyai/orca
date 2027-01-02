@@ -33115,6 +33115,7 @@
       "manualSortSwitchDescription": "Bei „Manuell“ bleiben Bots dort, wo du sie ablegst.",
       "hidePaused": "Pausierte Bots ausblenden",
       "workerDisplay": "Worker-Anzeige",
+      "showCollapsedAvatars": "Avatare im eingeklappten Zustand anzeigen",
       "hideSleepingWorkers": "Ruhende Worker ausblenden",
       "hideSleepingWorkersAria": "Worker-Arbeitsbereiche eines Bots ausblenden, in denen nichts läuft",
       "hideShared": "Geteilte Agenten ausblenden",
