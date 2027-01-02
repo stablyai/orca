@@ -30,7 +30,8 @@ export function buildInlineReviewComments(
         url: comment.url,
         bodyImageUrls: comment.bodyImageUrls,
         canDelete: false,
-        canEdit: false
+        canEdit: false,
+        isResolved: comment.isResolved
       }
     ]
   })

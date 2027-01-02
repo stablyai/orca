@@ -1,5 +1,5 @@
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import { CornerDownLeft, Pencil, Trash } from 'lucide-react'
+import { ChevronDown, ChevronRight, CornerDownLeft, Pencil, Trash } from 'lucide-react'
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { getDiffCommentLineMetaLabel } from './diff-comment-line-meta-label'
@@ -35,6 +35,7 @@ type Props = {
   postedAt?: string
   url?: string
   bodyImageUrls?: Record<string, string>
+  isResolved?: boolean
   onDelete?: () => void
   // Monaco zones do not auto-measure; notify the decorator when wrapping/growth needs a new heightInPx.
   onContentResize?: () => void
@@ -55,6 +56,7 @@ export function DiffCommentCard({
   postedAt,
   url,
   bodyImageUrls,
+  isResolved,
   onDelete,
   onContentResize,
   observeRenderedSize,
@@ -64,6 +66,13 @@ export function DiffCommentCard({
   const t = useTranslate()
   // Zone cards live in separate React roots, so subscribe directly to language changes.
   useUiLanguageRevision()
+  const resolved = isResolved === true
+  const [prevResolved, setPrevResolved] = useState(resolved)
+  const [isCollapsed, setIsCollapsed] = useState(resolved)
+  if (prevResolved !== resolved) {
+    setPrevResolved(resolved)
+    setIsCollapsed(resolved)
+  }
   const [startedEdit, setStartedEdit] = useState(false)
   const {
     body: unsentEdit,
@@ -144,6 +153,11 @@ export function DiffCommentCard({
     startedEditRef.current = startedEdit
   }, [startedEdit])
 
+  // Notify Monaco immediately when a card mounts collapsed or toggles so its zone height stays tight.
+  useLayoutEffect(() => {
+    onContentResizeRef.current?.()
+  }, [isCollapsed])
+
   // Measure the newly edited textarea before paint so its view zone cannot jump on the next frame.
   useLayoutEffect(() => {
     const wasEditing = wasEditingRef.current
@@ -219,16 +233,39 @@ export function DiffCommentCard({
       <div className="orca-diff-comment-content-col">
         {/* Header Row */}
         <div className="orca-diff-comment-header">
-          <div className="orca-diff-comment-meta-group">{metaText}</div>
+          {isResolved ? (
+            <button
+              type="button"
+              className="orca-diff-comment-meta-group flex items-center gap-1 text-left hover:text-foreground cursor-pointer"
+              aria-expanded={!isCollapsed}
+              onClick={(ev) => {
+                ev.preventDefault()
+                ev.stopPropagation()
+                setIsCollapsed((prev) => !prev)
+              }}
+            >
+              {isCollapsed ? (
+                <ChevronRight className="size-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="size-3 shrink-0" aria-hidden="true" />
+              )}
+              <span>{metaText}</span>
+              <span className="ml-1 rounded bg-muted px-1 py-0.5 text-[10px] font-medium leading-none text-muted-foreground">
+                {t('auto.components.diff.comments.DiffCommentCard.resolved', 'Resolved')}
+              </span>
+            </button>
+          ) : (
+            <div className="orca-diff-comment-meta-group">{metaText}</div>
+          )}
 
-          {/* Action buttons pill (only shown if not editing) */}
-          {!editing && (
+          {/* Action buttons pill (only shown if not editing; collapsed keeps only Open) */}
+          {!editing && (!isCollapsed || Boolean(url)) && (
             <div
               className="orca-diff-comment-actions-pill"
               onMouseDown={(ev) => ev.stopPropagation()}
             >
-              {headerActions}
-              {headerActions && (url || onSubmitEdit || onDelete) && (
+              {!isCollapsed && headerActions}
+              {!isCollapsed && headerActions && (url || onSubmitEdit || onDelete) && (
                 <span className="orca-diff-comment-pill-divider" />
               )}
               {url && (
@@ -252,12 +289,12 @@ export function DiffCommentCard({
                   >
                     {t('auto.components.diff.comments.DiffCommentCard.6978871a3d', 'Open')}
                   </button>
-                  {(onSubmitEdit || onDelete) && (
+                  {!isCollapsed && (onSubmitEdit || onDelete) && (
                     <span className="orca-diff-comment-pill-divider" />
                   )}
                 </>
               )}
-              {onSubmitEdit && (
+              {!isCollapsed && onSubmitEdit && (
                 <>
                   <button
                     type="button"
@@ -281,7 +318,7 @@ export function DiffCommentCard({
                   {onDelete && <span className="orca-diff-comment-pill-divider" />}
                 </>
               )}
-              {onDelete && (
+              {!isCollapsed && onDelete && (
                 <button
                   type="button"
                   className="orca-diff-comment-pill-btn orca-diff-comment-pill-btn-danger"
@@ -306,78 +343,87 @@ export function DiffCommentCard({
           )}
         </div>
 
-        {/* Quote Block */}
-        <DiffCommentQuote quote={quote} />
+        {!isCollapsed && (
+          <>
+            {/* Quote Block */}
+            <DiffCommentQuote quote={quote} />
 
-        {/* Body or Edit Mode */}
-        {editing ? (
-          <div className="flex flex-col gap-2 mt-1">
-            <ImeTextarea
-              ref={textareaRef}
-              aria-label={t(
-                'auto.components.diff.comments.DiffCommentCard.cad3384faa',
-                'Edit note'
-              )}
-              className="orca-diff-comment-popover-textarea"
-              value={draft}
-              readOnly={submitting}
-              onChange={(e) => {
-                setUnsentEdit(e.target.value)
-                // The typed text alone keeps the box open now, so a save closes it in every split.
-                setStartedEdit(false)
-                // Why: rich-review layout measures every note; skip it when this card stayed put.
-                if (fitNoteField(e.currentTarget)) {
-                  onContentResizeRef.current?.()
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  e.preventDefault()
-                  if (submitting) {
-                    return
-                  }
-                  handleCancel()
-                  return
-                }
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.shiftKey && !e.altKey) {
-                  e.preventDefault()
-                  if (!canSubmit) {
-                    return
-                  }
-                  void handleSubmit()
-                }
-              }}
-              rows={3}
-            />
-            <div className="orca-diff-comment-popover-footer">
-              <Button variant="ghost" size="sm" onClick={handleCancel} disabled={submitting}>
-                {t('auto.components.diff.comments.DiffCommentCard.0203bed775', 'Cancel')}
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => void handleSubmit()}
-                disabled={!canSubmit}
-                title={
-                  submitting
-                    ? t('auto.components.diff.comments.DiffCommentCard.bb0a55f856', 'Saving…')
-                    : undefined
-                }
-              >
-                {t('auto.components.diff.comments.DiffCommentCard.109a791e7b', 'Save')}
-                <CornerDownLeft className="ml-1 size-3 opacity-70" />
-              </Button>
-            </div>
-          </div>
-        ) : author === undefined ? (
-          <div className="orca-diff-comment-body">{body}</div>
-        ) : (
-          <CommentMarkdown
-            content={body}
-            bodyImageUrls={bodyImageUrls}
-            variant="document"
-            extension={gitHubEmojiMarkdown}
-            className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
-          />
+            {/* Body or Edit Mode */}
+            {editing ? (
+              <div className="flex flex-col gap-2 mt-1">
+                <ImeTextarea
+                  ref={textareaRef}
+                  aria-label={t(
+                    'auto.components.diff.comments.DiffCommentCard.cad3384faa',
+                    'Edit note'
+                  )}
+                  className="orca-diff-comment-popover-textarea"
+                  value={draft}
+                  readOnly={submitting}
+                  onChange={(e) => {
+                    setUnsentEdit(e.target.value)
+                    // The typed text alone keeps the box open now, so a save closes it in every split.
+                    setStartedEdit(false)
+                    // Why: rich-review layout measures every note; skip it when this card stayed put.
+                    if (fitNoteField(e.currentTarget)) {
+                      onContentResizeRef.current?.()
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault()
+                      if (submitting) {
+                        return
+                      }
+                      handleCancel()
+                      return
+                    }
+                    if (
+                      e.key === 'Enter' &&
+                      !e.nativeEvent.isComposing &&
+                      !e.shiftKey &&
+                      !e.altKey
+                    ) {
+                      e.preventDefault()
+                      if (!canSubmit) {
+                        return
+                      }
+                      void handleSubmit()
+                    }
+                  }}
+                  rows={3}
+                />
+                <div className="orca-diff-comment-popover-footer">
+                  <Button variant="ghost" size="sm" onClick={handleCancel} disabled={submitting}>
+                    {t('auto.components.diff.comments.DiffCommentCard.0203bed775', 'Cancel')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => void handleSubmit()}
+                    disabled={!canSubmit}
+                    title={
+                      submitting
+                        ? t('auto.components.diff.comments.DiffCommentCard.bb0a55f856', 'Saving…')
+                        : undefined
+                    }
+                  >
+                    {t('auto.components.diff.comments.DiffCommentCard.109a791e7b', 'Save')}
+                    <CornerDownLeft className="ml-1 size-3 opacity-70" />
+                  </Button>
+                </div>
+              </div>
+            ) : author === undefined ? (
+              <div className="orca-diff-comment-body">{body}</div>
+            ) : (
+              <CommentMarkdown
+                content={body}
+                bodyImageUrls={bodyImageUrls}
+                variant="document"
+                extension={gitHubEmojiMarkdown}
+                className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
+              />
+            )}
+          </>
         )}
       </div>
     </div>

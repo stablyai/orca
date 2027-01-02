@@ -33,6 +33,7 @@ export function getRenderSignature(
     bodyImageUrls: comment.bodyImageUrls ?? null,
     canDelete: comment.canDelete ?? null,
     canEdit: comment.canEdit ?? null,
+    isResolved: comment.isResolved ?? null,
     sendPrompt: formatCommentPrompt ? formatCommentPrompt(comment) : null
   })
 }
@@ -105,6 +106,7 @@ export function renderDiffCommentZoneCard(
           postedAt={comment.postedAt}
           url={comment.url}
           bodyImageUrls={comment.bodyImageUrls}
+          isResolved={comment.isResolved}
           onDelete={
             comment.canDelete === false ? undefined : () => onDeleteCommentRef.current(comment.id)
           }
