@@ -44,6 +44,7 @@ import { setLocalGitRuntimeRouter } from '../../../git/command-runner/host-routi
 import { getReviewBranchSource, getTrackedUpstreamBranch } from './tracked-upstream-branch'
 import {
   getTrackedUpstreamRoute,
+  reviewBranchSourceSnapshotStore,
   trackedUpstreamSnapshotCache,
   trackedUpstreamSnapshotGenerations,
   trackedUpstreamSnapshotInFlight
@@ -107,6 +108,10 @@ function entryFor(path = REPO) {
   return trackedUpstreamSnapshotCache.get(getTrackedUpstreamRoute(path).cacheKey)
 }
 
+function reviewEntryFor(path = REPO) {
+  return reviewBranchSourceSnapshotStore.cache.get(getTrackedUpstreamRoute(path).cacheKey)
+}
+
 async function publishUpstreamOnly(upstream = 'refs/remotes/origin/feature'): Promise<void> {
   const lookup = getTrackedUpstreamBranch(REPO, 'feature')
   await answerRefs(upstream)
@@ -123,6 +128,9 @@ beforeEach(() => {
   trackedUpstreamSnapshotCache.clear()
   trackedUpstreamSnapshotInFlight.clear()
   trackedUpstreamSnapshotGenerations.clear()
+  reviewBranchSourceSnapshotStore.cache.clear()
+  reviewBranchSourceSnapshotStore.inFlight.clear()
+  reviewBranchSourceSnapshotStore.generations.clear()
 })
 
 afterEach(() => {
@@ -159,13 +167,13 @@ describe('tracked upstream snapshot concurrency', () => {
     const lookup = getReviewBranchSource(REPO, 'feature')
     await flush()
     h.signature = 'S1'
-    await answerRefs('refs/remotes/origin/feature')
+    expect(h.pending.some((call) => call.args[0] === 'for-each-ref')).toBe(false)
     await answerResolver('fork')
-    expect(entryFor()).toBeUndefined()
-    await answerRefs('refs/remotes/origin/feature')
+    expect(reviewEntryFor()).toBeUndefined()
     await answerResolver()
     await expect(lookup).resolves.toMatchObject({ remoteName: 'origin' })
-    expect(entryFor()?.gitConfigSignature).toBe('S1')
+    expect(reviewEntryFor()?.gitConfigSignature).toBe('S1')
+    expect(entryFor()).toBeUndefined()
   })
 
   it('makes a waiter that joined after a config edit re-probe instead of taking the older read', async () => {

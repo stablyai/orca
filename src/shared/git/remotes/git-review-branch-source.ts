@@ -203,6 +203,8 @@ function otherTrackedBranch(
 
 export type GitReviewBranchSourceResolver = {
   resolve: (branch: string) => GitReviewBranchSource | Error
+  /** True when Git config names a merge target for the branch (`branch.<name>.merge`). */
+  hasTrackingConfig: (branch: string) => boolean
   remoteNames: string[]
 }
 
@@ -296,7 +298,9 @@ export async function createGitReviewBranchSourceResolver(
     resolved.set(branch, result)
     return result
   }
-  return { resolve, remoteNames: [...remotes.keys()] }
+  const hasTrackingConfig = (branch: string): boolean =>
+    (config.get(`branch.${branch}.merge`)?.length ?? 0) > 0
+  return { resolve, hasTrackingConfig, remoteNames: [...remotes.keys()] }
 }
 
 /** `gh pr checkout` tracks refs/pull/N/head when it cannot push to the fork's branch. */

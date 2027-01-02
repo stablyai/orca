@@ -38,14 +38,26 @@ export type TrackedUpstreamSnapshotProbeResult = TrackedUpstreamSnapshot & {
   probeFailed: boolean
 }
 
-export const trackedUpstreamSnapshotCache = new Map<string, TrackedUpstreamSnapshotCacheEntry>()
+type TrackedUpstreamSnapshotStore = {
+  cache: Map<string, TrackedUpstreamSnapshotCacheEntry>
+  inFlight: Map<string, Promise<TrackedUpstreamSnapshotProbeResult>>
+  generations: Map<string, symbol>
+}
 
-export const trackedUpstreamSnapshotInFlight = new Map<
-  string,
-  Promise<TrackedUpstreamSnapshotProbeResult>
->()
+function createTrackedUpstreamSnapshotStore(): TrackedUpstreamSnapshotStore {
+  return {
+    cache: new Map(),
+    inFlight: new Map(),
+    generations: new Map()
+  }
+}
 
-export const trackedUpstreamSnapshotGenerations = new Map<string, symbol>()
+export const trackedUpstreamSnapshotStore = createTrackedUpstreamSnapshotStore()
+export const reviewBranchSourceSnapshotStore = createTrackedUpstreamSnapshotStore()
+
+export const trackedUpstreamSnapshotCache = trackedUpstreamSnapshotStore.cache
+export const trackedUpstreamSnapshotInFlight = trackedUpstreamSnapshotStore.inFlight
+export const trackedUpstreamSnapshotGenerations = trackedUpstreamSnapshotStore.generations
 
 let trackedUpstreamSnapshotPublishSeq = 0
 
@@ -55,53 +67,65 @@ export function currentTrackedUpstreamSnapshotPublishSeq(): number {
 
 export function publishTrackedUpstreamSnapshot(
   cacheKey: string,
-  entry: Omit<TrackedUpstreamSnapshotCacheEntry, 'publishedSeq'>
+  entry: Omit<TrackedUpstreamSnapshotCacheEntry, 'publishedSeq'>,
+  store: TrackedUpstreamSnapshotStore = trackedUpstreamSnapshotStore
 ): void {
   // Re-insert so Map order is publication order, which the FIFO bound below relies on.
-  trackedUpstreamSnapshotCache.delete(cacheKey)
-  trackedUpstreamSnapshotCache.set(cacheKey, {
+  store.cache.delete(cacheKey)
+  store.cache.set(cacheKey, {
     ...entry,
     publishedSeq: ++trackedUpstreamSnapshotPublishSeq
   })
-  pruneTrackedUpstreamSnapshotCache(Date.now())
+  pruneTrackedUpstreamSnapshotCache(Date.now(), store.cache)
 }
 
 /** Drop only the entry the caller judged stale; another probe may have replaced it meanwhile. */
 export function deleteTrackedUpstreamSnapshot(
   cacheKey: string,
-  entry: TrackedUpstreamSnapshotCacheEntry
+  entry: TrackedUpstreamSnapshotCacheEntry,
+  store: TrackedUpstreamSnapshotStore = trackedUpstreamSnapshotStore
 ): void {
-  if (trackedUpstreamSnapshotCache.get(cacheKey) === entry) {
-    trackedUpstreamSnapshotCache.delete(cacheKey)
+  if (store.cache.get(cacheKey) === entry) {
+    store.cache.delete(cacheKey)
   }
 }
 
-export function beginTrackedUpstreamSnapshotProbe(cacheKey: string): symbol {
+export function beginTrackedUpstreamSnapshotProbe(
+  cacheKey: string,
+  store: TrackedUpstreamSnapshotStore = trackedUpstreamSnapshotStore
+): symbol {
   const generation = Symbol()
-  trackedUpstreamSnapshotGenerations.set(cacheKey, generation)
+  store.generations.set(cacheKey, generation)
   return generation
 }
 
-export function finishTrackedUpstreamSnapshotProbe(cacheKey: string, generation: symbol): void {
+export function finishTrackedUpstreamSnapshotProbe(
+  cacheKey: string,
+  generation: symbol,
+  store: TrackedUpstreamSnapshotStore = trackedUpstreamSnapshotStore
+): void {
   // Generation guards matter only for active probes; completed keys must not leak identities.
-  if (trackedUpstreamSnapshotGenerations.get(cacheKey) === generation) {
-    trackedUpstreamSnapshotGenerations.delete(cacheKey)
+  if (store.generations.get(cacheKey) === generation) {
+    store.generations.delete(cacheKey)
   }
 }
 
-function pruneTrackedUpstreamSnapshotCache(now: number): void {
-  for (const [cacheKey, cached] of trackedUpstreamSnapshotCache) {
+function pruneTrackedUpstreamSnapshotCache(
+  now: number,
+  cache: Map<string, TrackedUpstreamSnapshotCacheEntry>
+): void {
+  for (const [cacheKey, cached] of cache) {
     if (cached.expiresAt <= now) {
-      trackedUpstreamSnapshotCache.delete(cacheKey)
+      cache.delete(cacheKey)
     }
   }
   // Workspace/runtime churn can exceed a memory budget before any TTL expires.
-  while (trackedUpstreamSnapshotCache.size > TRACKED_UPSTREAM_SNAPSHOT_CACHE_MAX_ENTRIES) {
-    const oldestKey = trackedUpstreamSnapshotCache.keys().next().value
+  while (cache.size > TRACKED_UPSTREAM_SNAPSHOT_CACHE_MAX_ENTRIES) {
+    const oldestKey = cache.keys().next().value
     if (oldestKey === undefined) {
       break
     }
-    trackedUpstreamSnapshotCache.delete(oldestKey)
+    cache.delete(oldestKey)
   }
 }
 

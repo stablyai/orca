@@ -26,8 +26,13 @@ vi.mock('../../../git/command-runner/git-exec-file', async (importOriginal) => {
 })
 
 import { secondaryHeadReaders } from './branch-review-heads'
-import { getReviewBranchSource, getTrackedUpstreamBranch } from './tracked-upstream-branch'
 import {
+  getReviewBranchSource,
+  getTrackedUpstreamBranch,
+  getUntrackedPushRemoteNames
+} from './tracked-upstream-branch'
+import {
+  reviewBranchSourceSnapshotStore,
   trackedUpstreamSnapshotCache,
   trackedUpstreamSnapshotGenerations,
   trackedUpstreamSnapshotInFlight
@@ -48,6 +53,9 @@ beforeEach(async () => {
   trackedUpstreamSnapshotCache.clear()
   trackedUpstreamSnapshotInFlight.clear()
   trackedUpstreamSnapshotGenerations.clear()
+  reviewBranchSourceSnapshotStore.cache.clear()
+  reviewBranchSourceSnapshotStore.inFlight.clear()
+  reviewBranchSourceSnapshotStore.generations.clear()
   fixture = await createLinkedWorktreeFixture(roots)
   gitCalls.length = 0
 })
@@ -104,7 +112,7 @@ describe('tracked upstream lookups follow each linked worktree’s effective con
     expect(gitCalls).toEqual([])
     const changed = await getReviewBranchSource(worktreePath, 'feature')
     expect(changed.remoteName).toBe('origin')
-    expect(callsIn(worktreePath)).toHaveLength(3)
+    expect(callsIn(worktreePath)).toEqual(['config --list', 'remote -v'])
   })
 
   it.each([
@@ -153,12 +161,12 @@ describe('tracked upstream lookups follow each linked worktree’s effective con
     ])
     expect(first).toEqual(mainSource)
     expect(second).toEqual(mainSource)
-    expect(callsIn(repoPath)).toHaveLength(3)
+    expect(callsIn(repoPath)).toEqual(['config --list', 'remote -v'])
 
     gitCalls.length = 0
     fixtureGit(repoPath, 'config', 'branch.feature.pushRemote', 'fork')
     await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(linkedSource)
-    expect(callsIn(repoPath)).toHaveLength(3)
+    expect(callsIn(repoPath)).toEqual(['config --list', 'remote -v'])
 
     gitCalls.length = 0
     vi.advanceTimersByTime(15_000)
@@ -167,7 +175,63 @@ describe('tracked upstream lookups follow each linked worktree’s effective con
 
     vi.advanceTimersByTime(20_000)
     await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(linkedSource)
-    expect(callsIn(repoPath)).toHaveLength(3)
+    expect(callsIn(repoPath)).toEqual(['config --list', 'remote -v'])
+  })
+
+  it('reuses a review source snapshot across non-local branches without for-each-ref', async () => {
+    const { repoPath } = fixture
+    await expect(getReviewBranchSource(repoPath, 'deleted-a')).resolves.toEqual({
+      remoteName: 'origin',
+      urls: [ORIGIN_URL],
+      branchName: 'deleted-a',
+      pushBranchName: null
+    })
+    expect(callsIn(repoPath)).toEqual(['config --list', 'remote -v'])
+
+    gitCalls.length = 0
+    await expect(getReviewBranchSource(repoPath, 'deleted-b')).resolves.toEqual({
+      remoteName: 'origin',
+      urls: [ORIGIN_URL],
+      branchName: 'deleted-b',
+      pushBranchName: null
+    })
+    await expect(getReviewBranchSource(repoPath, 'deleted-a')).resolves.toEqual({
+      remoteName: 'origin',
+      urls: [ORIGIN_URL],
+      branchName: 'deleted-a',
+      pushBranchName: null
+    })
+    expect(callsIn(repoPath)).toEqual([])
+  })
+
+  it('skips for-each-ref when cached review config proves a branch is untracked', async () => {
+    const { repoPath } = fixture
+    fixtureGit(repoPath, 'branch', 'untracked-branch')
+
+    await expect(getReviewBranchSource(repoPath, 'untracked-branch')).resolves.toEqual({
+      remoteName: 'origin',
+      urls: [ORIGIN_URL],
+      branchName: 'untracked-branch',
+      pushBranchName: null
+    })
+    gitCalls.length = 0
+
+    await expect(getTrackedUpstreamBranch(repoPath, 'untracked-branch')).resolves.toBeNull()
+    await expect(getUntrackedPushRemoteNames(repoPath, 'untracked-branch')).resolves.toEqual([
+      'origin',
+      'fork'
+    ])
+    expect(callsIn(repoPath)).toEqual([])
+
+    fixtureGit(repoPath, 'config', 'branch.untracked-branch.remote', 'fork')
+    fixtureGit(repoPath, 'config', 'branch.untracked-branch.merge', 'refs/heads/untracked-branch')
+    await expect(getTrackedUpstreamBranch(repoPath, 'untracked-branch')).resolves.toEqual({
+      remoteName: 'fork',
+      branchName: 'untracked-branch'
+    })
+    expect(callsIn(repoPath)).toEqual([
+      'for-each-ref --format=%(refname)%00%(upstream)%00%(upstream:remotename)'
+    ])
   })
 
   it('resolves untracked fork heads across loose, packed, origin, and symref refs', async () => {
