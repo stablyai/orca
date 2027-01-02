@@ -54,7 +54,6 @@ export function withOpenedServeBrowserTab(
       ...(page.groupId ? { groupId: page.groupId } : {})
     },
     now,
-    equalizeGroupSplits,
     (facts) => ({
       ...facts,
       browserTabs: {
@@ -62,7 +61,8 @@ export function withOpenedServeBrowserTab(
         [page.worktreeId]: { ...facts.browserTabs[page.worktreeId], [page.pageId]: state }
       }
     }),
-    (pages) => ({ ...pages, [page.pageId]: [savedPage] })
+    (pages) => ({ ...pages, [page.pageId]: [savedPage] }),
+    { equalizeGroupSplits }
   )
 }
 
@@ -255,8 +255,6 @@ export function withServeBrowserTabProfile(
     page.worktreeId,
     command,
     Date.now(),
-    // A profile change moves no group.
-    false,
     undefined,
     undefined,
     { browserTabsOnly: true }
@@ -287,7 +285,6 @@ export function withClosedServeBrowserTab(
       force: true
     },
     Date.now(),
-    equalizeGroupSplits,
     undefined,
     (pages) => {
       if (!pages || !Object.hasOwn(pages, saved.tabId)) {
@@ -295,6 +292,7 @@ export function withClosedServeBrowserTab(
       }
       const { [saved.tabId]: _closed, ...rest } = pages
       return rest
-    }
+    },
+    { equalizeGroupSplits }
   )
 }

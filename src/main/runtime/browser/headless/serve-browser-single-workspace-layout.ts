@@ -118,12 +118,11 @@ export function applySingleWorkspaceBrowserLayout(
   worktreeId: string,
   command: LayoutCommand,
   now: number,
-  equalizeGroupSplits: boolean,
   customizeFacts?: (facts: LoadedWorkspaceLayout['facts']) => LoadedWorkspaceLayout['facts'],
   updateBrowserPages?: (
     pages: WorkspaceSessionState['browserPagesByWorkspace']
   ) => WorkspaceSessionState['browserPagesByWorkspace'],
-  options?: { browserTabsOnly?: boolean }
+  options?: { browserTabsOnly?: boolean; equalizeGroupSplits?: boolean }
 ): WorkspaceSessionState | null {
   // Shared or unplaced terminal rows may belong to another workspace; fall back to a whole load so ownership stays exact.
   if (hasSharedOrUnplacedTerminalRow(session, worktreeId)) {
@@ -133,7 +132,7 @@ export function applySingleWorkspaceBrowserLayout(
       mintId: randomUUID,
       mintLeafId: randomUUID,
       now: () => now,
-      equalizeGroupSplits
+      equalizeGroupSplits: options?.equalizeGroupSplits
     })
     if (!applied.ok) {
       return null
@@ -154,7 +153,7 @@ export function applySingleWorkspaceBrowserLayout(
     mintId: randomUUID,
     mintLeafId: randomUUID,
     now: () => now,
-    equalizeGroupSplits
+    equalizeGroupSplits: options?.equalizeGroupSplits
   })
   if (!applied.ok) {
     return null
