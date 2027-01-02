@@ -11,7 +11,7 @@ import { otherRelayFrontDoorUrl, relayFrontDoorHost } from './relay-front-doors'
 
 // A healthy open is DNS, TCP, TLS and one edge round trip.
 // Past this the second front door is dialed too; much sooner, slow but working links would dial both.
-export const FRONT_DOOR_STAGGER_MS = 3_500
+const FRONT_DOOR_STAGGER_MS = 3_500
 // The edge answers within its 10 s attach deadline even when the computer does not.
 const SILENT_OPEN_MS = 15_000
 // Given up on sooner, the second leg says nothing: the direct path may just have won.

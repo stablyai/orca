@@ -2,7 +2,7 @@ import type { PairingRelay } from '../../../src/shared/remote-runtime/pairing/mo
 import { hostStatusProbe } from '../transport/connection/host-status-probe-operations'
 import type { MobileRelayPairingJournal } from './mobile-relay-pairing-journal'
 import { RelayOuterError } from '../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
-import { MOBILE_RELAY_CLOSE_CODE } from '../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
+import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
 import type { PairingCandidateClient } from './mobile-relay-physical-client'
 import { RelayDirectorMoveNotNewerError } from './mobile-relay-invite-director'
 import {

@@ -20,7 +20,7 @@ vi.mock('../host-credentials/pairing-keychain', () => ({
 const BUSY = new RelayOuterError(4429, true)
 
 // One dial per outcome: an error the probe rejects with, or a host that answers.
-function relayDials(outcomes: (RelayOuterError | 'answers')[]) {
+function relayDials(outcomes: (Error | 'answers')[]) {
   const dialedAt: number[] = []
   const start = Date.now()
   const connectRelay = vi.fn(() => {
@@ -39,7 +39,7 @@ function relayDials(outcomes: (RelayOuterError | 'answers')[]) {
   return { connectRelay, dialedAt }
 }
 
-function pair(outcomes: (RelayOuterError | 'answers')[], timeoutMs = 25_000) {
+function pair(outcomes: (Error | 'answers')[], timeoutMs = 25_000) {
   const { connectRelay, dialedAt } = relayDials(outcomes)
   const log: string[] = []
   const attempt = startPreProfilePairing({
