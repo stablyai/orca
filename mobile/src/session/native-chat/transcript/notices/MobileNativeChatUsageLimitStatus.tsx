@@ -27,10 +27,7 @@ import {
   nativeChatUsageLimitReached,
   nativeChatUsageLimitText
 } from './native-chat-usage-limit-copy'
-import {
-  useUsageLimitTimePassed,
-  type MobileNativeChatUsageLimit
-} from '../../status/use-mobile-native-chat-usage-limit'
+import { useLimitTimes } from '../../status/use-mobile-native-chat-usage-limit'
 import { MobileNativeChatStateContext } from '../../status/mobile-native-chat-state'
 import { mobileNativeChatStateSentence } from '../../status/mobile-native-chat-state-sentence'
 import {
@@ -40,36 +37,6 @@ import {
 import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
 import { failToast } from '../../../../components/feedback/fail-toast'
 import { triggerError } from '../../../../platform/haptics/haptics'
-
-/** Which times the card names and acts on; only the current limit's card has `actions`. */
-function useLimitTimes(actions: MobileNativeChatUsageLimit | null, resetsAt: number | undefined) {
-  const live = actions !== null
-  // Continue applies at the cut's own reset, or earlier once the host says the chat moved accounts;
-  // a move onto an account itself out of quota waits for that account, even past this reset.
-  const movedOutOfQuota = actions?.limitedAccount !== undefined
-  const resetAt =
-    resetsAt !== undefined && actions?.continueAt !== undefined
-      ? movedOutOfQuota
-        ? actions.continueAt
-        : Math.min(resetsAt, actions.continueAt)
-      : resetsAt
-  const resetPassed = useUsageLimitTimePassed(resetAt, live)
-  // The card names the time the host waits for.
-  const shownAt = actions?.continueAt ?? resetsAt
-  const sameTime = shownAt === resetAt
-  const shownLaterPassed = useUsageLimitTimePassed(sameTime ? undefined : shownAt, live)
-  const shownPassed = sameTime ? resetPassed : shownLaterPassed
-  const switchPassed = useUsageLimitTimePassed(actions?.switchAt, live)
-  return {
-    resetPassed,
-    shownAt,
-    shownPassed,
-    switchAt: switchPassed ? undefined : actions?.switchAt,
-    // Free on another account before this limit's own reset: neither that reset nor "is back" is true.
-    movedFree:
-      shownPassed && !movedOutOfQuota && shownAt !== undefined && shownAt < (resetsAt ?? Infinity)
-  }
-}
 
 /** What a usage stop can offer now; `waits` while going on is up to the person. */
 function useLimitOffer(notice: NativeChatTextBlock | null) {
@@ -145,7 +112,7 @@ function useLimit(notice: NativeChatTextBlock) {
   const { toast } = useContext(MobileNativeChatNoticeContext)
   const shared = useContext(LimitDetailsContext)
   const offer = useLimitOffer(notice)
-  const { limit, actions, shownAt, shownPassed, switchAt, movedFree, auto, autoOn } = offer
+  const { limit, actions, shownAt, shownPassed, switchAt, auto, autoOn } = offer
   const meta = nativeChatUsageLimitMeta(
     { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount },
     t,
@@ -174,7 +141,6 @@ function useLimit(notice: NativeChatTextBlock) {
     ...offer,
     title: nativeChatUsageLimitReached(limit, t),
     meta,
-    isBack: shownPassed && shownAt !== undefined && !movedFree,
     clock: clockAt === undefined ? null : nativeChatUsageLimitClock(clockAt, locale),
     settable: auto !== null && setAuto !== null && auto.autoContinuePending === null,
     flip,
@@ -318,22 +284,26 @@ function UsageLimit({
     details || auto || continueNow || switchAccount
       ? () => shared?.open({ notice, details })
       : undefined
+  const cardText =
+    refused ??
+    (isBack
+      ? nativeChatUsageLimitIsBack(agentName, t)
+      : [
+          nativeChatUsageLimitText(limit.limit, agentName, t),
+          meta && mobileNativeChatStateSentence(meta, t).trim()
+        ]
+          .filter(Boolean)
+          .join(' '))
   return (
-    <View role="group" aria-label={title} accessibilityLiveRegion={docked ? 'none' : 'polite'}>
+    <View
+      role="group"
+      aria-label={docked ? cardText : title}
+      accessibilityLiveRegion={docked ? 'none' : 'polite'}
+    >
       {docked ? (
         <MobileNativeChatStateCard
-          icon={isBack ? Check : Gauge}
-          text={
-            refused ??
-            (isBack
-              ? nativeChatUsageLimitIsBack(agentName, t)
-              : [
-                  nativeChatUsageLimitText(limit.limit, agentName, t),
-                  meta && mobileNativeChatStateSentence(meta, t).trim()
-                ]
-                  .filter(Boolean)
-                  .join(' '))
-          }
+          icon={isBack && refused === null ? Check : Gauge}
+          text={cardText}
           onOpen={showDetails}
           actions={[
             continueNow
