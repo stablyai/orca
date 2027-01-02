@@ -76,17 +76,30 @@ export function useServerSettingValue<T>(args: {
   const regainedContact = contact.regained
   // A slower reply to an earlier write, or one from the previous host, must not undo a later state.
   const generation = useRef(0)
+  // The newest request whose reply is shown or confirmed, so an older one never replaces it.
+  const answered = useRef(0)
   // The failed write whose re-read the effect owes.
   const owedReread = useRef<{ ownerKey: string; written: number } | null>(null)
   // Only the explicit retry forces afterPending so later host switches still share one settings.get.
   const owedRetry = useRef<string | null>(null)
   const settle = useCallback(
-    (owner: string, settings: HostSettingsReply): void => {
+    (owner: string, settings: HostSettingsReply, request: number): void => {
+      if (request < answered.current) {
+        return
+      }
+      answered.current = request
       const value = read(settings)
-      setRemote({
-        ownerKey: owner,
-        confirmed: value === undefined ? { state: 'unsupported' } : { state: 'ready', value }
-      })
+      const confirmed: HostSetting<T> =
+        value === undefined ? { state: 'unsupported' } : { state: 'ready', value }
+      // A later write still shows its own value, and falls back to this one if it fails.
+      const superseded = request !== generation.current
+      setRemote((prev) =>
+        !superseded
+          ? { ownerKey: owner, confirmed }
+          : prev?.ownerKey === owner
+            ? { ...prev, confirmed }
+            : prev
+      )
     },
     [read]
   )
@@ -133,7 +146,7 @@ export function useServerSettingValue<T>(args: {
     void read.result.then(
       (result) => {
         if (current && loaded === generation.current) {
-          settle(ownerKey, result.settings)
+          settle(ownerKey, result.settings, loaded)
         }
       },
       (error: unknown) => {
@@ -195,9 +208,7 @@ export function useServerSettingValue<T>(args: {
             expectedEnvironmentPairingRevision: pairingRevision
           }
         )
-        if (written === generation.current) {
-          settle(ownerKey, result.settings)
-        }
+        settle(ownerKey, result.settings, written)
         return true
       } catch (error) {
         // Text rows write per keystroke; one toast per host.

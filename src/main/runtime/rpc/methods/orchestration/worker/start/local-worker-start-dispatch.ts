@@ -1,6 +1,23 @@
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { AgentWorkersPart } from '../../../../../orchestration/workers/agent-workers-part'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
+import {
+  normalizeWorkerFallbackEntries,
+  readWorkerFallbackEntries,
+  resolveWorkerFallbackAgents,
+  workerFallbackFields,
+  type WorkerFallbackEntry
+} from '#shared/orchestration/workers/worker-agent-fallback'
+import {
+  fallbackEffortOffered,
+  fallbackModelRefusal
+} from '#shared/bots/fallback/fallback-agent-entries'
+import { formatFallbackEntry } from '#shared/bots/fallback/fallback-agent-entry-spec'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { WorkerStartInput } from './worker-start-input'
+import { customAcpLaunchSpecFor } from '../../../../../../acp/launch/custom-acp-launch-registry'
 import type { startLocalWorker } from './local-worker-start'
 import {
   dispatchWithoutGitHub,
@@ -13,6 +30,102 @@ import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
+
+type FallbackWorkers = Pick<
+  AgentWorkersPart,
+  'getSharedFallbackAgents' | 'resolveOrchestrationAgentLauncher'
+>
+
+/** The agents still to try after this one, and, on a Dispatch started by a switch, where it came from.
+ *  A launcher alias counts as the agent it starts, so it is never tried twice. */
+function fallbackStartOptions(
+  workers: FallbackWorkers,
+  params: WorkerStartInput,
+  agent: string | undefined,
+  /** The model the launch settled on: a bot chat's is dropped where its host cannot run it. */
+  model: string | null
+) {
+  const requested =
+    params.fallbackAgents === undefined
+      ? undefined
+      : readWorkerFallbackEntries(params.fallbackAgents, params.fallbackEntries)
+  const list = resolveWorkerFallbackAgents({
+    requested,
+    shared: requested === undefined ? workers.getSharedFallbackAgents() : [],
+    movedByFallback: params.agentFallbackFrom !== undefined,
+    modelPinned: params.model !== undefined && !params.modelFromBotChat,
+    reusedTerminal: Boolean(params.terminal),
+    onServer: Boolean(params.on)
+  })
+  const resolved = list.map((entry) => ({ ...entry, agent: resolvedAgent(workers, entry.agent) }))
+  if (requested !== undefined && params.agentFallbackFrom === undefined) {
+    refuseChangedFallbackEntries(list, resolved)
+  }
+  // A shared entry no worker can launch is no reason to stop this one; the saved list keeps it.
+  const usable =
+    requested === undefined
+      ? resolved.filter((entry) => !entry.model || !workerModelLaunchRefusal(entry.agent))
+      : resolved
+  const entries = normalizeWorkerFallbackEntries({ agent, model: model ?? undefined }, usable)
+  return {
+    ...workerFallbackFields(entries),
+    ...(params.agentFallbackFrom ? { agentFallback: params.agentFallbackFrom } : {})
+  }
+}
+
+/** A requested entry whose alias resolves to an agent without its model or effort is refused, never
+ *  dropped or changed, so the start never runs on a list other than the one asked for. */
+function refuseChangedFallbackEntries(
+  requested: readonly WorkerFallbackEntry[],
+  resolved: readonly WorkerFallbackEntry[]
+): void {
+  for (const [index, entry] of resolved.entries()) {
+    const { model, effort } = entry
+    if (!model) {
+      continue
+    }
+    const named = formatFallbackEntry(requested[index] ?? entry)
+    const refusal = fallbackModelRefusal(entry.agent, model)
+    const reason =
+      refusal ??
+      workerModelLaunchRefusal(entry.agent) ??
+      (effort && !fallbackEffortOffered(entry.agent, model, effort)
+        ? `${entry.agent} model "${model}" does not offer effort "${effort}".`
+        : undefined)
+    if (reason) {
+      throw new OrchestrationError(
+        'invalid_argument',
+        `Fallback agent "${named}" cannot start: ${reason}`,
+        { effectsApplied: false }
+      )
+    }
+  }
+}
+
+/** worker-start applies a model only on agents whose catalog takes launch-time preferences. */
+function workerModelLaunchRefusal(agent: string): string | undefined {
+  if (customAcpLaunchSpecFor(agent)) {
+    return 'a custom ACP worker uses its configured chat settings.'
+  }
+  if (
+    !isTuiAgent(agent) ||
+    getAgentSessionOptionLaunchCatalog(agent)?.supportsWorkerLaunchPreferences
+  ) {
+    return undefined
+  }
+  return `${agent} does not support launch-time model selection.`
+}
+
+function resolvedAgent(workers: FallbackWorkers, selector: string): string {
+  if (isTuiAgent(selector)) {
+    return selector
+  }
+  try {
+    return workers.resolveOrchestrationAgentLauncher(selector) ?? selector
+  } catch {
+    return selector
+  }
+}
 
 export function createLocalWorkerStartDispatch(
   {
@@ -55,6 +168,13 @@ export function createLocalWorkerStartDispatch(
     isAway: boolean
   }
 ) {
+  // Refuses a changed fallback list before any effect.
+  const fallbackOptions = fallbackStartOptions(
+    runtime.parts.workers,
+    params,
+    agent,
+    launchReceipt.requested.model
+  )
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
     qualifyLiveWorkerFollowUp(
@@ -112,6 +232,9 @@ export function createLocalWorkerStartDispatch(
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
     agent: agent ?? null,
+    ...fallbackOptions,
+    ...(params.modelFromBotChat ? { modelFromBotChat: true } : {}),
+    ...(params.effortFromBotChat ? { effortFromBotChat: true } : {}),
     launch: launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',

@@ -242,6 +242,7 @@
 18 src/main/runtime/orchestration/db/worker-dispatch/worker-restart-resume.ts
 2 src/main/runtime/orchestration/db/worker-dispatch/worker-terminal-claim.ts
 6 src/main/runtime/orchestration/db/worker-dispatch/worker-terminal-recovery.ts
+10 src/main/runtime/orchestration/db/worker-presence/worker-fallback-result-store.ts # a few single-row writes per worker moved to a fallback agent, next to orchestration DB writes that were already synchronous, and one read of a nearly empty table at start
 22 src/main/runtime/orchestration/db/worker-presence/worker-presence-store.ts
 1 src/main/runtime/orchestration/db/worker-status-notice.ts
 2 src/main/runtime/orchestration/db/worker-terminal/failed-start-dispatch-identity.ts

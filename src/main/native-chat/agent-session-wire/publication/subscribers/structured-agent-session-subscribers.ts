@@ -58,6 +58,7 @@ export class AgentSessionSubscribers {
       this.enqueue(subscriber, () => this.forkMarkers.refresh(subscriber, journal))
   )
   private readonly activityBySession = new Map<string, AgentSessionTurnActivity>()
+  private readonly retryObservers = new Map<string, Set<() => void>>()
   private readonly viewerShows = new liveText.LiveTextViewerShows({
     isActive: (subscriber) => this.isActive(subscriber),
     enqueue: (subscriber, deliver) => this.enqueue(subscriber, deliver),
@@ -163,6 +164,20 @@ export class AgentSessionSubscribers {
     }
   }
 
+  /** Calls `onRetry` on each live retry the session's turn publishes, which the journal never keeps. */
+  observeRetries = (sessionId: string, onRetry: () => void): (() => void) => {
+    const observers = this.retryObservers.get(sessionId) ?? new Set()
+    this.retryObservers.set(sessionId, observers)
+    const registration = () => onRetry()
+    observers.add(registration)
+    return () => {
+      observers.delete(registration)
+      if (observers.size === 0 && this.retryObservers.get(sessionId) === observers) {
+        this.retryObservers.delete(sessionId)
+      }
+    }
+  }
+
   activity = (sessionId: string): AgentSessionTurnActivity | null =>
     this.activityBySession.get(sessionId) ?? null
 
@@ -190,6 +205,9 @@ export class AgentSessionSubscribers {
     const wasCompacting = this.compacting(sessionId)
     const last = this.activityBySession.get(sessionId)
     rememberLatestPerSession(this.activityBySession, sessionId, activity)
+    if (activity?.retry) {
+      this.retryObservers.get(sessionId)?.forEach((onRetry) => onRetry())
+    }
     this.deliverFrames(sessionId, journal, activity)
     if (activity === undefined) {
       this.hooks.onJournalPublished?.(sessionId, journal, renewActivity)

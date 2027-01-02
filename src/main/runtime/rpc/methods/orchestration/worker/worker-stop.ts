@@ -12,6 +12,7 @@ import type {
   WorkerStopReceipt
 } from '../../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { cancelWorkerReplacement } from './stop/replaced-worker-stop-watch'
 import { stopSingleWorker, type StopMutation } from './stop/single-worker-stop'
 import { settleRestartCutStart } from '../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { closeStoppedWorkerTerminals } from './release/worker-bound-terminal-close'
@@ -31,6 +32,16 @@ export const ORCHESTRATION_WORKER_STOP_METHODS = [
 
 /** Stopping a worker stops every helper under it; a kept-open helper is reported, not refused. */
 export function stopWorkerAndHelpers(
+  runtime: OrcaRuntimeService,
+  dispatchId: string,
+  mutation: StopMutation
+): Promise<WorkerStopReceipt> {
+  cancelWorkerReplacement(runtime, dispatchId)
+  return stopWorkerToReplace(runtime, dispatchId, mutation)
+}
+
+/** Orca's own stop of a worker it moves to another agent, which cancels no replacement. */
+export function stopWorkerToReplace(
   runtime: OrcaRuntimeService,
   dispatchId: string,
   mutation: StopMutation

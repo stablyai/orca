@@ -97,6 +97,9 @@ export function journalManualStop(
     : marks.manualStop
 }
 
+/** The caller of the Stop Orca's watchdog makes of a hung bot turn, before moving the chat on. */
+export const HUNG_TURN_STOP_CALLER = 'bot-chat-stall'
+
 export function journalQueueStopHolds(
   marks: JournalQueuePauseMarks,
   latestAcceptedTurnSequence: number

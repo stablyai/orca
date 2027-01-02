@@ -76,6 +76,7 @@ import { WorkerStageStore } from './worker-dispatch/worker-dispatch-stage'
 import { WorkerAuthorityStore } from './worker-dispatch/worker-dispatch-authority'
 import { WorkerDispatchStore } from './worker-dispatch/worker-dispatch-outcome'
 import { WorkerStopStore } from './worker-dispatch/worker-dispatch-stop'
+import { WorkerFallbackResultStore } from './worker-presence/worker-fallback-result-store'
 import { WorkerAbandonmentStore } from './worker-dispatch/worker-dispatch-abandon'
 import { WorkerTerminalRecoveryStore } from './worker-dispatch/worker-terminal-recovery'
 import { WorkerTerminalStore } from './worker-terminal/worker-terminal-resource-store'
@@ -143,6 +144,7 @@ export class OrchestrationDb extends OrchestrationConnection {
   readonly workerAuthority = new WorkerAuthorityStore(this)
   readonly workerDispatches = new WorkerDispatchStore(this)
   readonly workerStops = new WorkerStopStore(this)
+  readonly fallbackResults = new WorkerFallbackResultStore(this)
   readonly workerAbandonment = new WorkerAbandonmentStore(this)
   readonly terminalRecovery = new WorkerTerminalRecoveryStore(this)
   readonly workerTerminals = new WorkerTerminalStore(this)
