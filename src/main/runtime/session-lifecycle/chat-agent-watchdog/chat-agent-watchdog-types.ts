@@ -36,6 +36,8 @@ export type ChatAgentWatchdogDeps = {
   /** False until this run has listed every restored terminal; absent means it always has. */
   censusComplete?: () => boolean
   readForeground: (ptyId: string, agent: TuiAgent) => Promise<'agent' | 'shell' | 'unknown'>
+  /** Names `agent` only for the agent's own process, never for another program in front. */
+  readExactForeground?: (ptyId: string, agent: TuiAgent) => Promise<'agent' | 'shell' | 'unknown'>
   readOomKill: (sinceMs: number) => Promise<boolean>
   restart: (
     pane: ChatAgentWatchdogPane,

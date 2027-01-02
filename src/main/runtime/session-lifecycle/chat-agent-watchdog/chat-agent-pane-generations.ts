@@ -1,11 +1,15 @@
-import type { ChatAgentWatchdogDeps, ChatAgentWatchdogPane } from './chat-agent-watchdog-types'
+import type { ChatAgentWatchdogPane } from './chat-agent-watchdog-types'
 
 /** A counter per pane, bumped by every fact that can outdate a decision (a user stop, a shell finish, an exit or a
  *  running agent recorded, including one the user started by hand): anything decided across a wait acts only if its pane's generation has not moved. */
 export class ChatAgentPaneGenerations {
   private readonly byPane = new Map<string, number>()
 
-  constructor(private readonly readForeground: ChatAgentWatchdogDeps['readForeground']) {}
+  constructor(
+    private readonly readForeground: (
+      pane: ChatAgentWatchdogPane
+    ) => Promise<'agent' | 'shell' | 'unknown'>
+  ) {}
 
   bump(paneKey: string): void {
     this.byPane.set(paneKey, (this.byPane.get(paneKey) ?? 0) + 1)
@@ -23,7 +27,7 @@ export class ChatAgentPaneGenerations {
     pane: ChatAgentWatchdogPane,
     isCurrent: () => boolean = this.check(pane.paneKey)
   ): Promise<{ foreground: 'agent' | 'shell' | 'unknown'; isCurrent: () => boolean }> {
-    return { foreground: await this.readForeground(pane.ptyId, pane.agent), isCurrent }
+    return { foreground: await this.readForeground(pane), isCurrent }
   }
 
   /** A check that also reads the terminal again and passes only on a shell in front: an agent found in front is

@@ -273,6 +273,44 @@ describe('ChatAgentWatchdog exit without a code', () => {
     expect(await watchdog.confirmGone(pane)).toBe(true)
     expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('exited')
   })
+
+  it('keeps a recorded exit while another program, not the agent, is in front', async () => {
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: 'session-1'
+    }
+    let exact: 'agent' | 'unknown' = 'unknown'
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => 'agent',
+      readExactForeground: async () => exact,
+      readOomKill: async () => false,
+      restart: async () => ({ ok: true }),
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: () => () => {}
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: pane.ptyId,
+          state: { phase: 'exited', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+
+    expect(await watchdog.confirmGone(pane)).toBe(true)
+    await watchdog.tick()
+    expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('exited')
+    exact = 'agent'
+    expect(await watchdog.confirmGone(pane)).toBe(false)
+    expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('running')
+  })
 })
 
 describe('ChatAgentWatchdog generation checks at the point of use', () => {

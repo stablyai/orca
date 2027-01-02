@@ -38,9 +38,7 @@ export class ChatAgentWatchdog {
   readonly finishes = new ChatAgentShellFinishes()
   private ticking = false
 
-  private readonly generations = new ChatAgentPaneGenerations((ptyId, agent) =>
-    this.deps.readForeground(ptyId, agent)
-  )
+  private readonly generations = new ChatAgentPaneGenerations((pane) => this.readForeground(pane))
 
   constructor(private readonly deps: ChatAgentWatchdogDeps) {}
 
@@ -90,6 +88,25 @@ export class ChatAgentWatchdog {
       return true
     }
     return this.isAgentGone(pane.paneKey)
+  }
+
+  /** Any program in front passes for a running agent, but only the agent itself clears a recorded exit: an editor
+   *  opened after it left must not receive the chat's text. A restart Orca launched is proven by its own read. */
+  private async readForeground(
+    pane: ChatAgentWatchdogPane
+  ): Promise<'agent' | 'shell' | 'unknown'> {
+    const foreground = await this.deps.readForeground(pane.ptyId, pane.agent)
+    if (
+      foreground !== 'agent' ||
+      !this.deps.readExactForeground ||
+      !this.isAgentGone(pane.paneKey) ||
+      this.restartProofDeadline.has(pane.paneKey)
+    ) {
+      return foreground
+    }
+    return (await this.deps.readExactForeground(pane.ptyId, pane.agent)) === 'agent'
+      ? 'agent'
+      : 'unknown'
   }
 
   noteCommandFinished(ptyId: string, exitCode: number | null): void {

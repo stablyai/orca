@@ -173,6 +173,8 @@ export class ChatAgentWatchdogHost {
       listChatPanes: () => this.listChatAgentPanes(),
       censusComplete: isLocalPtyCensusComplete,
       readForeground: (ptyId, agent) => this.deps.agents.readLaunchedAgentForeground(ptyId, agent),
+      readExactForeground: (ptyId, agent) =>
+        this.deps.agents.readCommandMarkForeground(ptyId, agent),
       readOomKill: readKernelOomKillSince,
       restart: (pane, record, guard) => this.restartChatAgentPane(pane, record, guard),
       autoRestartEnabled: () =>
