@@ -22,8 +22,10 @@ import {
   getVisibleCheckoutProgress,
   needsSetupDecision,
   pendingCreationTitle,
-  type PendingWorktreeCreation
+  type PendingWorktreeCreation,
+  type WorktreeCreationRequest
 } from '@/lib/workspace/creation/pending-worktree-creation'
+import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
 import { Progress } from '@/components/ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
 import { getComposerWorkspaceSetupLabels } from '../new-workspace/setup/workspace-setup-composer-copy'
@@ -66,6 +68,7 @@ export default function WorktreeCreationPanel({
   // Failed VM creations retain provisioning-vm phase so error and progress share the centered layout.
   const isVmCreation = entry.phase === 'provisioning-vm' && !entry.outcomeUnknown
   const title = pendingCreationTitle(entry, t)
+  const writtenText = entry.outcomeUnknown ? userWrittenText(entry.request) : ''
   const elapsedLabel = formatElapsedTime(now - entry.startedAt, t)
   const checkoutProgress = getVisibleCheckoutProgress(entry)
   const agentLabel =
@@ -129,6 +132,16 @@ export default function WorktreeCreationPanel({
             </span>
             {entry.errorHelp && !repair.state ? (
               <span className="basis-full text-muted-foreground">{entry.errorHelp}</span>
+            ) : null}
+            {writtenText ? (
+              <div
+                tabIndex={0}
+                role="group"
+                aria-label={t('auto.components.NewWorkspaceComposerCard.f8728aa4f9', 'Note')}
+                className="max-h-40 basis-full overflow-y-auto rounded-md border border-border/60 bg-muted/40 px-2.5 py-2 whitespace-pre-wrap wrap-anywhere text-foreground select-text scrollbar-sleek outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                {writtenText}
+              </div>
             ) : null}
             {!repair.state && needsSetupDecision(entry) ? (
               <button
@@ -230,6 +243,16 @@ export default function WorktreeCreationPanel({
       {repair.dialog}
     </div>
   )
+}
+
+/** What Dismiss would take with it, without the note a picked PR or MR fills in. */
+function userWrittenText({ note, linkedWorkItem, startPageDraft }: WorktreeCreationRequest) {
+  const written = startPageDraft?.text.trim() || note.trim()
+  const filledIn =
+    linkedWorkItem?.type === 'pr' || linkedWorkItem?.type === 'mr'
+      ? linkedReviewNote(linkedWorkItem.type, linkedWorkItem.number, linkedWorkItem.title).trim()
+      : null
+  return written === filledIn ? '' : written
 }
 
 function PreparingChat({ entry }: { entry: PendingWorktreeCreation }): React.JSX.Element {

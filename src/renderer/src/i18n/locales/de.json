@@ -27648,6 +27648,7 @@
     },
     "toastFallbacks": {
       "orcaRestartedMayBeDone": "Orca wurde neu gestartet, bevor es dies bestätigen konnte. Möglicherweise wurde es ausgeführt.",
+      "workspaceMayExist": "Dieser Arbeitsbereich wurde möglicherweise erstellt. Vor dem Erstellen eines weiteren die Arbeitsbereiche prüfen.",
       "worktreeCreateFailed": "Worktree konnte nicht erstellt werden.",
       "missingBaseBranchHelp": "Erstelle einen ersten Commit (zum Beispiel auf main) oder wähle unter „Erstellen aus“ einen vorhandenen Branch aus und versuche es erneut.",
       "baseBranchLookupFailedTitle": "Basis-Branch konnte nicht ermittelt werden",

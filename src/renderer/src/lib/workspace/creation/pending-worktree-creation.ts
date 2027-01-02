@@ -18,7 +18,10 @@ import type {
 } from '../../../../../shared/worktree/create-types'
 import type { WorktreeStartupLaunch } from '../../../../../shared/worktree/creation/launch-types'
 
-import type { ActiveWorkspaceSelection } from '@/store/slices/worktrees/create/worktree-create-payload'
+import type {
+  ActiveWorkspaceSelection,
+  WorktreeCreateDelivery
+} from '@/store/slices/worktrees/create/worktree-create-payload'
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
 import type { AgentStartedTelemetry } from '@/lib/workspace/creation/worktree-startup-payload'
 import type {
@@ -211,6 +214,8 @@ export type PendingWorktreeCreation = {
   errorHelp?: string
   /** The workspace may exist: `error` says so and Retry is not offered. */
   outcomeUnknown?: true
+  /** What earlier creates for this entry may have left on the host, for its next Retry. */
+  delivery?: WorktreeCreateDelivery
   provisioningLog?: string
   /** VM creates: the provisioned VM's environment checks, run before the workspace is created. */
   environmentCheck?: PendingVmEnvironmentCheck

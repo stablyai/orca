@@ -174,6 +174,7 @@ export type WorktreeSlice = {
       error?: string
       errorHelp?: string
       outcomeUnknown?: true
+      delivery?: PendingWorktreeCreation['delivery']
       loaderVisible?: boolean
       request?: PendingWorktreeCreation['request']
       chatSessionOptions?: Readonly<Record<string, string>>

@@ -30,8 +30,10 @@ import { showCreatedWorktreeBaseRefNotices } from '@/components/sidebar/workspac
 import { applyCreatedWorktree } from './created-worktree-state-merge'
 import {
   localCompanionSetupApprovals,
+  type CreatedWorktreeResult,
   type CreateWorktreeCall,
-  type WorktreeCreateRequest
+  type WorktreeCreateRequest,
+  type WorktreeCreateDelivery
 } from './worktree-create-payload'
 import { holdCreatedSidebarWorkspace } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
 import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
@@ -40,7 +42,8 @@ import type { RuntimeStatuses } from '../../runtime-status/views/runtime-status-
 import {
   lostRequestedParent,
   notifyWorktreeParentDropped,
-  resolveWorktreeCreateParent
+  resolveWorktreeCreateParent,
+  type WorktreeCreateParentPick
 } from './worktree-create-parent-pick'
 
 /** The create body; `callState` is the store as it was when the caller invoked createWorktree. */
@@ -59,6 +62,8 @@ export function createCreateWorktree(
     const request: WorktreeCreateRequest = { ...call, setupDecision }
     // Reads before the first await use the call-time store, as when this body was eager.
     let parentState = callState
+    const { creationId } = call
+    const delivery = earlierDelivery(callState, creationId)
     try {
       // Why: manual sort is user-authored order; stamp new workspaces at the top rather than relying on sortOrder fallback.
       const manualOrder = callState.sortBy === 'manual' ? Date.now() : undefined
@@ -118,14 +123,20 @@ export function createCreateWorktree(
         warnedParentDropped = true
         notifyWorktreeParentDropped(get(), parent)
       }
+      // A Retry may still find its workspace nested, which only the host's answer tells.
+      const warnBeforeCreate = (): void => {
+        if (!delivery.mayExist) {
+          warnParentDroppedOnce()
+        }
+      }
       if (parent.staleBeforeCreate) {
-        warnParentDroppedOnce()
+        warnBeforeCreate()
       }
       const crossStoreParent = await resolveCreateCrossStoreParent(get(), readStatuses(), target, {
         pick: parent,
         requestedParentWorktreeId: options?.parentWorktreeId,
         note: options?.note,
-        warnParentDropped: warnParentDroppedOnce
+        warnParentDropped: warnBeforeCreate
       })
       if (
         target.kind === 'environment' &&
@@ -159,12 +170,16 @@ export function createCreateWorktree(
                 : undefined,
               parentWorkspace: parent.parentWorkspace,
               ...crossStoreParent,
-              manualOrder
+              manualOrder,
+              delivery
             },
             target,
             pickClientWorktreeCreateSettings(get().settings)
           )
-          if (lostRequestedParent(outcome, parent, target)) {
+          if (
+            lostRequestedParent(outcome, parent, target) ||
+            foundWithoutParent(outcome.result, parent, delivery)
+          ) {
             warnParentDroppedOnce()
           }
           const adoptedWorktree = applyCreatedWorktree(set, repoId, outcome.result, creationHostId)
@@ -204,6 +219,29 @@ export function createCreateWorktree(
     } catch (err) {
       console.error('Failed to create worktree:', err)
       throw err
+    } finally {
+      if (creationId) {
+        get().updatePendingWorktreeCreation(creationId, { delivery })
+      }
     }
   }
+}
+
+function earlierDelivery(
+  state: Pick<AppState, 'pendingWorktreeCreations'>,
+  creationId: string | undefined
+): WorktreeCreateDelivery {
+  const pending = creationId ? state.pendingWorktreeCreations[creationId] : undefined
+  return { mayExist: false, ...pending?.delivery }
+}
+
+/** An earlier create can have landed unnested although its host still has the parent, or this window lost it. */
+function foundWithoutParent(
+  result: CreatedWorktreeResult,
+  parent: WorktreeCreateParentPick,
+  { sent }: WorktreeCreateDelivery
+): boolean {
+  return parent.staleBeforeCreate
+    ? !result.lineage && !result.crossStoreLineage
+    : Boolean(parent.parentWorkspace && sent && !sent.parentWorkspace)
 }

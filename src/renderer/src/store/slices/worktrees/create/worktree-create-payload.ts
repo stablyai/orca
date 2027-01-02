@@ -134,6 +134,18 @@ export type WorktreeCreateAttempt = {
   manualOrder?: number
   /** The host refused this creation's retry key, so the create goes out without one. */
   withoutRetryKey?: true
+  /** Kept up to date as the create is sent; its caller hands it to the next Retry. */
+  delivery?: WorktreeCreateDelivery
+}
+
+export type WorktreeCreateDelivery = {
+  /** A create under this key may have reached the host, so a Retry may only look it up. */
+  mayExist: boolean
+  /** What that create took from the store. Its host compares these, so a Retry repeats them. */
+  sent?: Pick<
+    WorktreeCreateAttempt,
+    'parentWorkspace' | 'crossStoreParent' | 'crossStoreParentInferredFrom'
+  > & { settings: Readonly<Record<string, boolean | undefined>> }
 }
 
 /** Fields both transports spell the same way; one builder keeps IPC and RPC payloads from drifting. */

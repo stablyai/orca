@@ -66,6 +66,37 @@ export const setupDecisionRequired = defineFixture({
   )
 })
 
+function mayExist(width: number, note: string) {
+  return defineFixture({
+    width,
+    store: {
+      pendingWorktreeCreations: {
+        [CREATION_ID]: {
+          ...entry,
+          outcomeUnknown: true,
+          error:
+            'This workspace may have been created. Check your workspaces before creating another.',
+          request: { ...entry.request, agent: 'claude', note }
+        }
+      }
+    },
+    render: () => (
+      <div className="relative h-72 w-full bg-background">
+        <WorktreeCreationPanel creationId={CREATION_ID} />
+      </div>
+    )
+  })
+}
+
+const SHORT_NOTE = 'Fix the login redirect.\n\nKeep the old session cookie working.'
+
+export const workspaceMayExist = mayExist(720, SHORT_NOTE)
+
+export const workspaceMayExistLongNote = mayExist(
+  360,
+  `${SHORT_NOTE}\n${Array.from({ length: 20 }, (_, step) => `${step + 1}. Check /accounts/region-${step + 1}/sign-in/callback/after/redirect and its error page.`).join('\n')}`
+)
+
 const checkout: PendingWorktreeCreation = {
   ...entry,
   status: 'creating',
