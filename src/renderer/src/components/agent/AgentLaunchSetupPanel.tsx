@@ -77,7 +77,7 @@ export type AgentLaunchSetupPanelProps = {
   effortDefault?: boolean
   /** Row and search bar density; `switcher` matches the in-chat switcher mock. */
   density?: 'model' | 'switcher'
-  /** Switcher pane showing an agent other than the committed one: suppress ✓ until a model is picked. */
+  /** Switcher pane showing an agent other than the committed one: picks stay staged until made. */
   browsing?: boolean
   /** The form holds an agent outside this pane: no model or effort level looks picked. */
   unpicked?: boolean
@@ -214,8 +214,7 @@ export function AgentLaunchModelList(props: ModelListProps) {
   )
 
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
-    const current =
-      !browsing && (model.unlisted || (currentModel === model.id && !modelInArguments))
+    const current = model.unlisted ? !browsing : currentModel === model.id && !modelInArguments
     return (
       <AgentPickerModelRow
         key={model.id}
