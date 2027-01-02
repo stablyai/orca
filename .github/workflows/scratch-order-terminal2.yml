@@ -1,0 +1,36 @@
+# SCRATCH, never merged. Rule: lab/RULE2.md
+name: scratch order terminal 2
+on:
+  push:
+    branches: [nwparker/scratch-order-terminal]
+    paths: [lab/run2.json]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  part:
+    strategy: { fail-fast: false, matrix: { arch: [x64, arm64], part: [1, 2, 3, 4] } }
+    name: work ${{ matrix.arch }} ${{ matrix.part }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { name: lists, path: lists, run-id: 53255981245, github-token: '${{ github.token }}' }
+      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
+        with: { install: false }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version-file: package.json, package-manager-cache: false }
+      - run: |
+          set -uo pipefail; W=$PWD; O=$W/part-${{ matrix.part }}; mkdir -p $O; C=config/scripts/desktop-build/orca-runtime-aot.order
+          bash lab/setup.sh $W || exit 1
+          echo "704a21285618752db6523c1e5e74f651394c7c572eb6da5a28afbf1325ed0cc0  lists/after.order
+          1d971bd2abf209499a77da24bb9fe611b33f44b1496f4b81bed35b97cfd0b604  lists/before.order" | sha256sum -c || exit 1
+          for v in before after; do cp lists/$v.order $C; bash lab/build.sh $W $W/labb/$v --smoke || exit 1; done; git checkout -q -- $C
+          cp -r labb/before labb/copy1; sha256sum labb/*/orca-runtime | tee $O/builds.txt; [ "$(cut -d' ' -f1 $O/builds.txt | sort -u | wc -l)" = 2 ] || exit 1
+          V=(before copy1 after); red=0
+          for r in $(seq 0 29); do for i in 0 1 2; do v=${V[$(( (i+r)%3 ))]}; o=$O/m-$v-$r; sync; sudo sh -c 'echo 3 > /proc/sys/vm/drop_caches'
+            node lab/roles.mjs $W/labb/$v/orca-runtime $o $W/lists/c-test $W > /dev/null || red=1; rm -rf $o/home; done; done; exit $red
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'work-${{ matrix.arch }}-${{ matrix.part }}', path: part-*, retention-days: 14 }
