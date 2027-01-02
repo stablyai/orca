@@ -1,8 +1,8 @@
 // A moving bot's items as rows: read on the old computer, written in one transaction on the new one. Uids
 // stay. Numbers and event ids are counted per computer: an item has the number it had here before, else
 // keeps its own where that is above all here, else gets the next. Every event id goes up by one fixed
-// amount. What people and agents wrote stays as it is: item_old_numbers says what its numbers named
-// (BotItemsTables.byNumber).
+// amount. A link to an item gets that item's number here, and is dropped where that item stayed. What people
+// and agents wrote stays as it is: item_old_numbers says what its numbers named (BotItemsTables.byNumber).
 import { botItemEventId, parseBotItemEventId } from '#shared/bots/items/bot-items'
 import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import type SyncDatabase from '../../sqlite/sync-database'
@@ -150,6 +150,8 @@ export function writeMovedItems(
   const eventHere = (id: number) => (id > 0 ? id + events : id)
   const names = new Map(Object.entries(uploads?.from.names ?? {}))
   const files = uploads && { ...uploads.from, names, ids: movedUploadIds(moveId, names.keys()) }
+  /** An item that stayed has no number here, and its old one is another item's. */
+  const itemHere = (ref: string) => (Object.hasOwn(numbers, ref) ? String(numbers[ref]) : null)
   const textHere = (key: string, text: string) => {
     if (IDS.includes(key)) {
       return Object.hasOwn(ids, text) ? ids[text]! : text
@@ -167,6 +169,13 @@ export function writeMovedItems(
     }
     if (typeof value === 'number') {
       return JSON_EVENTS.includes(key) ? eventHere(value) : value
+    }
+    if (Array.isArray(value) && key === 'links') {
+      return value.flatMap((link) => {
+        const ref = /^item:(.+)$/.exec(String(link))?.[1]
+        const here = ref === undefined ? null : itemHere(ref)
+        return ref === undefined ? [inJson(link, key)] : here === null ? [] : [`item:${here}`]
+      })
     }
     if (Array.isArray(value)) {
       return value.map((each) => inJson(each, key))
@@ -188,7 +197,13 @@ export function writeMovedItems(
       : textHere(column, value)
   }
   for (const table of NAMES) {
-    for (const row of rows[table]) {
+    for (const sentRow of rows[table]) {
+      const isOfItem = table === 'item_links' && sentRow.kind === 'item'
+      const ref = isOfItem ? itemHere(String(sentRow.ref)) : sentRow.ref
+      if (isOfItem && ref === null) {
+        continue
+      }
+      const row = isOfItem ? { ...sentRow, ref: ref! } : sentRow
       const columns = Object.keys(row)
       // A file linked by its full path and by its place in the home is one link now.
       const twice = table === 'item_links' ? ' ON CONFLICT DO NOTHING' : ''

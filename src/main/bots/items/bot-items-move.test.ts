@@ -177,6 +177,26 @@ describe('the items of a bot that moves', () => {
     expect(store.get(next)!.number).toBe(7)
   })
 
+  // It would go on with the work as soon as a stranger's item closes, or never.
+  it('wait there for the same item, and for no other one that has its number', () => {
+    const { store } = computer()
+    const [first, others] = [add(store, scout('old-chat'), 'First'), add(store, robin, 'Other')]
+    const waits = add(store, scout('old-chat'), 'Waits')
+    const ofBoth = [first, others].map(
+      (uid) => ({ kind: 'item', ref: String(store.get(uid)!.number) }) as const
+    )
+    store.link(waits, ofBoth, scout('old-chat'), {}, 2000)
+    const there = computer()
+    add(there.store, robin, 'Here')
+    add(there.store, robin, 'Here too')
+    there.store.writeMovedItems(MOVE, sent(store), IDS)
+    const number = String(there.store.get(first)!.number)
+    expect(number).not.toBe('1')
+    expect(there.store.links(waits).map(({ ref }) => ref)).toEqual([number])
+    const history = there.store.events(waits, 0, 50).flatMap(({ data }) => data.links ?? [])
+    expect(history).toEqual([`item:${number}`])
+  })
+
   it('are written once for one move, and not at all if one of them fails', () => {
     const old = filled()
     const { store, rows } = computer()

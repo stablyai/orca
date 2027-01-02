@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto'
 import type { Stats } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
-import { link, mkdir, readlink, realpath, symlink, writeFile } from 'node:fs/promises'
+import { chmod, link, mkdir, readlink, realpath, symlink, writeFile } from 'node:fs/promises'
 import { basename, join, posix } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
@@ -64,6 +64,9 @@ const unless = (codes: string[]) => (error: unknown) => {
 }
 const unreadable = unless(['ENOENT', 'ENOTDIR', 'EINVAL', 'EACCES', 'EPERM', 'ELOOP'])
 
+/** Without these the bot would be another one. */
+const NEEDED = ['SOUL.md', 'MEMORY.md', 'bot.json']
+
 /** What can't come along, by its path in the home. */
 function leftOutOf() {
   const paths: string[] = []
@@ -121,6 +124,19 @@ export type UnpackedHome = { copy: number; home: string }
 const UNSURE_MS = 2_000
 const SAVED_MS = 1_000
 
+/** Where a path leads through the links that come along: one that is left behind ends it. */
+function endOf(path: string, links: Index['links']): string {
+  let at = path
+  for (let hops = 0; hops < 40; hops++) {
+    const by = links.find((each) => at === each.path || at.startsWith(`${each.path}/`))
+    if (!by) {
+      return at
+    }
+    at = posix.join(posix.dirname(by.path), by.to, at.slice(by.path.length))
+  }
+  return at
+}
+
 async function listHome(home: string, leave: (path: string) => void) {
   const index: Pick<Index, 'folders' | 'files' | 'links'> = { folders: [], files: [], links: [] }
   const listed = new Map<string, Stats>()
@@ -133,6 +149,10 @@ async function listHome(home: string, leave: (path: string) => void) {
       const path = posix.join(folder, name)
       const at = join(home, path)
       const stat = await lstat(at).catch(unreadable)
+      if (!stat && NEEDED.includes(path)) {
+        // Taken away since the folder was read: told below.
+        continue
+      }
       if (stat?.isDirectory()) {
         index.folders.push({ path, mode: modeOf(stat) })
         await walk(path)
@@ -157,13 +177,13 @@ async function listHome(home: string, leave: (path: string) => void) {
     leave('.')
   }
   await walk('.')
-  const paths = new Set([...index.files, ...index.links].map(({ path }) => path))
-  const missing = ['SOUL.md', 'MEMORY.md', 'bot.json'].find((path) => !paths.has(path))
+  const missing = NEEDED.find((path) => !listed.has(endOf(path, index.links)))
   if (missing) {
     // Some programs take a file away for a moment while they save it.
     await delay(SAVED_MS)
-    const isBack = await lstat(join(home, missing)).catch(unreadable)
-    throw new BotFolderRefused(isBack ? 'changed' : 'absent', missing)
+    const there = await lstat(join(home, endOf(missing, index.links))).catch(unreadable)
+    const reason = !there ? 'absent' : there.isFile() ? 'changed' : 'invalid'
+    throw new BotFolderRefused(reason, missing)
   }
   return { index, listed }
 }
@@ -217,7 +237,12 @@ export async function packBotFolder(
         continue
       }
       const input = await open(join(home, file.path), NATIVE_CHAT_VISUAL_OPEN_FLAGS).catch(
-        unreadable
+        (error: unknown) => {
+          if (NEEDED.includes(file.path) && errnoCodeOrUnknown(error) === 'ENOENT') {
+            throw new BotFolderRefused('changed', file.path)
+          }
+          return unreadable(error)
+        }
       )
       if (!input) {
         leave(file.path)
@@ -394,6 +419,10 @@ export async function unpackBotFolder(
       if (at && !made) {
         leave(path)
       }
+      if (at && made) {
+        // This program's own mask took some of it away.
+        await chmod(at, mode | 0o700)
+      }
       folders.set(path, made === true)
     }
     let offset = 0
@@ -418,6 +447,7 @@ export async function unpackBotFolder(
           if (same !== undefined && sum.digest('hex') !== same) {
             throw new BotFolderRefused('changed', path)
           }
+          await (output && output.chmod(mode | 0o600))
           await (output && output.utimes(new Date(mtime), new Date(mtime)))
           await (output && output.sync())
         } finally {
