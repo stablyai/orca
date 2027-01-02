@@ -20,8 +20,9 @@ import { copyArtifactLink } from './artifact-link-actions'
 
 const LOCAL_RUNTIME = { kind: 'local' } as const
 
-/** The share that turned sharing on and has no link yet; any share that gets one clears it. */
-let sharingTurnedOnBy: symbol | null = null
+let activeShares = 0
+let sharingTurnedOnForShare = false
+let pendingSharingRollback: Promise<void> | null = null
 /** Shared, so reopening the popover joins the sign-in already waiting in the browser. */
 let pendingSignIn: Promise<boolean> | null = null
 
@@ -101,7 +102,9 @@ export async function publishArtifactFromSurface(
   }
 ): Promise<PublishedArtifact | null> {
   let uploadStarted = false
-  const run = Symbol('share')
+  activeShares += 1
+  const rollbackAtStart = pendingSharingRollback
+  let shouldTurnOnSharing = turnOnSharing || rollbackAtStart !== null
   try {
     // Why first and once: the click captures what is shared; a sign-in or retry must not re-read it.
     const created = await createRequest()
@@ -116,18 +119,19 @@ export async function publishArtifactFromSurface(
     if (!(await ensureArtifactAccountConnected()) || isAbandoned() || teamBlocksSharing()) {
       return null
     }
+    await rollbackAtStart
     for (let attempt = 0; attempt < 2; attempt += 1) {
       uploadStarted = true
       onUploadingChange(true)
-      if (turnOnSharing && useAppStore.getState().settings?.artifactSharingEnabled !== true) {
-        sharingTurnedOnBy = run
+      if (shouldTurnOnSharing && useAppStore.getState().settings?.artifactSharingEnabled !== true) {
+        sharingTurnedOnForShare = true
         await useAppStore.getState().updateSettingsOrThrow({ artifactSharingEnabled: true })
       }
       // Reserved after sign-in, whose own link may be copied; a copy made during the upload wins.
       const clipboardIsOurs = beginAsyncClipboardCopy()
       const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.publish', request)
       if (result.status === 'ok') {
-        sharingTurnedOnBy = null
+        sharingTurnedOnForShare = false
         const { change, item } = result.value
         const { shareUrl } = item
         const copied =
@@ -150,7 +154,10 @@ export async function publishArtifactFromSurface(
       }
       onUploadingChange(false)
       // Before the sign-in, which can wait for minutes or be walked away from.
-      await turnSharingBackOff(run)
+      if (activeShares === 1) {
+        shouldTurnOnSharing ||= sharingTurnedOnForShare
+        await turnSharingBackOff()
+      }
       // A share left behind mid-upload must not open a browser sign-in on its own.
       const leftBehind = isAbandoned()
       if (attempt === 0 && !leftBehind) {
@@ -197,22 +204,30 @@ export async function publishArtifactFromSurface(
           : undefined
     )
   } finally {
-    await turnSharingBackOff(run)
+    activeShares -= 1
+    if (activeShares === 0) {
+      await turnSharingBackOff()
+    }
   }
   return null
 }
 
 /** Sharing also lets agents publish, so it stays on only if the sharer got their link. */
-async function turnSharingBackOff(run: symbol): Promise<void> {
-  if (sharingTurnedOnBy !== run) {
+async function turnSharingBackOff(): Promise<void> {
+  if (!sharingTurnedOnForShare) {
     return
   }
-  sharingTurnedOnBy = null
-  try {
-    await useAppStore.getState().updateSettingsOrThrow({ artifactSharingEnabled: false })
-  } catch (error) {
-    console.error('Failed to turn artifact sharing back off:', error)
-  }
+  sharingTurnedOnForShare = false
+  pendingSharingRollback = useAppStore
+    .getState()
+    .updateSettingsOrThrow({ artifactSharingEnabled: false })
+    .catch((error) => {
+      console.error('Failed to turn artifact sharing back off:', error)
+    })
+    .finally(() => {
+      pendingSharingRollback = null
+    })
+  await pendingSharingRollback
 }
 
 /** The team is only known once signed in; the popover then shows its notice. */
