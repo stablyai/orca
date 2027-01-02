@@ -9,19 +9,24 @@ import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 import { recordingStructuredAgentSessionLogger } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import {
   HOST_TEST_LOCATION,
-  HOST_TEST_NOW as NOW
+  HOST_TEST_NOW as NOW,
+  hostTestOperationId
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { AGENT_DONE_QUIET_MS } from '#shared/agent-status/lifecycle/agent-transitions'
+import { agentSessionConversationCommandFields } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import { releaseStoredAgentSessionOwnerAfterSurfaceClose } from '../../../agent-session/ownership/agent-session-surface-release-transition'
 import type * as DistroCatalog from '../../../../wsl/discovery/distro-catalog'
 import { resolveRunningWslDistros } from '../../../../wsl/discovery/wsl-running-distro-cache'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { projectWorkerFleet } from '../../../rpc/methods/orchestration/worker/fleet/worker-list-projection'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { refreshWorkerDockActivity } from '../../dock/worker-dock-activity'
 import { readWorkerDock } from '../../dock/worker-dock-read'
 import {
@@ -29,6 +34,7 @@ import {
   RESTORED_MAIL_RECHECK_MS,
   RESTORED_MAIL_TICK_MS
 } from '../../mailbox/notifications/restored-mail-redrive'
+import { StructuredSessionMail } from '../../mailbox/routing/structured-session-mail'
 import {
   offerMailToAnyAgent,
   offerRestoredMailOnlyToRunningAgent,
@@ -44,6 +50,7 @@ import {
   structuredWorkerProcessIncarnation
 } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { createSessionWorkerLivenessReader } from '../lifecycle/session-worker-liveness'
+import { chatWorkerTurnStopReporter } from './chat-worker-turn-stops'
 import { observeWorker } from './worker-presence-report'
 
 const SESSION = testOrcaSessionId('3a4b5c6d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
@@ -63,6 +70,7 @@ let db: OrchestrationDb | undefined
 let rig: QueuedMessageTestRig | undefined
 let lane: AcpStructuredLane | undefined
 let runtime: MailRuntime | undefined
+let stopReporter: (() => void) | undefined
 let activeMailboxes: string[] = []
 
 class MailRuntime extends OrcaRuntimeService {
@@ -83,6 +91,8 @@ async function cleanup() {
   Object.defineProperty(process, 'platform', { value: platform })
   runtime?.stopMail()
   runtime = undefined
+  stopReporter?.()
+  stopReporter = undefined
   vi.useRealTimers()
   for (const mailbox of activeMailboxes.splice(0)) {
     offerMailToAnyAgent(mailbox)
@@ -99,7 +109,12 @@ async function cleanup() {
 
 afterEach(cleanup)
 
-async function startWorker(options?: { asleep?: boolean; distro?: string }) {
+async function startWorker(options?: {
+  asleep?: boolean
+  distro?: string
+  agent?: 'claude'
+  wireMail?: boolean
+}) {
   await cleanup()
   const database = new OrchestrationDb(':memory:')
   db = database
@@ -113,7 +128,7 @@ async function startWorker(options?: { asleep?: boolean; distro?: string }) {
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
-    startOptions: {}
+    startOptions: options?.agent ? { agent: options.agent } : {}
   })
   const mailbox = `dispatch:${dispatch.id}`
   activeMailboxes.push(mailbox)
@@ -134,15 +149,66 @@ async function startWorker(options?: { asleep?: boolean; distro?: string }) {
     .run(COORDINATOR_SESSION, dispatch.id)
 
   const clock = { now: NOW }
+  const observedStatuses: { status: string | null; commandOnly?: true }[] = []
+  const stopTimers = new Set<() => void>()
+  const turnStopDeps = { getDb: () => database, notify: () => {}, isWaitingForMail: () => false }
+  const createDelivery = (targetMailbox = mailbox) =>
+    new OrchestrationStructuredMailboxPointerDelivery({
+      getDb: () => database,
+      getMessageWaiters: () => undefined,
+      resolveStructuredTarget: (handle) =>
+        handle === targetMailbox
+          ? { sessionId: SESSION, dispatchId: handle.startsWith('dispatch:') ? dispatch.id : null }
+          : null,
+      getCliCommand: () => 'orca',
+      senderSnapshot: () => ({ name: 'Coordinator', agent: null }),
+      host: createStructuredMailboxPointerHost()
+    })
+  const mailDelivery = options?.wireMail ? createDelivery() : undefined
+  const mail = mailDelivery
+    ? new StructuredSessionMail({
+        getPointerDelivery: () => mailDelivery,
+        getModelWait: () => ({ observe: () => {}, end: () => {} }),
+        getTurnStopReportDeps: () => turnStopDeps,
+        getExistingDb: () => database,
+        deliverMailbox: () => {},
+        failDispatchOnExit: () => {},
+        publishSleepingMail: () => {}
+      })
+    : undefined
+  const reporter = options?.wireMail
+    ? chatWorkerTurnStopReporter(
+        turnStopDeps,
+        (fn) => {
+          stopTimers.add(fn)
+          return () => stopTimers.delete(fn)
+        },
+        undefined,
+        undefined,
+        () => clock.now
+      )
+    : undefined
+  stopReporter = reporter?.stop
+
   const current = await createQueuedMessageTestRig({
     sessionId: SESSION,
+    ...(options?.agent ? { agent: options.agent } : {}),
     restartable: true,
     now: () => clock.now,
     idleSweep: { idleMs: () => IDLE_MS },
     ...(options?.distro ? { location: { ...HOST_TEST_LOCATION, wslDistro: options.distro } } : {}),
+    ...(mail ? { beforeAttach: (host) => setStructuredAgentSessionHost(host) } : {}),
     hostDeps: {
       hasOpenDispatch: (record, _settlement, pastDecidedRests) =>
-        structuredWorkerOwesWork(database, record, pastDecidedRests)
+        structuredWorkerOwesWork(database, record, pastDecidedRests),
+      ...(mail
+        ? {
+            onSessionStatusChanged: (summary) => {
+              observedStatuses.push({ status: summary.status, commandOnly: summary.commandOnly })
+              mail.onStatus(summary)
+            }
+          }
+        : {})
     },
     ...(options?.asleep
       ? {
@@ -157,6 +223,13 @@ async function startWorker(options?: { asleep?: boolean; distro?: string }) {
   rig = current
   setStructuredAgentSessionHost(current.host)
   await current.store.setSessionTabVisibility(SESSION, true)
+  if (reporter) {
+    current.host.subscribeTurnCompletions({
+      id: 'idle-eviction-turn-stops',
+      includePrompts: true,
+      emit: (event) => void reporter.onTurnAttention(event, current.host.readStatusSummary)
+    })
+  }
   const { sessions, lifetime } = current.host.collaboratorsForTests()
   await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
   const child = sessions.get(SESSION)?.child
@@ -168,7 +241,7 @@ async function startWorker(options?: { asleep?: boolean; distro?: string }) {
   const timeline = new AcpStructuredLane({
     sink,
     sessionId: SESSION,
-    agent: 'codex',
+    agent: options?.agent ?? 'codex',
     agentName: 'Worker',
     generation: child.generation,
     providerSessionId: 'fixture-thread',
@@ -182,6 +255,14 @@ async function startWorker(options?: { asleep?: boolean; distro?: string }) {
   lane = timeline
   timeline.apply([{ type: 'turn.open', turn: 'work', at: NOW - 100 }])
   await sink.written?.()
+
+  const flushStopTimers = () => {
+    clock.now += AGENT_DONE_QUIET_MS + 1
+    for (const run of stopTimers) {
+      stopTimers.delete(run)
+      run()
+    }
+  }
 
   const finishTurn = async (outcome: 'success' | 'failure', usageLimited = false) => {
     timeline.apply([
@@ -285,22 +366,6 @@ async function startWorker(options?: { asleep?: boolean; distro?: string }) {
     })
   }
 
-  const createDelivery = (targetMailbox = mailbox) =>
-    new OrchestrationStructuredMailboxPointerDelivery({
-      getDb: () => database,
-      getMessageWaiters: () => undefined,
-      resolveStructuredTarget: (handle) =>
-        handle === targetMailbox
-          ? {
-              sessionId: SESSION,
-              dispatchId: handle.startsWith('dispatch:') ? dispatch.id : null
-            }
-          : null,
-      getCliCommand: () => 'orca',
-      senderSnapshot: () => ({ name: 'Coordinator', agent: null }),
-      host: createStructuredMailboxPointerHost()
-    })
-
   const insertMail = (body: string, to = mailbox) =>
     database.messages.insertMessage({
       from: 'term_coordinator',
@@ -341,17 +406,23 @@ async function startWorker(options?: { asleep?: boolean; distro?: string }) {
   }
 
   return {
+    clock,
     current,
     database,
     dispatch,
     mailbox,
     run,
     lifetime,
+    timeline,
+    sink,
+    observedStatuses,
     record: () => current.store.requireWritableRecord(SESSION),
     finishTurn,
+    flushStopTimers,
     reportRest,
     sweepPastIdleWindow,
     agentRunning: () => !!sessions.get(SESSION)?.child,
+    presence: () => readWorkerPresence(database, dispatch.id),
     readDock,
     project,
     crashMidTurn,
@@ -706,4 +777,89 @@ it('keeps personal, user-stopped, closed, mid-turn, crashed, failed, asleep, and
   expect(asleep.record().lease.deathEvidence?.evictedIdle).toBe(true)
   await assertRefusedAtLaunch(asleep)
   await assertRefusedAtLaunch(asleep, `run:${asleep.run.id}`)
+})
+
+async function startRestingCompactedWorker(starter: 'orca' | 'person') {
+  const worker = await startWorker({ agent: 'claude', wireMail: true })
+  await worker.finishTurn('success')
+  await eventually(() =>
+    expect(worker.current.host.readStatusSummary(SESSION)?.status).toBe('idle')
+  )
+  worker.flushStopTimers()
+  expect(worker.presence()).toMatchObject({ presence: 'resting', report: null })
+  const compact = await worker.current.host.conversationCommand(QUEUED_RIG_CALLER, {
+    envelope: worker.current.envelope(
+      agentSessionConversationCommandFields('compact'),
+      'agentSession.conversationCommand',
+      hostTestOperationId()
+    ),
+    command: 'compact',
+    ...(starter === 'orca' ? { idle: true as const } : { userSend: true as const })
+  })
+  expect(compact).toMatchObject({ ok: true, value: { command: 'compact', state: 'completed' } })
+  await eventually(() =>
+    expect(worker.current.host.readStatusSummary(SESSION)).toMatchObject({
+      status: 'working',
+      commandOnly: true
+    })
+  )
+  expect(worker.presence()).toMatchObject({ presence: 'resting', report: null })
+  return worker
+}
+
+it.each(['orca', 'person'] as const)(
+  'leaves a resting worker resting through a compaction started by %s and idle-stops it afterward',
+  async (starter) => {
+    const worker = await startRestingCompactedWorker(starter)
+    worker.current.finishCompact()
+    await eventually(() =>
+      expect(worker.current.host.readStatusSummary(SESSION)?.status).toBe('idle')
+    )
+    worker.flushStopTimers()
+    expect(worker.presence()).toMatchObject({ presence: 'resting', report: null })
+    await worker.sweepPastIdleWindow()
+    expect(worker.agentRunning()).toBe(false)
+  }
+)
+
+it('still records a real turn directly after a command with no idle gap, and records its end as resting', async () => {
+  const worker = await startRestingCompactedWorker('orca')
+  // A real turn opens while the command is still working, moving straight from commandOnly to real work.
+  const edgesBeforeRealTurn = worker.observedStatuses.length
+  worker.timeline.apply([{ type: 'turn.open', turn: 'after-compact', at: worker.clock.now }])
+  await worker.sink.written?.()
+  await eventually(() => {
+    const summary = worker.current.host.readStatusSummary(SESSION)
+    expect(summary?.status).toBe('working')
+    expect(summary?.commandOnly).toBeUndefined()
+  })
+  expect(worker.observedStatuses.slice(edgesBeforeRealTurn)).toEqual([
+    { status: 'working', commandOnly: undefined }
+  ])
+  expect(worker.presence()).toMatchObject({ presence: 'working' })
+
+  worker.current.finishCompact()
+  worker.timeline.apply([
+    {
+      type: 'item.open',
+      item: 'msg-after-compact',
+      join: { turn: 'after-compact' },
+      body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'all set' }] }
+    },
+    {
+      type: 'turn.end',
+      turn: 'after-compact',
+      state: 'completed',
+      outcome: 'success',
+      at: worker.clock.now
+    }
+  ])
+  await worker.sink.written?.()
+  await eventually(() =>
+    expect(worker.current.host.readStatusSummary(SESSION)?.status).toBe('idle')
+  )
+  worker.flushStopTimers()
+  expect(worker.presence()).toMatchObject({ presence: 'resting', report: null })
+  await worker.sweepPastIdleWindow()
+  expect(worker.agentRunning()).toBe(false)
 })
