@@ -34,6 +34,9 @@ import { AntigravityUnreadUsage, antigravityUnreadStatusResolver } from './Antig
 import { CodexResetCredits } from './CodexResetCredits'
 import { getAccountOwnerKey } from './owner-account-rows'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
+import { antigravityAccountUseNote } from '@/lib/provider-accounts/antigravity-account-use-note'
 
 const noop = (): void => {}
 
@@ -271,6 +274,9 @@ function AntigravitySwitcherForOwner({
       : ownerUsage.rateLimits.inactiveAntigravityReads
   )
   const { launchesUse, changed } = antigravityDriftNotes(state)
+  const opensChats = useAppStoreKey('settings', (settings) =>
+    nativeChatPreferenceFor(settings, 'antigravity')
+  )
 
   const sourceAccounts = state
     ? state.accounts.map((account) => ({
@@ -305,15 +311,13 @@ function AntigravitySwitcherForOwner({
     const label = getOptionalEmailAccountPrimaryLabel(account, savedLabel)
     const namedEmail = account.email && label !== account.email ? account.email : null
     const statusDetail =
-      account.id === launchesUse
-        ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
-        : launchesUse && active
-          ? t('accounts.antigravity.loginNow', "agy's login right now")
-          : !active && account.id !== liveRowId && cachedUsage?.updatedAt
-            ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {
-                time: formatTimeAgo(cachedUsage.updatedAt, t)
-              })
-            : null
+      account.id === launchesUse && !state?.agyAdcAuth
+        ? antigravityAccountUseNote(opensChats && state?.chatUsesAgy === true, t)
+        : !active && account.id !== liveRowId && cachedUsage?.updatedAt
+          ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {
+              time: formatTimeAgo(cachedUsage.updatedAt, t)
+            })
+          : null
     const detail = [namedEmail, statusDetail].filter(Boolean).join(' · ') || undefined
     return {
       id: account.id,
@@ -369,7 +373,7 @@ function AntigravitySwitcherForOwner({
           <p className="text-[11px] text-muted-foreground">
             {t(
               'accounts.antigravity.changed',
-              'The native account changed. Select a saved account again before launching agy.'
+              "Antigravity's account changed. Select a saved one to switch back."
             )}
           </p>
         ) : null}

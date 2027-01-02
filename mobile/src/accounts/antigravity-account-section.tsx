@@ -186,9 +186,9 @@ export function AntigravityAccountSection({
           const title = getOptionalEmailAccountPrimaryLabel(row, savedLabel)
           const noteText =
             row.note === 'launchesUse'
-              ? t('accounts.screen.antigravityLaunchesUse', 'New agy launches use this account')
-              : row.note === 'loginNow'
-                ? t('accounts.screen.antigravityLoginNow', "agy's login right now")
+              ? t('accounts.screen.antigravityLaunchesUse', 'New terminals use this account')
+              : row.note === 'chatsUse'
+                ? t('accounts.screen.antigravityChatsUse', 'Chats use this account')
                 : null
           const subtitle =
             [row.email && title !== row.email ? row.email : null, noteText]
@@ -221,7 +221,7 @@ export function AntigravityAccountSection({
         <Text style={styles.groupNote}>
           {t(
             'accounts.screen.antigravityChanged',
-            'The native account changed. Select a saved account again before launching agy.'
+            "Antigravity's account changed. Select a saved one to switch back."
           )}
         </Text>
       ) : null}

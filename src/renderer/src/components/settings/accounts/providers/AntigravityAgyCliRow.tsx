@@ -48,7 +48,7 @@ export function AntigravityAgyCliRow({
   return (
     <div data-settings-row="" className="flex items-center justify-between gap-4 py-3">
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">{t('accounts.antigravity.agyCli', 'agy CLI')}</p>
+        <p className="text-sm font-medium">{t('accounts.antigravity.title', 'Antigravity')}</p>
         <p className="mt-0.5 text-xs text-muted-foreground">
           {update ? (
             t('accounts.antigravity.agyUpdateAvailable', 'v{{installed}} · v{{latest}} available', {

@@ -22,6 +22,8 @@ import { providerAccountMatchesView } from '../../provider-accounts/provider-acc
 import { GrokAccountsSection } from './providers/GrokAccountsSection'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { AntigravityAccountsSection } from './providers/AntigravityAccountsSection'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { renderAccountsUsageSections } from './accounts-pane-usage-sections'
 import type {
@@ -94,6 +96,11 @@ export function AccountsPane({
   const accountOwner = hostScope.target
   const isRemoteAccountScope = accountOwner.kind === 'environment'
   const scopeEnvironmentId = runtimeTargetEnvironmentId(hostScope.target)
+  // Orca before 1.4.262 deletes a removed Codex account's chats too.
+  const hostKeepsCodexChats = useRuntimeHostStatusSelector(scopeEnvironmentId, (entry) =>
+    hasReachedAppVersion(entry?.status?.appVersion?.trim() ?? '', '1.4.262')
+  )
+  const codexChatsStay = !isRemoteAccountScope || hostKeepsCodexChats
   // Late select/remove results belong to their original owner, not the newly shown host.
   const accountOwnerKey = getProviderAccountsOwnerKey(accountOwner)
   const currentAccountOwnerKeyRef = useRef(accountOwnerKey)
@@ -444,7 +451,13 @@ export function AccountsPane({
 
   return (
     <div className="space-y-6">
-      {renderAccountsRemovalDialogs(model, removeCodexTarget, removeClaudeTarget, t)}
+      {renderAccountsRemovalDialogs(
+        model,
+        removeCodexTarget,
+        removeClaudeTarget,
+        codexChatsStay,
+        t
+      )}
       <CodexResetConfirmation {...resetDialogProps} />
       <AccountDirectory
         key={`${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
