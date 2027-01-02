@@ -30,11 +30,11 @@ import { createNativeChatStreamedTranscript } from './native-chat-transcript-str
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatNoticeBlock } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import {
   automationExpansionKey,
-  automationResultPages
+  automationResultPages,
+  useExpandedAutomationResults
 } from '../../automation-run/automation-expansion-setting'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useResolvedAskMessageIds } from '../../bot-items/bot-item-live-read'
@@ -186,11 +186,7 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
   const botChat = useNativeChatInBotChat()
   const chatBot = useBotForChat(botChat ? visualOwner : null)
   const botAnswers = useContext(NativeChatBotAnswerContext) || botChat
-  // Compared by content: every settings save replaces the list, which would rebuild the transcript.
-  const expandedResults = useAppStoreKey(
-    'settings',
-    useShallow((settings) => settings?.nativeChatExpandedAutomationResults)
-  )
+  const expandedResults = useExpandedAutomationResults()
   const resultHostId = getRuntimeTargetHostId(visualOwner?.target ?? { kind: 'local' })
   const hasVisualOwner = visualOwner !== null
   const opensAutomationResult = useMemo(
@@ -454,7 +450,6 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
     liveStep,
     botChat,
     unfoldedForFind,
-    opensAutomationResult,
     quietTurnKeys,
     expandedTurnKeys: painted.expandedTurnKeys,
     onToggleExpandedTurn: painted.onToggleExpandedTurn,

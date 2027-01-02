@@ -1,12 +1,22 @@
 import { create } from 'zustand'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AutomationResultNote } from '#shared/bots/automations/bot-automation-result-note'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** Names one automation in `nativeChatExpandedAutomationResults`; two hosts can share an automation ID. */
 export function automationExpansionKey(hostId: ExecutionHostId, automationId: string): string {
   return JSON.stringify([hostId, automationId])
+}
+
+/** Compared by content: every settings save replaces the list, which would rebuild the transcript. */
+export function useExpandedAutomationResults(): readonly string[] | undefined {
+  return useAppStoreKey(
+    'settings',
+    useShallow((settings) => settings?.nativeChatExpandedAutomationResults)
+  )
 }
 
 /** The result with its run's pages. Without the run's own chat there is no folder to read them from. */
