@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -55,6 +62,97 @@ describe('Windows CLI PATH registration with quoted entries', () => {
       removeTreeSync(root)
     }
   })
+})
+
+it('recognizes, removes, and replaces pre-UTF-8 Windows forwarders for non-ASCII launchers while refusing altered ones', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-cli-legacy-forwarder-'))
+  try {
+    const resourcesPath = join(root, '用户 100%', 'orca', 'resources')
+    const binDir = join(resourcesPath, 'bin')
+    const launcherPath = join(binDir, 'orca.exe')
+    const commandDir = join(root, 'cmd-bin')
+    const commandPath = join(commandDir, 'orca.cmd')
+    mkdirSync(binDir, { recursive: true })
+    mkdirSync(commandDir, { recursive: true })
+    writeFileSync(launcherPath, 'stub')
+
+    const escapedLauncher = launcherPath.replaceAll('%', '%%')
+    const legacyForwarder =
+      '@echo off\n' +
+      'setlocal DisableDelayedExpansion\n' +
+      `set "ORCA_LAUNCHER=${escapedLauncher}"\n` +
+      '"%ORCA_LAUNCHER%" %*\n'
+    writeFileSync(commandPath, legacyForwarder, 'utf8')
+
+    let registryPath = `${commandDir};C:\\Tools`
+    const installer = new CliInstaller({
+      platform: 'win32',
+      isPackaged: true,
+      resourcesPath,
+      userDataPath: join(root, 'userData'),
+      execPath: join(root, 'Orca.exe'),
+      appPath: root,
+      homePath: root,
+      localAppDataPath: root,
+      commandPathOverride: commandPath,
+      userPathReader: async () => ({ state: 'success', value: registryPath, expandable: true }),
+      userPathWriter: async (next) => {
+        registryPath = next
+      },
+      userPathCacheInvalidator: () => {}
+    })
+
+    expect(await installer.getStatus()).toMatchObject({
+      state: 'installed',
+      pathConfigured: true
+    })
+
+    await installer.remove()
+    expect(existsSync(commandPath)).toBe(false)
+    expect(registryPath).toBe('C:\\Tools')
+
+    await installer.install()
+    const expectedCurrentForwarder = [
+      '@echo off',
+      'setlocal DisableDelayedExpansion',
+      'set "ERRORLEVEL="',
+      'set "ORCA_CODE_PAGE="',
+      'for /f "tokens=2 delims=:." %%c in (\'"%SystemRoot%\\System32\\chcp.com" 2^>nul\') do set /a ORCA_CODE_PAGE=%%c 2>nul',
+      'if defined ORCA_CODE_PAGE if not "%ORCA_CODE_PAGE%"=="65001" "%SystemRoot%\\System32\\chcp.com" 65001 >nul 2>nul',
+      `set "ORCA_LAUNCHER=${escapedLauncher}"`,
+      '"%ORCA_LAUNCHER%" %*',
+      'set "ORCA_EXIT=%errorlevel%"',
+      'if defined ORCA_CODE_PAGE if not "%ORCA_CODE_PAGE%"=="65001" "%SystemRoot%\\System32\\chcp.com" %ORCA_CODE_PAGE% >nul 2>nul',
+      'exit /b %ORCA_EXIT%',
+      ''
+    ].join('\r\n')
+    expect(readFileSync(commandPath, 'utf8')).toBe(expectedCurrentForwarder)
+    expect(await installer.getStatus()).toMatchObject({
+      state: 'installed',
+      pathConfigured: true
+    })
+    expect(registryPath).toBe(`C:\\Tools;${commandDir}`)
+
+    const otherTarget = join(root, '用户 100%', 'other', 'orca.exe').replaceAll('%', '%%')
+    const refusedContents = [
+      '@echo off\necho foreign\n',
+      `${legacyForwarder}echo extra\n`,
+      '@echo off\n' +
+        'setlocal DisableDelayedExpansion\n' +
+        `set "ORCA_LAUNCHER=${otherTarget}"\n` +
+        '"%ORCA_LAUNCHER%" %*\n'
+    ]
+    for (const content of refusedContents) {
+      writeFileSync(commandPath, content, 'utf8')
+      registryPath = `${commandDir};C:\\Tools`
+      expect(await installer.getStatus()).toMatchObject({ state: 'stale' })
+      await expect(installer.remove()).rejects.toThrow('Refusing to remove')
+      expect(readFileSync(commandPath, 'utf8')).toBe(content)
+      expect(registryPath).toBe(`${commandDir};C:\\Tools`)
+    }
+  } finally {
+    removeTreeSync(root)
+  }
 })
 
 it('never puts the temporary copy left by a failed Windows update on PATH', async () => {

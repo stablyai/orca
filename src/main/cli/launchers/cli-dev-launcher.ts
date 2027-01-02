@@ -189,15 +189,19 @@ export function buildWindowsDevLauncher(
   ].join('\r\n')
 }
 
-export function buildWindowsForwarder(launcherPath: string): string {
-  const escapedLauncher = escapeWindowsBatchValue(launcherPath)
-  if (!NON_ASCII_PATTERN.test(launcherPath)) {
-    return `@echo off
+function buildPlainWindowsForwarder(launcherPath: string): string {
+  return `@echo off
 setlocal DisableDelayedExpansion
-set "ORCA_LAUNCHER=${escapedLauncher}"
+set "ORCA_LAUNCHER=${escapeWindowsBatchValue(launcherPath)}"
 "%ORCA_LAUNCHER%" %*
 `
+}
+
+export function buildWindowsForwarder(launcherPath: string): string {
+  if (!NON_ASCII_PATTERN.test(launcherPath)) {
+    return buildPlainWindowsForwarder(launcherPath)
   }
+  const escapedLauncher = escapeWindowsBatchValue(launcherPath)
   const forwardsToBatch = WINDOWS_BATCH_TARGET_PATTERN.test(launcherPath)
   return [
     '@echo off',
@@ -210,6 +214,13 @@ set "ORCA_LAUNCHER=${escapedLauncher}"
     ...windowsRestoreCodePageExitLines(),
     ''
   ].join('\r\n')
+}
+
+export function isManagedWindowsForwarder(content: string, launcherPath: string): boolean {
+  return (
+    content === buildWindowsForwarder(launcherPath) ||
+    content === buildPlainWindowsForwarder(launcherPath)
+  )
 }
 
 export function extractManagedUnixLauncherTarget(content: string): string | null {
