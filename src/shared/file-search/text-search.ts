@@ -38,8 +38,8 @@ const SEARCH_JSON_STRUCTURE_LIMITS = {
   nestingDepth: 16
 } as const
 
-// Why: keep search cheaper than opening a file; the editor read path has a larger cap (Monaco large-file handling).
-const SEARCH_MAX_FILE_SIZE = 5 * 1024 * 1024
+// Same as the editor's limit for text files: what opens can also be searched.
+const SEARCH_MAX_FILE_SIZE = 50 * 1024 * 1024
 
 export type SearchOptionsLike = Pick<
   SearchOptions,
