@@ -274,3 +274,14 @@ it('keeps a cell text that the draft set aside on close does not hold', async ()
   await settle()
   expect(storedTexts().sort()).toEqual(['newer draft', 'old file with my cell'])
 })
+
+it('takes what a cell was typed since the last write when its tab closes', async () => {
+  await openPage()
+  browser.pending = [{ text: 'cell', isBehind: true }]
+  type('newer draft')
+  await settle()
+  browser.pending = [{ text: 'cell typed on', isBehind: true }]
+  setState({ openFiles: [], editorDrafts: {} })
+  await settle()
+  expect(storedTexts()).toContain('cell typed on')
+})

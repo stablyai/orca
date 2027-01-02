@@ -43,6 +43,8 @@ let copies: ReadonlyMap<string, UnsavedCopy> = new Map()
 let livePages: ReadonlySet<string> = new Set()
 /** This page's dirty files and their texts, by file. */
 let dirty = new Map<string, UnsavedCopy>()
+/** The tabs seen last, for the views of one that has just closed. */
+let openTabs: readonly OpenFile[] = []
 /** Texts the browser has not stored yet, or refused to: only this page holds them. */
 const onlyHere = new Map<string, UnsavedCopy>()
 /** Copies the browser refused to remove. */
@@ -195,6 +197,13 @@ function textOfTab(state: Pick<AppState, 'editorDrafts'>, file: OpenFile): strin
   return unsavedTextOfTab(state, isUnstagedDiff ? { ...file, mode: 'edit' } : file)
 }
 
+/** Typed in the tab's views and not in its draft yet. */
+function pendingTextsOf(file: OpenFile): ReturnType<typeof pendingEditorTexts> {
+  return pendingEditorTexts(file.id).filter(
+    ({ text }) => textOfTab({ editorDrafts: { [file.id]: text } }, file) !== undefined
+  )
+}
+
 type HeldTexts = { file: OpenFile; typed: Set<string>; behind: Set<string>; draft?: string }
 
 function dirtyFiles(state: Pick<AppState, 'openFiles' | 'editorDrafts'>): {
@@ -207,9 +216,7 @@ function dirtyFiles(state: Pick<AppState, 'openFiles' | 'editorDrafts'>): {
     const key = fileKeyOf(file)
     openKeys.add(key)
     const draft = textOfTab(state, file)
-    const pending = pendingEditorTexts(file.id).filter(
-      ({ text }) => textOfTab({ editorDrafts: { [file.id]: text } }, file) !== undefined
-    )
+    const pending = pendingTextsOf(file)
     if (draft === undefined && pending.length === 0) {
       continue
     }
@@ -293,6 +300,18 @@ function followStore(state: AppState): void {
       written.push(closedCopy(copy))
     }
   }
+  // A closed tab's views are still mounted here: keys typed since the last write are only in them.
+  const ids = new Set(state.openFiles.map(({ id }) => id))
+  for (const file of openTabs.filter(({ id }) => !ids.has(id))) {
+    const key = fileKeyOf(file)
+    for (const { text, isBehind } of pendingTextsOf(file)) {
+      if (!leftTexts.has(text) && !strandedTexts.has(JSON.stringify([key, text]))) {
+        const copy = copyOf(file, createNonSecureContextUuid(), text)
+        written.push(isBehind ? { ...copy, isBehind } : copy)
+      }
+    }
+  }
+  openTabs = state.openFiles
   const typed = [...texts].flatMap(([key, copy]) => (before.get(key) === copy ? [] : [copy]))
   // In one change with the old name's copy: a page dying in between must not leave neither.
   const moved = typed.filter(({ content }) => leftTexts.has(content))
