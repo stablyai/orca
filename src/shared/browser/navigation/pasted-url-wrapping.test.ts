@@ -19,6 +19,8 @@ describe('withoutLineBreaks', () => {
     expect(withoutLineBreaks('(https://en.wikipedia.org/wiki/Foo_(bar)\nbaz)')).toBe(
       '(https://en.wikipedia.org/wiki/Foo_(bar)baz)'
     )
+    expect(withoutLineBreaks('"https://example.com/a\nb",')).toBe('"https://example.com/ab",')
+    expect(withoutLineBreaks('<https://example.com/a\nb>.')).toBe('<https://example.com/ab>.')
   })
 
   it('keeps relative paths, malformed hosts, and closed wrappers space-separated', () => {

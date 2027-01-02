@@ -56,13 +56,15 @@ function hasValidWrapping(lines: readonly string[], hasScheme: boolean): boolean
   if (!closer) {
     return !lines.some((line) => /["<>`]/.test(line))
   }
-  if ((lines.length === 1 && first.length < 2) || !last.endsWith(closer)) {
+  // Allow one trailing sentence/JSON punctuation mark after the closing wrapper (e.g. `"url",` or `<url>.`).
+  const lastTrimmed = !last.endsWith(closer) && /[,.;]$/.test(last) ? last.slice(0, -1) : last
+  if ((lines.length === 1 && lastTrimmed.length < 2) || !lastTrimmed.endsWith(closer)) {
     return false
   }
   if (opener === '(' || opener === '[') {
     let depth = 1
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i] ?? ''
+      const line = i === lines.length - 1 ? lastTrimmed : (lines[i] ?? '')
       const start = i === 0 ? 1 : 0
       const end = i === lines.length - 1 ? line.length - 1 : line.length
       for (let j = start; j < end; j++) {
@@ -80,7 +82,7 @@ function hasValidWrapping(lines: readonly string[], hasScheme: boolean): boolean
     return depth === 1
   }
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? ''
+    const line = i === lines.length - 1 ? lastTrimmed : (lines[i] ?? '')
     const inner = line.slice(i === 0 ? 1 : 0, i === lines.length - 1 ? -1 : undefined)
     if (/["<>`]/.test(inner)) {
       return false
