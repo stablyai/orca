@@ -1,6 +1,7 @@
 import type { CodexUsageSummary } from '../../../../shared/agent-usage/analytics/codex-usage-types'
 import type { OpenCodeUsageSummary } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
 import type { MuseUsageSummary } from '../../../../shared/agent-usage/analytics/muse-usage-types'
+import type { PiUsageSummary } from '../../../../shared/agent-usage/analytics/pi-usage-types'
 import { countActiveDays, getClaudeDailyTotal } from './usage-overview-daily-series'
 import type { UsageOverviewInput, UsageProviderOverview } from './usage-overview-types'
 import { translate } from '@/i18n/i18n'
@@ -14,6 +15,13 @@ function getCodexNewInputTokens(summary: CodexUsageSummary | null): number {
 }
 
 function getMuseNewInputTokens(summary: MuseUsageSummary | null): number {
+  if (!summary) {
+    return 0
+  }
+  return Math.max(summary.inputTokens - summary.cachedInputTokens, 0)
+}
+
+function getPiNewInputTokens(summary: PiUsageSummary | null): number {
   if (!summary) {
     return 0
   }
@@ -156,6 +164,39 @@ export function createMuseProvider(
     // Muse logs carry no price.
     estimatedCostUsd: null,
     hasPartialCost: false,
+    topModel: summary?.topModel ?? null,
+    topProject: summary?.topProject ?? null,
+    activeDays: countActiveDays(dailyActiveDays)
+  }
+}
+
+export function createPiProvider(
+  input: UsageOverviewInput['pi'],
+  t: Translate = translate
+): UsageProviderOverview {
+  const summary = input.summary
+  const dailyActiveDays = input.daily
+    .filter((entry) => entry.totalTokens > 0)
+    .map((entry) => entry.day)
+  return {
+    id: 'pi',
+    label: t('auto.lib.agent.catalog.302934c5d9', 'Pi'),
+    enabled: input.scanState?.enabled ?? false,
+    isScanning: input.scanState?.isScanning ?? false,
+    hasData: summary?.hasAnyPiData ?? input.scanState?.hasAnyPiData ?? false,
+    lastScanCompletedAt: input.scanState?.lastScanCompletedAt ?? null,
+    lastScanError: input.scanState?.lastScanError ?? null,
+    sessions: summary?.sessions ?? 0,
+    activityLabel: 'events',
+    activityCount: summary?.events ?? 0,
+    totalTokens: summary?.totalTokens ?? 0,
+    newInputTokens: getPiNewInputTokens(summary),
+    outputTokens: summary?.outputTokens ?? 0,
+    cacheTokens: summary?.cachedInputTokens ?? 0,
+    reasoningTokens: summary?.reasoningOutputTokens ?? 0,
+    // Pi prices each response from its own catalog; unpriced responses make this a lower bound.
+    estimatedCostUsd: summary?.estimatedCostUsd ?? null,
+    hasPartialCost: (summary?.unpricedEvents ?? 0) > 0,
     topModel: summary?.topModel ?? null,
     topProject: summary?.topProject ?? null,
     activeDays: countActiveDays(dailyActiveDays)

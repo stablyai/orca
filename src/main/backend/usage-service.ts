@@ -4,6 +4,7 @@ import { ClaudeUsageStore } from '../claude-usage/store'
 import { CodexUsageStore } from '../codex-usage/store'
 import { OpenCodeUsageStore } from '../opencode-usage/store'
 import { MuseUsageStore } from '../muse-usage/store'
+import { PiUsageStore } from '../pi-usage/store'
 import {
   formatLocalDay,
   getUsageRangeCutoff,
@@ -136,7 +137,8 @@ export function createUsageService(host: UsageStoreHost) {
     claudeUsage: new ClaudeUsageStore(host),
     codexUsage: new CodexUsageStore(host),
     openCodeUsage: new OpenCodeUsageStore(host),
-    museUsage: new MuseUsageStore(host)
+    museUsage: new MuseUsageStore(host),
+    piUsage: new PiUsageStore(host)
   }
   const all = Object.values(stores)
   const handlers = new Map<string, Handler>()
@@ -186,6 +188,19 @@ export function createUsageService(host: UsageStoreHost) {
         partlyUnpriced: false,
         tokens: t.tokens,
         pricesKnown: false
+      }
+    )
+  })
+  registerUsageQueries(handlers, 'piUsage', stores.piUsage, async () => {
+    const t = await stores.piUsage.getTodayTotals()
+    // Pi prices each response from its catalog; unpriced responses make the cost a lower bound.
+    return (
+      t && {
+        day: t.day,
+        costUsd: t.estimatedCostUsd,
+        partlyUnpriced: t.hasUnpricedModels && t.estimatedCostUsd !== null,
+        tokens: t.tokens,
+        pricesKnown: true
       }
     )
   })

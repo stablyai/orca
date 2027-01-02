@@ -208,6 +208,8 @@ export type PersistedUIState = {
   _zcodeStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Muse status item. */
   _museStatusBarDefaultAdded?: boolean
+  /** Pi joined the default status bar items after this profile was saved. */
+  _piStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on DeepSeek status item. */
   _deepseekStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Mistral Vibe status item. */

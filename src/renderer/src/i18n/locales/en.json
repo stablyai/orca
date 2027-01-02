@@ -1749,7 +1749,8 @@
         "antigravityToggleDescription": "Subscription usage for the active workspace.",
         "deepseekToggleDescription": "Prepaid API balance.",
         "copilotToggleDescription": "AI credits remaining on your Copilot CLI account.",
-        "mistralVibeToggleDescription": "Monthly budget from the Vibe CLI."
+        "mistralVibeToggleDescription": "Monthly budget from the Vibe CLI.",
+        "piToggleDescription": "Tokens and today's spend read from Pi session logs."
       },
       "menuBarIcon": {
         "description": "Access Orca and check activity from the macOS menu bar.",
@@ -8117,7 +8118,8 @@
             "resetMinuteSuffix": "m",
             "resetHourSuffix": "h",
             "resetDaySuffix": "d",
-            "mistralVibeUsageMenu": "Mistral Vibe Usage"
+            "mistralVibeUsageMenu": "Mistral Vibe Usage",
+            "piUsageMenu": "Pi Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -8806,7 +8808,8 @@
           "noLocalUsageYet": "No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.",
           "providersEnabledWithData": "{{enabled}} enabled - {{withData}} with data",
           "sessionCount_one": "{{formatted}} session",
-          "sessionCount_other": "{{formatted}} sessions"
+          "sessionCount_other": "{{formatted}} sessions",
+          "enablePi": "Enable Pi"
         },
         "share": {
           "card": {
@@ -8845,7 +8848,9 @@
             "d6e9f0a1b2": "credits",
             "a3b6c7d8e9": "grok usage",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "piKeyword": "pi",
+            "piUsageKeyword": "pi usage"
           }
         },
         "usage": {
@@ -8922,6 +8927,19 @@
           "remoteCaption": "Stats and usage recorded on {{value0}}. Enable and Refresh act on {{value0}}.",
           "tooOldTitle": "{{value0}} can't report usage yet",
           "tooOldBody": "It runs an older version of Orca. Update Orca on {{value0}} to see its token usage here."
+        },
+        "PiUsagePane": {
+          "recentSessionsDescription": "Most recent local Pi sessions in this scope.",
+          "scopeAll": "All local Pi usage",
+          "title": "Pi Usage Tracking",
+          "enableLabel": "Enable Pi usage analytics",
+          "disabledDescription": "Reads local Pi session logs to show token, cost, model, and session stats.",
+          "optionsLabel": "Pi usage options",
+          "refreshAriaLabel": "Refresh Pi usage",
+          "emptyMessage": "No local Pi usage found yet for this scope.",
+          "costLabel": "Estimated cost",
+          "partlyUnpricedNote": "Pi priced most responses from its own model catalog, but {{count}} had no price, so the cost is a lower bound.",
+          "costNote": "Cost is the per-response price Pi recorded from its own model catalog, including cached reads and writes."
         }
       },
       "sparse": {
@@ -13492,7 +13510,12 @@
             "mistralVibeUsage": "Mistral Vibe usage",
             "mistralVibeUsageDescription": "Show the Mistral Vibe monthly budget in the status bar.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "piUsageTitle": "Pi usage",
+            "piUsageDescription": "Show Pi's local token usage and today's spend in the status bar.",
+            "pi": "pi",
+            "radius": "radius",
+            "spend": "spend"
           }
         },
         "auto": {

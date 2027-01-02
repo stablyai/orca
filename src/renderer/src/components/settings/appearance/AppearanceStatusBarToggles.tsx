@@ -29,6 +29,7 @@ export const USAGE_STATUS_BAR_PROVIDER_AGENTS: Record<UsageStatusBarProvider, re
     copilot: ['copilot'],
     zcode: ['zcode'],
     muse: ['muse'],
+    pi: ['pi'],
     deepseek: ['dsh'],
     'mistral-vibe': ['mistral-vibe']
   }

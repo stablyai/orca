@@ -7,6 +7,7 @@ import type { InactiveClaudeUsage } from './inactive-claude-usage'
 import type { InactiveCodexUsage } from './inactive-codex-usage'
 import { withoutExpiredMuseWeekly } from './service-muse-usage-fetch'
 import { readPersistedCredentialFlags } from './service-window-lifecycle'
+import { piApiKeyReading, withPiApiSpend } from './pi-usage-reading'
 import type { SiblingProviders } from './sibling-providers/sibling-providers'
 import type { AccountStreamUsage, UsageStatePublisher } from './usage-state-publisher'
 
@@ -26,11 +27,13 @@ export async function readUsageState(parts: {
   const { accounts, billing, inactive } = parts.antigravity
   inactiveClaude.prune()
   inactiveCodex.prune()
+  const pi = await withPiApiSpend(readings.current.pi ?? piApiKeyReading())
   return {
     usageRevision: publisher.deltas.revision,
     rateLimits: {
       ...readings.current,
       muse: withoutExpiredMuseWeekly(readings.current.muse),
+      pi,
       antigravity: billing.published(),
       ...persisted,
       opencodeGoApiKeyConfigured: siblings.openCodeGo.apiKeyConfigured,

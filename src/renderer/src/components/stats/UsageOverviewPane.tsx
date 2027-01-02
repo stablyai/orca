@@ -40,24 +40,32 @@ export function UsageOverviewPane(): React.JSX.Element {
   const museScanState = useAppStoreKey('museUsageScanState')
   const museSummary = useAppStoreKey('museUsageSummary')
   const museDaily = useAppStoreKey('museUsageDaily')
+  const piFailure = useAppStoreKey('piUsageFailure')
+  const piScanState = useAppStoreKey('piUsageScanState')
+  const piSummary = useAppStoreKey('piUsageSummary')
+  const piDaily = useAppStoreKey('piUsageDaily')
   const observeClaudeUsage = appStoreActions.observeClaudeUsage
   const observeCodexUsage = appStoreActions.observeCodexUsage
   const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
   const observeMuseUsage = appStoreActions.observeMuseUsage
+  const observePiUsage = appStoreActions.observePiUsage
   const refreshClaudeUsage = appStoreActions.refreshClaudeUsage
   const refreshCodexUsage = appStoreActions.refreshCodexUsage
   const refreshOpenCodeUsage = appStoreActions.refreshOpenCodeUsage
   const refreshMuseUsage = appStoreActions.refreshMuseUsage
+  const refreshPiUsage = appStoreActions.refreshPiUsage
   const enableClaudeUsage = appStoreActions.enableClaudeUsage
   const enableCodexUsage = appStoreActions.enableCodexUsage
   const enableOpenCodeUsage = appStoreActions.enableOpenCodeUsage
   const enableMuseUsage = appStoreActions.enableMuseUsage
+  const enablePiUsage = appStoreActions.enablePiUsage
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeClaudeUsage)
   useUsageObservation(observeCodexUsage)
   useUsageObservation(observeOpenCodeUsage)
   useUsageObservation(observeMuseUsage)
+  useUsageObservation(observePiUsage)
 
   const overview = useMemo(
     () =>
@@ -81,6 +89,11 @@ export function UsageOverviewPane(): React.JSX.Element {
           scanState: museScanState,
           summary: museSummary,
           daily: museDaily
+        },
+        pi: {
+          scanState: piScanState,
+          summary: piSummary,
+          daily: piDaily
         }
       }),
     [
@@ -93,6 +106,9 @@ export function UsageOverviewPane(): React.JSX.Element {
       museDaily,
       museScanState,
       museSummary,
+      piDaily,
+      piScanState,
+      piSummary,
       openCodeDaily,
       openCodeScanState,
       openCodeSummary
@@ -105,7 +121,8 @@ export function UsageOverviewPane(): React.JSX.Element {
     { name: 'Claude', message: usageFailureMessage(claudeFailure, t) },
     { name: 'Codex', message: usageFailureMessage(codexFailure, t) },
     { name: 'OpenCode', message: usageFailureMessage(openCodeFailure, t) },
-    { name: 'Muse', message: usageFailureMessage(museFailure, t) }
+    { name: 'Muse', message: usageFailureMessage(museFailure, t) },
+    { name: 'Pi', message: usageFailureMessage(piFailure, t) }
   ]
   const failureGroups = new Map<string, string[]>()
   for (const { name, message } of failures) {
@@ -117,7 +134,8 @@ export function UsageOverviewPane(): React.JSX.Element {
     claude: claudeScanState,
     codex: codexScanState,
     opencode: openCodeScanState,
-    muse: museScanState
+    muse: museScanState,
+    pi: piScanState
   }
   const allProvidersKnown = Object.values(knownProviders).every(Boolean)
   const canRefresh =
@@ -138,6 +156,9 @@ export function UsageOverviewPane(): React.JSX.Element {
         : Promise.resolve(),
       museScanState?.enabled || museFailure || !museScanState
         ? refreshMuseUsage()
+        : Promise.resolve(),
+      piScanState?.enabled || piFailure || !piScanState
+        ? refreshPiUsage()
         : Promise.resolve()
     ])
   }
@@ -244,6 +265,17 @@ export function UsageOverviewPane(): React.JSX.Element {
                 >
                   {t('auto.components.stats.UsageOverviewPane.enableMuse', 'Enable Muse')}
                 </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    recordFeatureInteraction('usage-tracking')
+                    void enablePiUsage()
+                  }}
+                  disabled={!piScanState}
+                >
+                  {t('auto.components.stats.UsageOverviewPane.enablePi', 'Enable Pi')}
+                </Button>
               </div>
             </div>
           </div>
@@ -329,8 +361,10 @@ export function UsageOverviewPane(): React.JSX.Element {
                   void enableCodexUsage()
                 } else if (provider.id === 'opencode') {
                   void enableOpenCodeUsage()
-                } else {
+                } else if (provider.id === 'muse') {
                   void enableMuseUsage()
+                } else {
+                  void enablePiUsage()
                 }
               }}
             />

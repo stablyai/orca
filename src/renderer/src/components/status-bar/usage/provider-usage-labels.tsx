@@ -71,6 +71,7 @@ const AGENT_ICON_PROVIDERS = [
   'grok',
   'zcode',
   'muse',
+  'pi',
   'cursor',
   'copilot',
   'mistral-vibe'

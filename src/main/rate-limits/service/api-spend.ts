@@ -13,7 +13,8 @@ const API_SPEND_SOURCES = {
   claude: { key: 'claudeUsage', cacheFile: 'orca-claude-usage.json' },
   codex: { key: 'codexUsage', cacheFile: 'orca-codex-usage.json' },
   'opencode-go': { key: 'openCodeUsage', cacheFile: 'orca-opencode-usage.json' },
-  muse: { key: 'museUsage', cacheFile: 'orca-muse-usage.json' }
+  muse: { key: 'museUsage', cacheFile: 'orca-muse-usage.json' },
+  pi: { key: 'piUsage', cacheFile: 'orca-pi-usage.json' }
 } as const satisfies Partial<
   Record<ProviderRateLimits['provider'], { key: UsageProviderKey; cacheFile: string }>
 >
@@ -24,13 +25,15 @@ export const API_SPEND_SLOTS = {
   claude: 'claude',
   codex: 'codex',
   'opencode-go': 'opencodeGo',
-  muse: 'muse'
+  muse: 'muse',
+  pi: 'pi'
 } as const satisfies Record<ApiSpendProvider, string>
 export const API_SPEND_PROVIDERS: readonly ApiSpendProvider[] = [
   'claude',
   'codex',
   'opencode-go',
-  'muse'
+  'muse',
+  'pi'
 ]
 
 // A first scan after tracking is turned on can be slow; a later poll asks again.

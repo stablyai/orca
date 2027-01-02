@@ -167,6 +167,25 @@ export function getPlanUsageStatusBarToggles(): StatusBarToggleEntry[] {
       )
     },
     {
+      id: 'pi',
+      title: translate('auto.components.settings.appearance.search.piUsageTitle', 'Pi usage'),
+      description: translate(
+        'auto.components.settings.appearance.search.piUsageDescription',
+        "Show Pi's local token usage and today's spend in the status bar."
+      ),
+      keywords: searchKeywords([
+        ['auto.components.settings.appearance.search.896eb53fd4', 'status bar'],
+        ['auto.components.settings.appearance.search.pi', 'pi'],
+        ['auto.components.settings.appearance.search.00a028f25f', 'usage'],
+        ['auto.components.settings.appearance.search.radius', 'radius'],
+        ['auto.components.settings.appearance.search.spend', 'spend']
+      ]),
+      toggleDescription: translate(
+        'settings.appearance.statusBar.piToggleDescription',
+        "Tokens and today's spend read from Pi session logs."
+      )
+    },
+    {
       id: 'deepseek',
       title: translate(
         'auto.components.settings.appearance.search.deepseekTitle',
