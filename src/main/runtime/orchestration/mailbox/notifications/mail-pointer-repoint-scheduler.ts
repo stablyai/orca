@@ -85,13 +85,12 @@ export class MailPointerRepointScheduler {
     this.retryWorkerReport(`gone-report:${dispatchId}`, retry)
   }
 
-  /** Replaces an earlier retry for this worker; `null` only drops it. */
-  retryRestReport(dispatchId: string, retry: (() => Promise<boolean>) | null): void {
-    const id = `rest-report:${dispatchId}`
-    this.cancelEscalation(id)
-    if (retry) {
-      this.retryWorkerReport(id, retry)
-    }
+  retryRestReport(dispatchId: string, retry: () => Promise<boolean>): void {
+    this.retryWorkerReport(`rest-report:${dispatchId}`, retry)
+  }
+
+  dropRestReport(dispatchId: string): void {
+    this.cancelEscalation(`rest-report:${dispatchId}`)
   }
 
   private retryWorkerReport(id: string, retry: () => Promise<boolean>): void {
