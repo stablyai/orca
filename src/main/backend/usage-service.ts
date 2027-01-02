@@ -4,7 +4,7 @@ import { ClaudeUsageStore } from '../claude-usage/store'
 import { CodexUsageStore } from '../codex-usage/store'
 import { OpenCodeUsageStore } from '../opencode-usage/store'
 import { MuseUsageStore } from '../muse-usage/store'
-import { OmpUsageStore } from '../omp-usage/store'
+import { OmpUsageStore } from '../usage/omp/store'
 import {
   formatLocalDay,
   getUsageRangeCutoff,

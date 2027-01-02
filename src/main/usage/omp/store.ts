@@ -9,13 +9,10 @@ import type {
   OmpUsageSnapshot,
   OmpUsageSummary
 } from '#shared/agent-usage/analytics/omp-usage-types'
-import type { UsageStoreHost } from '../usage/usage-store-host'
-import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
-import { splitUsageCacheFileViaWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
-import {
-  filterUsageDaily,
-  filterUsageSessions
-} from '../usage/reporting/range-query/usage-scope-filters'
+import type { UsageStoreHost } from '../usage-store-host'
+import { UsageProviderStoreLifecycle } from '../provider-lifecycle/usage-provider-store-lifecycle'
+import { splitUsageCacheFileViaWorker } from '../scan-worker/usage-scan-worker-spawn'
+import { filterUsageDaily, filterUsageSessions } from '../reporting/range-query/usage-scope-filters'
 import { ompUsageProvider } from './omp-usage-provider'
 import { getDefaultOmpUsageState, normalizeOmpUsageState } from './persisted-state-normalization'
 import {
@@ -23,7 +20,7 @@ import {
   buildOmpUsageDailyPoints,
   buildOmpUsageSummary
 } from './snapshot-rollups'
-import { buildScopedUsageRecentSessions } from '../usage/rollups/scoped-recent-session-rows'
+import { buildScopedUsageRecentSessions } from '../rollups/scoped-recent-session-rows'
 import type { OmpUsageDailyAggregate, OmpUsagePersistedState, OmpUsageSession } from './types'
 
 export class OmpUsageStore extends UsageProviderStoreLifecycle<

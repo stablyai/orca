@@ -6,8 +6,8 @@ import { readEnvironmentVariable } from '#shared/shell/launch/environment-overla
 import {
   ompProfileSessionsDirs,
   resolveOmpSessionsDir
-} from '../ai-vault/scanners/omp/omp-session-root'
-import { expandLeadingHomePath } from '../filesystem/home-path-expansion'
+} from '../../ai-vault/scanners/omp/omp-session-root'
+import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 
 const TRANSCRIPT_EXTENSION = '.jsonl'
 // Task transcripts nest in a stem-named dir beside their parent; bound malformed or cyclic trees.

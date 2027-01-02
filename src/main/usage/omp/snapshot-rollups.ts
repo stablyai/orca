@@ -1,5 +1,5 @@
-import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
-import { countScopedBreakdownSessions } from '../usage/rollups/scoped-breakdown-session-counts'
+import { highestUsageKey, highestUsageProjectLabel } from '../rollups/highest-usage-key'
+import { countScopedBreakdownSessions } from '../rollups/scoped-breakdown-session-counts'
 import type {
   OmpUsageBreakdownKind,
   OmpUsageBreakdownRow,

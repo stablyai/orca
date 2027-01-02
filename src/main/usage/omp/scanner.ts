@@ -1,12 +1,12 @@
 import { stat } from 'node:fs/promises'
-import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
-import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
-import { visitJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
-import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
+import { attributeUsageEvent } from '../worktree-attribution/usage-event-attribution'
+import { createUsageEventAggregation } from '../rollups/usage-event-aggregation'
+import { visitJsonlLinesFromOffset } from '../source-input/jsonl/jsonl-line-offsets'
+import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import {
   createUsageWorktreeResolver,
   type UsageWorktreeResolver
-} from '../usage/worktree-attribution/usage-worktree-resolver'
+} from '../worktree-attribution/usage-worktree-resolver'
 import { addOmpCost } from './omp-usage-cost'
 import { listOmpSessionLogFiles, type OmpSessionLogRef } from './omp-session-log-discovery'
 import { parseOmpUsageLine, type OmpUsageParseContext } from './omp-usage-record-parser'

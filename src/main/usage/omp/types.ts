@@ -1,4 +1,4 @@
-import type { UsageDailyAggregate, UsageSession } from '../usage/rollups/usage-rollup-records'
+import type { UsageDailyAggregate, UsageSession } from '../rollups/usage-rollup-records'
 
 /** OMP records each call's USD cost; null means no record in the rollup carried one. */
 export type OmpUsageMetric = {
