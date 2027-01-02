@@ -23,7 +23,9 @@ import {
   notifyScope,
   records,
   installNativeChatDraftRecord,
+  legacyBotItemQuestionDraftScopes,
   refusedScopes,
+  scopeListeners,
   unconfirmed,
   reconcileRestoredImageChecks,
   type DraftRecord,
@@ -129,6 +131,15 @@ function confirm(
   const ids = change.transfer ? [...(replayIds ?? []), change.transfer.id] : replayIds
   pruneNativeChatComposerDraftJournal(scopeKey, change.at, ids)
   broadcastDraft(scopeKey, settledReceipts)
+  const retired = change.draft ? legacyBotItemQuestionDraftScopes(scopeKey) : undefined
+  if (retired?.size) {
+    for (const legacyScope of [...retired]) {
+      installNativeChatDraftRecord(legacyScope)
+      scopeListeners.get(legacyScope)?.forEach((listener) => listener())
+      dirtyScopes.add(legacyScope)
+    }
+    flushNativeChatComposerDrafts()
+  }
   if (paneDrafts.confirmDraftRemovals(scopeKey, change, channel)) {
     flushNativeChatComposerDrafts()
   }
