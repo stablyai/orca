@@ -356,7 +356,7 @@ function Sidebar({
 
               {/* Popped-out windows omit setup prompts, update pills, and the bottom settings/footer bar. */}
               {!rowsMounted || setScoped ? null : (
-                <div className="relative mt-auto shrink-0">
+                <div className="relative mt-auto shrink-0 [anchor-name:--orca-sidebar-footer]">
                   <LazySetupScriptPromptCard />
                   <SidebarUpdatePillGate />
 
