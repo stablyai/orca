@@ -232,10 +232,11 @@ export function reserveGroupMailTurn(
       )
   const requester = asker ? undefined : botOf(first.sourceSessionId)
   const told = mails.every((mail) => mail.type === 'status')
+  // A reply's subject only names the question before it.
   const words = quotedWords(
     mails
       .filter((_, index) => roots[index]!.sourceSessionId === first.sourceSessionId)
-      .map(({ subject }) => subject)
+      .map(({ subject, body, reply_to }) => (reply_to ? body : subject))
       .join('; ')
   )
   const answerer = roots
