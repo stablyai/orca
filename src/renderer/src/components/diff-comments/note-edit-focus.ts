@@ -6,6 +6,7 @@ const interruptedCarets = new Map<string, Caret>()
 // The note box used last in each diff, until something else in that diff is used.
 const lastUsedBoxes = new WeakMap<HTMLElement, HTMLTextAreaElement>()
 const boxesLeftInUse = new WeakSet<HTMLTextAreaElement>()
+const editKeys = new WeakMap<HTMLTextAreaElement, string>()
 const NOTE_BOXES = '.orca-diff-comment-inline, .orca-diff-comment-card'
 
 /** Pressing a tab takes the focus before the diff leaves, so its last box is remembered here. */
@@ -29,6 +30,12 @@ export function leaveLastUsedNoteBox(diffNode: HTMLElement): boolean {
   return true
 }
 
+/** Names the saved note whose box was used last; a box for a new note has no key. */
+export function lastUsedNoteEditKey(viewNode: HTMLElement): string | undefined {
+  const box = lastUsedBoxes.get(viewNode)
+  return box && editKeys.get(box)
+}
+
 /** The box takes its caret back once it shows. An open dialog has kept the focus. */
 export function leaveFocusToNoteBox(focusedWithin: HTMLElement): void {
   const active = document.activeElement
@@ -43,6 +50,7 @@ export function wasNoteBoxLeftInUse(textarea: HTMLTextAreaElement): boolean {
 
 /** Returns the cleanup, which remembers the caret of a box that goes away while it is in use. */
 export function trackNoteEditFocus(textarea: HTMLTextAreaElement, editKey: string): () => void {
+  editKeys.set(textarea, editKey)
   let focused = document.activeElement === textarea
   const onFocus = (): void => {
     focused = true

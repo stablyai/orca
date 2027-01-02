@@ -33,16 +33,17 @@ function keepNote(viewKey: string, note: KeptRichMarkdownNote): void {
 /** Keeps the note a leaving rich view has open and gives it once to the next editor of that view. */
 export function useUnmountedRichMarkdownNote(args: {
   viewKey: string
+  paneFileKey: string
   rootRef: RefObject<HTMLElement | null>
   popoverRef: RefObject<RichMarkdownAnnotationTarget | null>
   ownerRef: MutableRefObject<DiffCommentOwner | null>
   show: (editor: Editor, target: RichMarkdownAnnotationTarget) => void
 }) {
-  const { viewKey, rootRef, popoverRef, ownerRef, show } = args
+  const { viewKey, paneFileKey, rootRef, popoverRef, ownerRef, show } = args
   const bodyRef = useRef('')
   // A note being saved is on its way; a view that leaves meanwhile does not keep it.
   const savingRef = useRef(false)
-  const inUseRef = useNoteBoxInUseRef(rootRef, viewKey)
+  const inUseRef = useNoteBoxInUseRef(rootRef, viewKey, paneFileKey)
   const unmountedRef = useRef(false)
   useEffect(() => {
     unmountedRef.current = false

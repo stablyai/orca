@@ -66,12 +66,13 @@ function useMarkdownCommentTarget(
   params: Parameters<typeof useMonacoMarkdownAnnotations>[0],
   owner: DiffCommentOwner | null
 ) {
-  const { viewStateKey, mountedEditor, editorContainerRef, worktreeId, noteSource } = params
+  const { viewStateKey, paneFileKey, mountedEditor, editorContainerRef, worktreeId, noteSource } =
+    params
   const target = useOwnedDiffCommentTarget<MarkdownCommentPopoverState>(worktreeId, noteSource)
   const [popover, show, ownerRef] = target
   const bodyRef = useRef('')
   const savingRef = useRef(0)
-  const inUseRef = useNoteBoxInUseRef(editorContainerRef, viewStateKey)
+  const inUseRef = useNoteBoxInUseRef(editorContainerRef, viewStateKey, paneFileKey)
   const initialBody = useEffectEvent(() => popover?.body ?? '')
   const startLine = popover?.startLine ?? popover?.lineNumber
   useEffect(() => {
@@ -132,6 +133,8 @@ type MonacoMarkdownAnnotations = {
 
 export function useMonacoMarkdownAnnotations(params: {
   viewStateKey: string
+  /** The file in this pane, the same in its Rich view. */
+  paneFileKey: string
   mountedEditor: editor.IStandaloneCodeEditor | null
   editorContainerRef: MutableRefObject<HTMLDivElement | null>
   relativePath: string

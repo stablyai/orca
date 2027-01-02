@@ -37,6 +37,8 @@ type UseRichMarkdownReviewControllerOptions = {
   noteSource: WorkspaceResource
   /** The view's key and the copy its notes belong to, so a kept note waits for that view of that copy. */
   viewKey: string
+  /** The file in this pane, the same in its Source view. */
+  paneFileKey: string
   worktreeId: string
   worktreeRoot: string | null
 }
@@ -55,6 +57,7 @@ export function useRichMarkdownReviewController({
   scrollContainerRef,
   noteSource,
   viewKey,
+  paneFileKey,
   worktreeId,
   worktreeRoot
 }: UseRichMarkdownReviewControllerOptions) {
@@ -146,6 +149,7 @@ export function useRichMarkdownReviewController({
   )
   const { onBodyChange, reopen, setSaving } = useUnmountedRichMarkdownNote({
     viewKey,
+    paneFileKey,
     rootRef,
     popoverRef: annotationPopoverRef,
     ownerRef: annotationOwnerRef,

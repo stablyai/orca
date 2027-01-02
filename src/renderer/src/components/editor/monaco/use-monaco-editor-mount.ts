@@ -273,11 +273,15 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
           canFocus
         )
       } else {
-        const leftInNote = wasViewLeftInSavedNote(viewStateKey)
-        restoreMonacoViewState(editorInstance, viewStateKey, canFocus)
-        if (leftInNote) {
-          leaveFocusToNoteBox(editorInstance.getContainerDomNode())
+        const leavesFocusToNote = wasViewLeftInSavedNote(viewStateKey) && canFocus()
+        if (leavesFocusToNote) {
+          leaveFocusToNoteBox(document.body)
         }
+        restoreMonacoViewState(
+          editorInstance,
+          viewStateKey,
+          leavesFocusToNote ? () => false : canFocus
+        )
       }
     },
     [

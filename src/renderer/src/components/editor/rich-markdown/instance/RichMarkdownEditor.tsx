@@ -142,6 +142,7 @@ export default function RichMarkdownEditor({
     scrollContainerRef,
     noteSource,
     viewKey: noteViewKey,
+    paneFileKey: `${fileId}\0${viewStateId}`,
     worktreeId,
     worktreeRoot
   })

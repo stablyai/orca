@@ -30,7 +30,10 @@ import {
   readOwnedDiffComments,
   type DiffCommentOwner
 } from './diff-comment-owner'
-import { hasUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import {
+  discardUnsentReviewText,
+  hasUnsentReviewText
+} from '@/lib/source-control/review/comments/use-unsent-review-text'
 
 export type DiffCommentsSlice = {
   getDiffComments: (worktreeId: string | null | undefined) => DiffComment[]
@@ -312,6 +315,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     try {
       // Why: serialize through the per-worktree queue so concurrent writes can't land out of call order.
       await enqueueDiffCommentPersist(set, worktreeId, get, result)
+      discardUnsentReviewText(diffCommentEditKey(owner, commentId))
     } catch (err) {
       console.error('Failed to persist diff comments:', err)
       showClearNotesFailedToast()
@@ -332,6 +336,9 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
     try {
       await enqueueDiffCommentPersist(set, owner.worktreeId, get, result)
+      for (const id of ids) {
+        discardUnsentReviewText(diffCommentEditKey(owner, id))
+      }
       return true
     } catch (err) {
       console.error('Failed to persist diff comments:', err)

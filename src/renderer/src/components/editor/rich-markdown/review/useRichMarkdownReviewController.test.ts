@@ -41,6 +41,7 @@ function openView(viewKey: string, source: string) {
       scrollContainerRef,
       noteSource: NO_RESOURCE_EVIDENCE,
       viewKey,
+      paneFileKey: viewKey,
       worktreeId: 'wt',
       worktreeRoot: '/repo'
     })

@@ -195,6 +195,7 @@ export default function MonacoEditor({
   })
   const annotations = useMonacoMarkdownAnnotations({
     viewStateKey,
+    paneFileKey: `${fileId}\0${viewStateId}`,
     mountedEditor,
     editorContainerRef,
     relativePath,
