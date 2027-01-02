@@ -288,10 +288,10 @@ function startTurn(frame) {
   }
   // QA #57828: a turn that ends when the script says so (file told-finish or told-exit), and an agent whose child outlives the end of its input
   if (prompt.includes('until-told')) {
-    turnLog('start until-told')
-    const told = (n) => fs.existsSync(qaP.join(qaP.dirname(launchLog), n)), wait = setInterval(() => {
+    const name = /until-told(-[a-z0-9]+)?/.exec(prompt)[1] ?? ''; turnLog('start until-told' + name)
+    const told = (n) => fs.existsSync(qaP.join(qaP.dirname(launchLog), n + name)), wait = setInterval(() => {
       if (!told('told-finish') && !told('told-exit')) return
-      clearInterval(wait); finishTurn('Finished until-told.')
+      clearInterval(wait); finishTurn(`Finished until-told${name}.`)
       if (told('told-exit')) setTimeout(() => { turnLog('EXIT by itself'); process.exit(0) }, 1500)
     }, 400)
     return
@@ -416,7 +416,7 @@ function finishTurn(text) {
   turnTimer = null
   turnLog(`FINISH ${text}`)
   text += ` I remember ${qaSeen.length}: ${qaSeen.join(' / ')}.`
-  const qaU = randomUUID(); const qaM = { id: randomUUID(), role: 'assistant', model: 'claude-fake', content: [{ type: 'text', text }] }; qaRow('assistant', qaU, qaM)
+  const qaU = randomUUID(); const qaM = { id: randomUUID(), role: 'assistant', model: 'claude-fake', stop_reason: 'end_turn', content: [{ type: 'text', text }] }; qaRow('assistant', qaU, qaM)
   write({ type: 'assistant', uuid: qaU, session_id: sessionId, parent_tool_use_id: null, message: qaM })
   write({ type: 'result', subtype: 'success', uuid: randomUUID(), session_id: sessionId, is_error: false, terminal_reason: 'completed', result: text })
   if (qaWaiting.length) startTurn(qaWaiting.shift())
