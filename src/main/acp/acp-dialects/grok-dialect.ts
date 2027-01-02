@@ -286,6 +286,7 @@ function grokBuiltinCommands(initialized: unknown): (command: AvailableCommand) 
 }
 
 export const GROK_ACP_DIALECT: AcpDialect = {
+  fastConfigId: 'fast',
   subagentStop: grokSubagentStop,
   backgroundTaskStop: grokBackgroundTaskStop,
   // Grok queues its own task-completed turn when a background task finishes.
