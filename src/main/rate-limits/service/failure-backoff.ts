@@ -48,6 +48,7 @@ const zeroPerProvider = (): Record<ActiveRateLimitProvider, number> => ({
   copilot: 0,
   zcode: 0,
   muse: 0,
+  pi: 0,
   deepseek: 0,
   'mistral-vibe': 0
 })

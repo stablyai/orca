@@ -35,6 +35,7 @@ import {
   createClaudeUsageSlice,
   createCodexUsageSlice,
   createMuseUsageSlice,
+  createPiUsageSlice,
   createOpenCodeUsageSlice
 } from './slices/usage/usage-provider-slices'
 import { createBrowserSlice } from './slices/browser/create-browser-slice'
@@ -137,6 +138,7 @@ export const useAppStore = createChunkedStore<AppState>()(
               ...createCodexUsageSlice(...a),
               ...createOpenCodeUsageSlice(...a),
               ...createMuseUsageSlice(...a),
+              ...createPiUsageSlice(...a),
               ...createBrowserSlice(...a),
               ...createRateLimitSlice(...a),
               ...createSshSlice(...a),

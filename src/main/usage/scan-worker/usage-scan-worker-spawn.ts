@@ -9,6 +9,7 @@ import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../opencode-usage/types'
 import type { MuseUsageDailyAggregate, MuseUsageSession } from '../../muse-usage/types'
+import type { PiUsageDailyAggregate, PiUsageSession } from '../../pi-usage/types'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import type {
   UsageCacheSplitRequest,
@@ -20,6 +21,7 @@ import {
   scanCodexUsageOnWorker,
   scanMuseUsageOnWorker,
   scanOpenCodeUsageOnWorker,
+  scanPiUsageOnWorker,
   UsageScanWorkerClient,
   UsageScanWorkerUnavailableError
 } from './usage-scan-worker-client'
@@ -126,6 +128,20 @@ export function scanMuseUsageFilesViaWorker(
   dailyAggregates: MuseUsageDailyAggregate[]
 }> {
   return scanMuseUsageOnWorker(
+    async (body) => (await getSharedClient()).scan(body),
+    worktrees,
+    sourceCache
+  )
+}
+
+export function scanPiUsageFilesViaWorker(
+  worktrees: UsageScanWorktreeRef[],
+  sourceCache: UsageSourceCacheRef
+): Promise<{
+  sessions: PiUsageSession[]
+  dailyAggregates: PiUsageDailyAggregate[]
+}> {
+  return scanPiUsageOnWorker(
     async (body) => (await getSharedClient()).scan(body),
     worktrees,
     sourceCache

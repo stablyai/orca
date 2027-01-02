@@ -28,6 +28,9 @@ export function getUsageProviderAccountsSectionId(
       return null
     case 'muse':
       return 'accounts-muse'
+    case 'pi':
+      // Pi's usage is read from local session logs; there is no account setup to send users to.
+      return null
     case 'zcode':
       return 'accounts-zcode'
     case 'deepseek':
