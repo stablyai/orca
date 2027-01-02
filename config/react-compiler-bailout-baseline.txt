@@ -151,7 +151,7 @@
 2 src/renderer/src/components/github/use-github-image-uploads.ts
 2 src/renderer/src/components/github/use-github-textarea-images.ts
 2 src/renderer/src/components/gitlab-item-dialog/use-gitlab-details-editing.ts
-3 src/renderer/src/components/gitlab-item-dialog/use-gitlab-pipeline-actions.ts
+3 src/renderer/src/components/gitlab-item-dialog/use-gitlab-pipeline-jobs.ts
 1 src/renderer/src/components/gitlab-item-dialog/use-gitlab-primary-actions.ts
 3 src/renderer/src/components/gitlab-item-dialog/use-gitlab-review-actions.ts
 1 src/renderer/src/components/integrations/source-control/bitbucket-integration-card.tsx

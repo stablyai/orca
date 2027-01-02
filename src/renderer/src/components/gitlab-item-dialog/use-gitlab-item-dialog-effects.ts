@@ -11,13 +11,12 @@ export function useGitLabItemDetailsEffect(
   repoSelector: GitLabDialogRepoSelector | null,
   state: GitLabItemDialogState
 ): void {
-  const { refreshNonce, setDetails, setEditingDetails, setError, setLoading } = state
+  const { refreshNonce, setDetails, setError, setLoading } = state
   useEffect(() => {
     if (!item || !repoSelector) {
       setDetails(null)
       setLoading(false)
       setError(null)
-      setEditingDetails(false)
       return
     }
     let stale = false
@@ -59,7 +58,7 @@ export function useGitLabItemDetailsEffect(
     return () => {
       stale = true
     }
-  }, [item, refreshNonce, repoSelector, setDetails, setEditingDetails, setError, setLoading])
+  }, [item, refreshNonce, repoSelector, setDetails, setError, setLoading])
 }
 
 export function useGitLabItemScopeResetEffect(
@@ -68,58 +67,28 @@ export function useGitLabItemScopeResetEffect(
 ): void {
   const {
     setActionInFlight,
-    setBodyDraft,
-    setDetailsSaving,
-    setEditingDetails,
-    setExpandedJobId,
-    setJobTraceById,
-    setLabelDraft,
-    setLabelOptions,
-    setLabelOptionsLoading,
-    setRetryingJobId,
     setReviewerDraftId,
     setReviewerOptions,
     setReviewerOptionsLoading,
     setReviewerUpdating,
-    setResolvingThreadId,
-    setTitleDraft
+    setResolvingThreadId
   } = state
-  // Reset item-scoped provider state here; unsent comments are stored per item instead.
+  // Reset shared item-scoped provider state here; unsent comments are stored per item instead.
   // Busy flags too: a write for the previous target no longer releases them once the target changes.
   useEffect(() => {
-    setEditingDetails(false)
-    setDetailsSaving(false)
     setActionInFlight(null)
-    setTitleDraft('')
-    setBodyDraft('')
-    setLabelDraft('')
-    setLabelOptions(null)
-    setLabelOptionsLoading(false)
     setReviewerOptions(null)
     setReviewerOptionsLoading(false)
     setReviewerUpdating(false)
     setReviewerDraftId('')
-    setExpandedJobId(null)
-    setJobTraceById({})
-    setRetryingJobId(null)
     setResolvingThreadId(null)
   }, [
     detailsOwner,
     setActionInFlight,
-    setBodyDraft,
-    setDetailsSaving,
-    setEditingDetails,
-    setExpandedJobId,
-    setJobTraceById,
-    setLabelDraft,
-    setLabelOptions,
-    setLabelOptionsLoading,
-    setRetryingJobId,
     setReviewerDraftId,
     setReviewerOptions,
     setReviewerOptionsLoading,
     setReviewerUpdating,
-    setResolvingThreadId,
-    setTitleDraft
+    setResolvingThreadId
   ])
 }

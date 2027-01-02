@@ -20,9 +20,15 @@ type Props = {
 }
 
 export function GitLabDescriptionTab({ item, state, detailsEditing, reviewActions }: Props) {
-  const { details, editingDetails, error, loading, titleDraft } = state
+  const { details, error, loading } = state
   // Taken out here: both objects change on every comment key press, these handlers do not.
-  const { handleCancelDetailsEdit, handleSaveDetails, handleStartDetailsEdit } = detailsEditing
+  const {
+    editingDetails,
+    handleCancelDetailsEdit,
+    handleSaveDetails,
+    handleStartDetailsEdit,
+    titleDraft
+  } = detailsEditing
   const { handleChangeReviewer, loadGitLabReviewerOptions } = reviewActions
   // Kept here because another tab unmounts the form, and its title error must still be there on return.
   const [attempted, setAttempted] = useSubmitAttempt(editingDetails)
@@ -50,16 +56,16 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
       ) : error && !details ? null : editingDetails ? (
         <GitLabDetailsForm
           itemLabels={details?.item.labels ?? item.labels ?? []}
-          bodyDraft={state.bodyDraft}
-          detailsSaving={state.detailsSaving}
+          bodyDraft={detailsEditing.bodyDraft}
+          detailsSaving={detailsEditing.detailsSaving}
           handleCancelDetailsEdit={handleCancelDetailsEdit}
           handleSaveDetails={handleSaveDetails}
-          labelDraft={state.labelDraft}
-          labelOptions={state.labelOptions}
-          labelOptionsLoading={state.labelOptionsLoading}
-          setBodyDraft={state.setBodyDraft}
-          setLabelDraft={state.setLabelDraft}
-          setTitleDraft={state.setTitleDraft}
+          labelDraft={detailsEditing.labelDraft}
+          labelOptions={detailsEditing.labelOptions}
+          labelOptionsLoading={detailsEditing.labelOptionsLoading}
+          setBodyDraft={detailsEditing.setBodyDraft}
+          setLabelDraft={detailsEditing.setLabelDraft}
+          setTitleDraft={detailsEditing.setTitleDraft}
           titleDraft={titleDraft}
           titleField={titleField}
           onSubmitAttempt={() => setAttempted(true)}

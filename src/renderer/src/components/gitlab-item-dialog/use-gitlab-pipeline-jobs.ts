@@ -1,6 +1,6 @@
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
-import { useCallback } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { GitLabPipelineJob, GitLabWorkItem } from '#shared/gitlab/gitlab-types'
@@ -9,23 +9,22 @@ import type { GitLabDialogRepoSelector } from './gitlab-item-dialog-types'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
-export function useGitLabPipelineActions(
+export function useGitLabPipelineJobs(
+  detailsOwner: string | null,
   item: GitLabWorkItem | null,
   repoSelector: GitLabDialogRepoSelector | null,
   state: GitLabItemDialogState,
   handleRefresh: () => void
 ) {
-  const {
-    claimDetailsOwner,
-    details,
-    expandedJobId,
-    jobTraceById,
-    mountedRef,
-    setDetails,
-    setExpandedJobId,
-    setJobTraceById,
-    setRetryingJobId
-  } = state
+  const { claimDetailsOwner, details, mountedRef, setDetails } = state
+  const [expandedJobId, setExpandedJobId] = useState<number | null>(null)
+  const [jobTraceById, setJobTraceById] = useState<Record<number, JobTraceState>>({})
+  const [retryingJobId, setRetryingJobId] = useState<number | null>(null)
+  useEffect(() => {
+    setExpandedJobId(null)
+    setJobTraceById({})
+    setRetryingJobId(null)
+  }, [detailsOwner])
   const handleToggleJobTrace = useCallback(
     async (job: GitLabPipelineJob): Promise<void> => {
       if (expandedJobId === job.id) {
@@ -75,16 +74,7 @@ export function useGitLabPipelineActions(
         }
       }
     },
-    [
-      details?.item.projectRef,
-      expandedJobId,
-      item,
-      jobTraceById,
-      mountedRef,
-      repoSelector,
-      setExpandedJobId,
-      setJobTraceById
-    ]
+    [details?.item.projectRef, expandedJobId, item, jobTraceById, mountedRef, repoSelector]
   )
 
   const handleRetryJob = useCallback(
@@ -143,12 +133,11 @@ export function useGitLabPipelineActions(
       item,
       mountedRef,
       repoSelector,
-      setDetails,
-      setRetryingJobId
+      setDetails
     ]
   )
 
-  return { handleRetryJob, handleToggleJobTrace }
+  return { expandedJobId, handleRetryJob, handleToggleJobTrace, jobTraceById, retryingJobId }
 }
 
-export type GitLabPipelineActions = ReturnType<typeof useGitLabPipelineActions>
+export type GitLabPipelineJobs = ReturnType<typeof useGitLabPipelineJobs>
