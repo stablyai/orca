@@ -5,6 +5,7 @@ import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
 import type { OtherWindowTabOverview } from '#shared/window-ownership/window-ownership-contracts'
 import { getWorkspaceCleanupGroup } from '#shared/workspace-cleanup/workspace-cleanup-groups'
 import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type {
   BrowserPage,
@@ -489,6 +490,45 @@ describe('remote-host workspace cleanup invariants', () => {
     expect(getWorkspaceCleanupCandidateAccessibleName(deleted)).toBe(
       'shared on storefront VM 4f2a9c1e'
     )
+  })
+
+  // Why: an SSH host and its managed server are one machine, and a rename is saved on only one of their ids.
+  it('names both ids of a renamed machine alike, so a permanent delete never shows its old name', async () => {
+    const store = createTestStore()
+    seedStore(store, {
+      sshTargetLabels: new Map([['devbox', 'old name']]),
+      runtimeEnvironments: [
+        {
+          id: 'env-1',
+          name: 'old name',
+          createdAt: NOW,
+          updatedAt: NOW,
+          lastUsedAt: null,
+          runtimeId: null,
+          endpoints: [],
+          preferredEndpointId: 'ws',
+          orcadDeployment: {
+            kind: 'ssh',
+            sshTargetId: 'devbox',
+            sshTargetGeneration: 1,
+            localPort: 1,
+            remotePort: 2
+          }
+        }
+      ],
+      settings: {
+        ...getDefaultSettings('/home/test'),
+        hostSettingOverrides: { [REMOTE]: { displayLabel: 'build box' } }
+      }
+    })
+    const rows = await enrichWorkspaceCleanupCandidates(
+      [makeCandidate(SSH), makeCandidate(REMOTE)],
+      store.getState()
+    )
+    expect(rows.map((row) => getWorkspaceCleanupCandidateAccessibleName(row))).toEqual([
+      'shared on build box',
+      'shared on build box'
+    ])
   })
 
   // Why: cleanup deletes the workspace, so text left unsaved in another window must block it like a local dirty tab.

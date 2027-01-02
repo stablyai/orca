@@ -2,6 +2,7 @@ import type { AppState } from '../../types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { buildExecutionHostRegistry } from '#shared/execution-host/execution-host-registry'
 import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
+import { indexExecutionHostsById } from '#shared/execution-host/managed-orcad-execution-host'
 import type {
   WorkspaceCleanupBlocker,
   WorkspaceCleanupCandidate
@@ -172,7 +173,8 @@ function getHostLabelById(state: AppState): ReadonlyMap<ExecutionHostId, string>
     runtimeEnvironments: state.runtimeEnvironments,
     hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
   })
-  return new Map(hosts.map((host) => [host.id, host.label]))
+  // An SSH host and its managed server are one machine; a rename reaches only the shown entry.
+  return new Map([...indexExecutionHostsById(hosts)].map(([id, host]) => [id, host.label]))
 }
 
 function getWorkspaceCleanupCandidateInputSignature(candidate: WorkspaceCleanupCandidate): string {
