@@ -119,7 +119,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
       args.force,
       route.hostId,
       args.allowUnverifiedPtyStop,
-      args.keepCompanionChanges
+      { checkForcedChanges: args.keepCompanionChanges }
     )
     const gate = await args.acquireWatcherRemoval(target.path)
     let finalized = false

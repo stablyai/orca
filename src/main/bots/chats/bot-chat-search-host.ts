@@ -175,7 +175,10 @@ function searchIndexOf(parts: BotChatTreeParts, viewer: BotChatTreeViewer): BotC
 export async function searchBotChats(
   host: Pick<BotChatSearchHost, 'bots' | 'treeParts' | 'contentMatches' | 'dispatchWorkers'>,
   params: BotChatSearchParams,
-  viewer: Omit<BotChatTreeViewer, 'bot'> = { person: 'owner' },
+  /** `bot`: as its reader reads its people's names; absent, as it is saved. */
+  viewer: Omit<BotChatTreeViewer, 'bot'> & Partial<Pick<BotChatTreeViewer, 'bot'>> = {
+    person: 'owner'
+  },
   /** Narrows the chats searched, before the limit counts them. */
   keep: (chats: BotChatTreeChat[]) => BotChatTreeChat[] = (chats) => chats
 ): Promise<BotChatSearchResult> {
@@ -188,8 +191,8 @@ export async function searchBotChats(
     host.contentMatches(bot, params.query).catch(() => [])
   ])
   const { chats, byId, shown, workers, placedByKey, rootOf, folds } = searchIndexOf(parts, {
-    ...viewer,
-    bot
+    bot,
+    ...viewer
   })
   const { matches, more } = await matchBotChats(keep(chats), workers, params.query, {
     limit: params.limit ?? BOT_CHAT_SEARCH_LIMIT,

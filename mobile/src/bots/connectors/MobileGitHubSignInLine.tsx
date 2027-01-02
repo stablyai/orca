@@ -2,6 +2,7 @@
 // whose name it works under, or that gh is signed out on the computer it runs on.
 import { Text, View } from 'react-native'
 import type { GitHubWorksAs } from '#shared/connectors/connector-works-as'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { MobileSourceCopyButton } from '../../components/code-presentation/MobileSourceCopyButton'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -41,6 +42,16 @@ export function gitHubWorksAsText(
   if (worksAs.onTeam) {
     return t('bots.github.worksAs.appTeam', 'Works as orca-bots.')
   }
+  if (worksAs.pushesAsPerson) {
+    return joinSentences([
+      t('bots.github.worksAs.appTeam', 'Works as orca-bots.'),
+      t(
+        'bots.github.setup.pushesOnHost',
+        '{{name}} pushes code from {{host}} with its git login.',
+        { name: bot, host }
+      )
+    ])
+  }
   return worksAs.canSignIn
     ? t(
         'bots.github.worksAs.app',
@@ -77,7 +88,7 @@ export function MobileGitHubSignInLine({
     <View style={styles.line}>
       {worksAs && worksAs.kind !== 'stopped' ? null : <View style={styles.dot} />}
       <Text style={styles.text}>{text}</Text>
-      {!worksAs || (worksAs.kind === 'bot' && worksAs.canSignIn) ? (
+      {!worksAs || (worksAs.kind === 'bot' && worksAs.canSignIn && !worksAs.pushesAsPerson) ? (
         <MobileSourceCopyButton
           text={GH_AUTH_LOGIN}
           accessibilityLabel={t('bots.github.ghSignedOut.copy', 'Copy {{text}}', {
