@@ -159,6 +159,14 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.chatMoveEarlier', 'Move chat before previous pane'),
   'chat.moveLater': () => translate('keybindings.title.chatMoveLater', 'Move chat after next pane'),
   'chat.find': () => translate('keybindings.title.chatFind', 'Find in chat'),
+  'bot.newSideChat': () =>
+    translate('keybindings.title.botNewSideChat', 'New side chat with this bot'),
+  'bot.openHome': () => translate('keybindings.title.botOpenHome', 'Go to this bot’s Home Chat'),
+  'bot.search': () => translate('keybindings.title.botSearch', 'Search bots'),
+  'botChat.navigateUp': () =>
+    translate('keybindings.title.botChatNavigateUp', 'Previous chat with this bot'),
+  'botChat.navigateDown': () =>
+    translate('keybindings.title.botChatNavigateDown', 'Next chat with this bot'),
   'chat.increaseEffort': () =>
     translate('keybindings.title.chatIncreaseEffort', 'Increase reasoning effort'),
   'chat.decreaseEffort': () =>
