@@ -30,7 +30,7 @@ export const MovedWork = lazyZodSchema(() =>
     workspace: z.string(),
     automations: z.array(z.custom<Automation>(isAutomation)),
     runs: z.array(z.custom<AutomationRun>(isRun)),
-    /** By automation, how far its next run's hour was from UTC on the old computer's clock, in minutes. */
+    /** By automation, how far its next run's hour was from UTC on the clock the old computer read it on, in minutes. */
     clocks: z.record(z.string(), z.number()),
     links: z.unknown().transform(linksOf),
     /** By the chat's /clear root. */
@@ -51,17 +51,12 @@ export type WorkStores = {
     | 'deleteAutomation'
     | 'getAutomationRunsSnapshot'
   > &
-    StorePartsPick<{ automations: 'putMovedAutomations' }>
+    StorePartsPick<{ automations: 'putMovedAutomations' | 'automationClocks' }>
   actsFor: Pick<
     BotConversationActsForStore,
     'listBotConversationActsFor' | 'recordBotConversationActsFor'
   >
 }
-
-const clocksOf = (automations: readonly Automation[]) =>
-  Object.fromEntries(
-    automations.map(({ id, nextRunAt }) => [id, new Date(nextRunAt).getTimezoneOffset()])
-  )
 
 /** `chats`: the root of each chat that goes along. A conversation whose chat doesn't starts a new one. */
 export function movingWork(
@@ -80,7 +75,7 @@ export function movingWork(
     runs: store
       .getAutomationRunsSnapshot()
       .filter((run) => ids.has(run.automationId)) as AutomationRun[],
-    clocks: clocksOf(automations),
+    clocks: store.parts.automations.automationClocks(automations),
     links: linksOf(home?.externalConversations).filter(({ sessionId }) => known.has(sessionId)),
     actsFor: Object.fromEntries(actsFor.listBotConversationActsFor(Object.values(chats)))
   }
@@ -96,10 +91,17 @@ export function takesWork(
   const known = new Set(Object.entries(chats).flat())
   const ids = new Set(automations.map(({ id }) => id))
   const runIds = new Set(runs.map(({ id }) => id))
+  const keyOf = (link: MovedWork['links'][number]) => JSON.stringify([link.source, link.externalId])
+  const keys = new Set(links.map(keyOf))
+  const others = store
+    .getFolderWorkspaces()
+    .flatMap(({ externalConversations }) => linksOf(externalConversations))
+    .filter(({ bot }) => bot && bot.botId !== botId)
   return (
     automations.every(({ bot }) => bot?.botId === botId) &&
     runs.every(({ automationId }) => ids.has(automationId)) &&
     links.every(({ bot, sessionId }) => (bot?.botId ?? botId) === botId && known.has(sessionId)) &&
+    !others.some((link) => keys.has(keyOf(link))) &&
     Object.keys(actsFor).every((root) => known.has(root)) &&
     !store.listAutomations().some(({ id, bot }) => ids.has(id) && bot?.botId !== botId) &&
     !store
@@ -162,8 +164,12 @@ export function workHere(
     return () => {
       store.updateFolderWorkspace(workspace, { externalConversations: [] })
       work.automations.forEach(({ id }) => store.deleteAutomation(id))
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store's own rows, put back
-      store.parts.automations.putMovedAutomations(old, oldRuns as AutomationRun[], clocksOf(old))
+      store.parts.automations.putMovedAutomations(
+        old,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store's own rows, put back
+        oldRuns as AutomationRun[],
+        store.parts.automations.automationClocks(old)
+      )
     }
   }
 }

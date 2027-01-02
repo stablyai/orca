@@ -150,6 +150,7 @@ export function buildProvisionedRootMeta(
     ...(args.pushTarget
       ? { pushTarget: pushTargetWithLocalBranch(args.pushTarget, branchName) }
       : {}),
+    reviewLinkBranch: branchName,
     ...(args.comment ? { comment: args.comment } : {}),
     ...(isTuiAgent(args.createdWithAgent) ? { createdWithAgent: args.createdWithAgent } : {}),
     ...(args.pendingFirstAgentMessageRename === true && isTuiAgent(args.createdWithAgent)

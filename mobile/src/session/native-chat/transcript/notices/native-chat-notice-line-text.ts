@@ -97,7 +97,8 @@ export function noticeLineText(
   // Only reword text fully described by its fact; other host text stays as written.
   const hostWords =
     failure &&
-    (failure.wslOffline !== undefined ||
+    (names.view === 'firstScreen' ||
+      failure.wslOffline !== undefined ||
       failure.startProblem !== undefined ||
       [
         'antigravityAuthUnreachable',

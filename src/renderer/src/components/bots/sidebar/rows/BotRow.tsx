@@ -18,6 +18,7 @@ import {
 import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { isOthersBot, othersBotText } from '@/lib/bots/others-bot'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -125,6 +126,7 @@ export function BotRow({
   const opening = !isMarker && pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
   const access = useBotAccess(bot)
   const sharedHost = useSharedBotHostOf(bot.hostId)
+  const others = othersBotText(t, bot)
   const showsUpNext = upNextNew > 0 && !offline
   const hostPill = hostLabel && access === 'owner' ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
@@ -197,9 +199,9 @@ export function BotRow({
           ) : null
         }
         line={
-          sharedHost?.ended ? (
+          sharedHost?.ended || others ? (
             <span className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
-              {t('bots.row.noLongerShared', 'No longer shared')}
+              {others ?? t('bots.row.noLongerShared', 'No longer shared')}
             </span>
           ) : (
               isMarker
@@ -291,6 +293,9 @@ function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boo
 
 /** Opens the bot's workspace on its last active tab (falling back to Home if none); `onOpened` runs once opened. */
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
+  if (isOthersBot(bot)) {
+    return false
+  }
   endSharedBotPendingOpen()
   rowOpenClick += 1
   const home = folderWorkspaceKey(bot.folderWorkspaceId)

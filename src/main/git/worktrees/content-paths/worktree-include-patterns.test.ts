@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { parseOrcaYaml } from '#shared/workspace-setup/orca-yaml'
+import { copyWorktreeIncludedFiles } from '../../../runtime/workspaces/task-folder/task-folder-include-copy'
 import { resolveWorktreeIncludePaths } from './worktree-include-file'
 import { searchScope, withoutLinkedWorktrees } from './worktree-include-patterns'
 
@@ -313,4 +315,21 @@ it('fills the limit after excluding checkout ancestors and descendants at path b
       2
     )
   ).toEqual(['.agent/one-more/keep.log', 'svc-a/.envrc'])
+})
+
+it('shares and copies nothing out of .git, however a repo spells it', async () => {
+  // macOS and Windows open `.GIT` as `.git`; Linux needs the folder made to offer anything.
+  write('svc-a/.GIT/hooks/post-checkout')
+  write('.gitignore', '.envrc\nhooks/\n')
+  expect(await resolveLines('svc-a/.GIT/hooks', 'svc-a/.envrc')).toEqual(['svc-a/.envrc'])
+  const checkout = join(repo, 'checkout')
+  mkdirSync(checkout)
+  expect(
+    await copyWorktreeIncludedFiles(repo, checkout, ['svc-a/.GIT/hooks/post-checkout', '.envrc'])
+  ).toEqual(['.envrc'])
+  expect(existsSync(join(checkout, 'svc-a'))).toBe(false)
+  expect(
+    parseOrcaYaml('worktree:\n  sharedDirectories: [.GIT/hooks, svc-a/.Git, node_modules]\n')
+      ?.worktree?.sharedDirectories
+  ).toEqual(['node_modules'])
 })

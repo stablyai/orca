@@ -149,20 +149,24 @@ function parentsOf(message: BotGroupMessage, posted: ReadonlySet<string>): strin
   return posted.has(operationId) ? [operationId] : []
 }
 
-/** A finished mail turn can have moved below a newer question while the same member's
- *  next turn is still on that question. Give it the place its saved answer will occupy. */
-function latestReports(messages: readonly BotGroupMessage[]) {
+/** A posted answer goes above any answer still pending; a worker report only above its own member's. */
+function latestFinishedLines(messages: readonly BotGroupMessage[]) {
   const reports = new Map<string, BotGroupMessage>()
+  const answers: BotGroupMessage[] = []
   for (const message of messages) {
-    if (!message.serves || !message.id.startsWith('mail:') || !isOwnLine(message)) {
+    if (!message.serves || !isOwnLine(message)) {
       continue
     }
     const [turn] = message.turns
     if (turn?.placed && turn.mailbox && turn.reply && turn.endedAt !== undefined) {
-      reports.set(turn.sessionId, message)
+      if (message.id.startsWith('mail:')) {
+        reports.set(turn.sessionId, message)
+      } else if (message.answersPerson && message.id.startsWith('reply:')) {
+        answers.push(message)
+      }
     }
   }
-  return reports
+  return { reports, answers }
 }
 
 // Match the saved answer's one-line quote while the live answer is still attached to its post.
@@ -184,8 +188,8 @@ function withPostedReplies(
   replies: readonly BotGroupPostedReply[]
 ): BotGroupRoomRow[] {
   const ordered = botGroupRoomOrder(messages)
-  const reports = latestReports(messages)
-  if (!replies.length && !reports.size) {
+  const { reports, answers } = latestFinishedLines(messages)
+  if (!replies.length && !reports.size && !answers.length) {
     return ordered
   }
   const posted = new Map<string, BotGroupPostedReply & { owner?: BotGroupQuestion }>(
@@ -213,15 +217,16 @@ function withPostedReplies(
           turn.outcome === undefined &&
           turn.endedAt === undefined
         const end = turn.endedAt ?? (pending ? Infinity : 0)
-        const report = pending ? reports.get(turn.sessionId) : undefined
-        const later =
-          report && report.sequence > message.sequence && report.serves?.id !== message.id
+        const above = pending ? [...answers, reports.get(turn.sessionId)] : []
+        const later = Math.max(
+          ...above.map((line) => (line && line.serves?.id !== message.id ? line.sequence : 0))
+        )
         if (
-          later ||
+          later > message.sequence ||
           (first !== undefined && end > first && (turn.reply !== null || turn.answer !== undefined))
         ) {
           posted.set(turn.operationId, {
-            order: { after: later ? report.sequence : message.sequence, reply: end },
+            order: { after: Math.max(later, message.sequence), reply: end },
             turn,
             owner: questionFor(message)
           })

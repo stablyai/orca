@@ -11,6 +11,10 @@ import type {
   MobileDiffReviewState
 } from '../../../../shared/file-review/diff-comment-types'
 import { WORKTREE_META_PERSISTED_DEFAULTS } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
+import {
+  hasHostedReviewLink,
+  linksNewHostedReview
+} from '#shared/worktree/hosted-review/hosted-review-links'
 import { normalizeGitHubPRSuppressionUpdate } from '../../../../shared/worktree/hosted-review/github-pr-suppression'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../../shared/workspace-attachments/workspace-attachments'
@@ -77,6 +81,13 @@ export function mergeWorktreeMetaForWrite(
     ...(base ?? createDefaultWorktreeMeta()),
     ...normalizeGitHubPRSuppressionUpdate(normalizedUpdates, base?.linkedPR),
     ...identity
+  }
+  // Another link must not inherit it.
+  if (
+    !hasHostedReviewLink(updated) ||
+    (linksNewHostedReview(updated, base) && !updates.reviewLinkBranch)
+  ) {
+    delete updated.reviewLinkBranch
   }
   const nextInstanceId = identity?.instanceId ?? metaUpdates.instanceId
   const rotatingInstance =

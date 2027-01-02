@@ -16,13 +16,17 @@ import {
 } from './mobile-markdown-disk-fallback'
 import {
   claimDocumentRead,
+  claimPendingMediaRefresh,
+  clearPendingMediaRefresh,
   commitDocumentRead,
   documentReadIsCurrent,
   installDocumentReadPlaceholder,
+  isRefreshableMediaDoc,
   keepFileVisibleDuringRead,
   keepMarkdownVisibleDuringRead,
   settleFileRead,
-  settleMarkdownRead
+  settleMarkdownRead,
+  type PendingMediaRefresh
 } from './mobile-session-document-read-settlement'
 import type { FileDocState, MarkdownDocState } from './session-document-state'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
@@ -71,11 +75,16 @@ export function useMobileSessionDocumentReaders(
     })
   }, [diffShowWhitespace, setFileDocs])
   const fileReadSeqRef = useRef(new Map<string, number>())
+  const pendingMediaRefreshRef = useRef(new Map<string, PendingMediaRefresh>())
   useEffect(() => {
     const fileReadSeqs = fileReadSeqRef.current
     // Unmounting retires every read still in flight.
     return () => fileReadSeqs.clear()
   }, [])
+  useEffect(() => {
+    const pendingMediaRefreshes = pendingMediaRefreshRef.current
+    return () => pendingMediaRefreshes.clear()
+  }, [client, hostId, worktreeId])
   const readMarkdownTab = useCallback(
     async (tab: Extract<MobileSessionTab, { type: 'markdown' }>) => {
       if (!client) {
@@ -169,13 +178,28 @@ export function useMobileSessionDocumentReaders(
         return null
       }
       const seq = claimDocumentRead(fileReadSeqRef.current, tab.id)
-      const refreshSeq = options?.refreshMedia ? seq : undefined
+      const refreshSeq = claimPendingMediaRefresh(
+        pendingMediaRefreshRef.current,
+        tab.id,
+        fileTabDocumentKey(worktreeId, tab),
+        seq,
+        options?.refreshMedia
+      )
       const isNewest = () => documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq)
       const loading: FileDocState = { status: 'loading' }
       setFileDocs((prev) =>
         installDocumentReadPlaceholder(prev, tab.id, loading, keepFileVisibleDuringRead)
       )
       const publish = (nextDoc: FileDocState, diffTooLarge = false) => {
+        const effectiveRefreshSeq =
+          refreshSeq !== undefined && client.getState() === 'connected' ? refreshSeq : undefined
+        const settledNonRefreshable = nextDoc.status === 'ready' && !isRefreshableMediaDoc(nextDoc)
+        // Only the manual read clears on its own failure/offline settle; an inheriting auto read leaves it for retry.
+        const ownReadUnrefreshed =
+          seq === refreshSeq && (effectiveRefreshSeq === undefined || nextDoc.status !== 'ready')
+        if (isNewest() && (settledNonRefreshable || ownReadUnrefreshed)) {
+          clearPendingMediaRefresh(pendingMediaRefreshRef.current, tab.id, refreshSeq)
+        }
         setFileDocs((prev) => {
           if (!isNewest()) {
             return prev
@@ -187,7 +211,9 @@ export function useMobileSessionDocumentReaders(
             loading,
             nextDoc,
             (current, placeholder, result) =>
-              diffTooLarge ? result : settleFileRead(current, placeholder, result, refreshSeq)
+              diffTooLarge
+                ? result
+                : settleFileRead(current, placeholder, result, effectiveRefreshSeq)
           )
         })
       }
@@ -236,6 +262,19 @@ export function useMobileSessionDocumentReaders(
     readMarkdownTab,
     readFileTab
   }
+}
+
+function fileTabDocumentKey(
+  worktreeId: string,
+  tab: Extract<MobileSessionTab, { type: 'file' }>
+): string {
+  return JSON.stringify([
+    worktreeId,
+    tab.relativePath,
+    tab.diffSource ?? null,
+    tab.oldPath ?? null,
+    tab.stagedInSubmodule === true
+  ])
 }
 
 // Why: older desktops refuse oversize markdown as a bare runtime_error whose message is the code.

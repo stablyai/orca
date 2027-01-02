@@ -36,12 +36,12 @@ const REGENERABLE_DIRECTORY_NAMES: ReadonlySet<string> = new Set([
   'coverage',
   '.nyc_output'
 ])
-const DISPOSABLE_FILE_NAMES: ReadonlySet<string> = new Set([
+export const SYSTEM_FILE_NAMES: ReadonlySet<string> = new Set([
   '.DS_Store',
   'Thumbs.db',
-  'desktop.ini',
-  '.eslintcache'
+  'desktop.ini'
 ])
+const DISPOSABLE_FILE_NAMES: ReadonlySet<string> = new Set([...SYSTEM_FILE_NAMES, '.eslintcache'])
 const DISPOSABLE_FILE_SUFFIXES = ['.pyc', '.pyo', '.tsbuildinfo', '.log']
 
 export function isRegenerablePath(relativePath: string): boolean {

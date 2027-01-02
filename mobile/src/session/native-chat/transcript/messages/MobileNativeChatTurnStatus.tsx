@@ -131,6 +131,7 @@ export function MobileNativeChatTurnStatus({
         }}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
+        aria-expanded={expanded}
         accessibilityLabel={[
           bot?.name,
           words || null,

@@ -1,8 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import type { BotHandOver } from '#shared/bots/move/bot-move'
 import type { BotMoveProgress, BotMoveRun } from '#shared/rpc-contract/bot-move-start'
 import type { BotMoveStep, BotMoveStepReply } from '#shared/rpc-contract/bot-move-step'
 import type { RpcContext } from '../core'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
+import { endHandOver, handOverSignIns } from './bot-move-hand-over'
 import { hideBotMove, watchBotMoves } from './bot-move-runs'
 
 const mocks = vi.hoisted(() => ({
@@ -74,8 +76,11 @@ vi.mock('./chat-move-driver', () => ({
   moveBotChats: async (...args: unknown[]) => {
     await mocks.copied()
     const quiet = args.at(-1)
-    if (typeof quiet === 'function') {
-      await quiet()
+    try {
+      await (typeof quiet === 'function' && quiet())
+    } catch {
+      // As the real one answers to what it doesn't know.
+      return { stopped: 'invalid' }
     }
     return mocks.locks()
   }
@@ -93,8 +98,18 @@ const params = {
   sourceLabel: 'MacBook',
   targetLabel: 'Mac mini'
 }
+/** What is still to hand over, as it is on disk. */
+const left = new Map<string, BotHandOver>()
+const handOvers = {
+  all: () => [...left.values()],
+  save: async (moveId: string, row?: BotHandOver) =>
+    void (row ? left.set(moveId, row) : left.delete(moveId))
+}
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked steps read only who asks
-const ctx = { caller: { kind: 'desktop' } } as unknown as RpcContext
+const ctx = {
+  caller: { kind: 'desktop' },
+  runtime: { parts: { bots: { records: { handOvers } } } }
+} as unknown as RpcContext
 
 /** The moves that every window shows. */
 function shown(): BotMoveRun[] {
@@ -115,9 +130,13 @@ let paused: () => boolean
 /** The new computer started again, and threw away what it had. */
 let lost: boolean
 let take: () => BotMoveStepReply
+/** What the new computer says to the sign-ins. */
+let keep: () => BotMoveStepReply
 let accounts: { here: string | null; there: string | null }
 beforeEach(() => {
   cloud = 'open'
+  left.clear()
+  keep = () => ({ kept: ['tool:notes'], isWhole: true })
   asked = []
   sent = []
   lost = false
@@ -149,6 +168,12 @@ const there = async (step: BotMoveStep): Promise<BotMoveStepReply> => {
       return { answer: 'absent', copy: lost ? undefined : sent.at(-1)?.copy }
     case 'give-up':
       return { answer: cloud === 'gone' ? 'arrived' : 'cancelled' }
+    case 'sign-in-key':
+      return { key: 'for this move' }
+    case 'keep':
+      return keep()
+    case 'hand-over':
+    case 'forget':
     case 'programs':
     case 'tools':
     case 'look':
@@ -187,6 +212,12 @@ const here = async (_ctx: RpcContext, step: BotMoveStep): Promise<BotMoveStepRep
       return { state: cloud }
     case 'hear':
       return { state: cloud }
+    case 'hand-over':
+      return cloud === 'gone' ? { sealed: '…', isWhole: true } : { state: cloud }
+    case 'forget':
+      return { kept: [], isWhole: true }
+    case 'sign-in-key':
+    case 'keep':
     case 'programs':
     case 'tools':
     case 'arrive':
@@ -573,4 +604,47 @@ it('goes on without the window that began it', async () => {
     result: 'moved',
     leftOut: []
   })
+})
+
+const SIGN_INS = ['sign-in-key', 'hand-over', 'keep', 'forget']
+const signIns = () => asked.filter((action) => SIGN_INS.includes(action))
+
+// A renewal token works once: sent before the bot has gone, it would be used up for the computer that keeps it.
+it('hands nothing over of a bot that stays', async () => {
+  take = () => {
+    cloud = 'here'
+    cancel()
+    return { refused: 'not_yet' }
+  }
+  expect(await move()).toEqual({ result: 'stayed', reason: 'cancelled' })
+  expect([signIns(), left.size]).toEqual([[], 0])
+})
+
+// Forgotten too early they would be on neither computer.
+it('forgets the sign-ins only once they are kept, and tries again until they are', async () => {
+  let fails = 2
+  keep = () => (fails-- > 0 ? { reason: 'offline' } : { kept: ['tool:notes'], isWhole: true })
+  expect(await move()).toEqual({ result: 'moved', leftOut: [] })
+  await vi.waitFor(() => expect(left.size).toBe(0))
+  const one = ['sign-in-key', 'hand-over', 'keep']
+  expect(signIns()).toEqual([...one, ...one, ...one, 'forget'])
+})
+
+// Each try makes a new key, so what the other one had sealed could not be opened any more.
+it('runs one try at a time when a start and the end of a move both go on with it', async () => {
+  const MOVE = {
+    moveId: '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01',
+    botId: 'c1b0a7de-6f0e-4d0c-9a53-0d9f5f0f4a11',
+    installationId: 'a3726ef1-0613-47a4-831c-ce0764261a9e',
+    targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1',
+    account: 'ada'
+  }
+  left.set(MOVE.moveId, { move: MOVE, from: null, to: 'env', at: Date.now() })
+  cloud = 'gone'
+  await Promise.all([
+    handOverSignIns(ctx, here),
+    endHandOver(ctx, MOVE.moveId, true, here),
+    endHandOver(ctx, MOVE.moveId, true, here)
+  ])
+  expect(signIns()).toEqual(['sign-in-key', 'hand-over', 'keep', 'forget'])
 })

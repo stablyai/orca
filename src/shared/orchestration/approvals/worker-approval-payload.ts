@@ -61,6 +61,7 @@ export const WorkerApprovalPayloadSchema = lazyZodSchema(() =>
       title: z.string(),
       /** The tool being asked about, when the agent names one; readers fall back to the title. */
       tool: z.string().optional(),
+      isCommand: z.boolean().optional(),
       detail: z.string().nullable(),
       reason: z.string().nullable()
     }),

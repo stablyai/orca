@@ -1,9 +1,11 @@
 /** Registered destinations must abort/prove empty, then unregister before fence release so later starts cannot reclaim the host. Never-registered destinations held nothing. */
 import { removeManagedOrcadEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
-import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { closeOrcadManagedTunnel } from '../../lifecycle/orcad-managed-tunnel'
-import { answeringManagedOrcadServer } from '../../lifecycle/orcad-managed-tunnel-identity'
+import {
+  answeringManagedOrcadServer,
+  type AnsweringOrcadServer
+} from '../../lifecycle/orcad-managed-tunnel-identity'
 import {
   abortOrcadMigrationCutover,
   type OrcadMigrationAbortResult,
@@ -21,7 +23,7 @@ export async function abandonOrcadConversion(args: {
   store: OrcadMigrationCutoverContext['store']
   claims: OrcadMigrationCutoverContext['claims']
   targetId: string
-  destinationFor: (environment: KnownRuntimeEnvironment) => OrcadMigrationDestinationCatalog
+  destinationFor: (server: AnsweringOrcadServer) => OrcadMigrationDestinationCatalog
 }): Promise<OrcadMigrationAbortResult | 'none'> {
   const cutover = findOrcadMigrationSourceCutoverForTarget(args.userDataPath, args.targetId)
   // Committed delta chains resolve only through the delta flow.
