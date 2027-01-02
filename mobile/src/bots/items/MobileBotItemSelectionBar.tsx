@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { Pressable, Text } from 'react-native'
 import { X } from 'lucide-react-native'
-import { glassSurface } from '../../components/glass/glass-surface'
 import { MotionView } from '../../components/motion/css-transition'
 import { useFadePresence } from '../../components/motion/use-fade-presence'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
@@ -53,13 +52,13 @@ export function MobileBotItemSelectionBar({
         hitSlop={8}
         style={({ pressed }) => [styles.barClear, pressed && styles.pressed]}
       >
-        <X size={20} color={colors.textPrimary} strokeWidth={2} />
+        <X size={16} color={colors.textSecondary} strokeWidth={2.2} />
       </Pressable>
     </MotionView>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors, scheme) => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   bar: {
     position: 'absolute',
     left: spacing.md,
@@ -71,22 +70,20 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     paddingLeft: spacing.lg,
     paddingRight: spacing.sm,
     paddingVertical: spacing.sm,
-    borderRadius: radii.pill,
-    ...glassSurface('menu', scheme, {
-      backgroundColor: colors.sheetGroup,
-      borderWidth: 1,
-      borderColor: colors.borderSubtle
-    })
+    borderRadius: radii.floating,
+    backgroundColor: colors.bgRaised,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle
   },
-  barCount: { ...type.rowTitle, flex: 1, color: colors.textPrimary },
+  barCount: { flex: 1, fontSize: typography.bodySize, color: colors.textPrimary },
   barMove: {
     paddingHorizontal: spacing.md,
-    minHeight: 40,
+    minHeight: 32,
     justifyContent: 'center',
     borderRadius: radii.pill,
-    backgroundColor: colors.accentBlue
+    backgroundColor: colors.textPrimary
   },
-  barMoveText: { ...type.button, color: colors.onAccent },
-  barClear: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  barMoveText: { fontSize: typography.bodySize, fontWeight: '600', color: colors.bgBase },
+  barClear: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: feedback.pressedOpacity }
 }))
