@@ -57,6 +57,8 @@ type BotItemUsageLimitDeps = {
   sessionOf: (dispatchId: string) => string | null
   /** A chat session's lineage root, which `sessionOf` answers in. */
   root: (sessionId: string) => string
+  /** Optional check for whether an agent's live quota is no longer exhausted. */
+  isAgentQuotaAvailable?: (agent: string) => boolean
   /** Items Orca moved. */
   changed: (items: readonly BotItemRecord[]) => void
 }
@@ -254,8 +256,12 @@ export class BotItemUsageLimitWaits {
   }
 
   /** A worker or an item changed: while any session is stopped, its items are looked at again. */
-  recheck(): void {
+  recheck(now = Date.now()): void {
     if (this.cuts.size > 0 || this.retry) {
+      if (this.deps.isAgentQuotaAvailable) {
+        this.reconcileActiveCuts(now, false)
+        this.refreshNextCutExpiry()
+      }
       this.run()
     }
   }
@@ -309,7 +315,10 @@ export class BotItemUsageLimitWaits {
         newest = summary
       }
     }
-    return newest ? cutOf(newest, now) : null
+    if (!newest || this.deps.isAgentQuotaAvailable?.(newest.agent)) {
+      return null
+    }
+    return cutOf(newest, now)
   }
 
   private reconcileRoot(root: string, now: number): boolean {

@@ -8,6 +8,26 @@ import { hasExhaustedUsageWindow } from '../../status-bar/usage/usage-row-action
 /** The host is still reading Codex; its state is about to change again. */
 export const CODEX_RESET_AUTHORITY_READING = 'reading'
 
+/** True when live Codex rate-limit telemetry is loaded (`status === 'ok'`) and no usage window is exhausted. */
+export function isCodexQuotaReplenished(
+  rateLimits: RateLimitState | null | undefined,
+  agentName?: string
+): boolean {
+  if (agentName && !agentName.toLowerCase().includes('codex')) {
+    return false
+  }
+  const codex = rateLimits?.codex
+  if (!codex || codex.status !== 'ok') {
+    return false
+  }
+  return !hasExhaustedUsageWindow(codex)
+}
+
+/** Reactive local-store check for whether Codex quota has been replenished. */
+export function useCodexQuotaReplenished(agentName?: string): boolean {
+  return useAppStoreFields(['rateLimits'], (s) => isCodexQuotaReplenished(s.rateLimits, agentName))
+}
+
 /** What the host's reset offer is built from; timestamps and other providers are left out. */
 function codexResetAuthorityKey(
   rateLimits: RateLimitState | null | undefined,
